@@ -16,7 +16,7 @@ const GlitchImage: React.FC<GlitchImageProps> = ({ src, alt, className, priority
         src={src}
         alt={alt}
         fill
-        sizes="(max-width: 768px) 100vw, 400px"
+        sizes="(max-width: 768px) 100vw, 1200px"
         priority={priority}
         className="object-cover relative z-10"
       />

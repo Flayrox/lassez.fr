@@ -143,8 +143,13 @@ const ArticleClient: React.FC<ArticleClientProps> = ({ post: initialPost, relate
                 </header>
 
                 {!readerMode && (
-                    <figure className="relative border border-lassez-border shadow-hard mb-6 overflow-hidden">
-                        <GlitchImage src={imageUrl} alt={post.title} className="w-full max-h-[250px] md:max-h-[500px] object-cover filter contrast-125 saturate-50" />
+                    <figure className="relative border-2 border-lassez-border shadow-hard mb-8 overflow-hidden w-full h-64 sm:h-[400px] md:h-[520px] bg-ink/5">
+                        <GlitchImage
+                            src={imageUrl}
+                            alt={post.title}
+                            priority
+                            className="w-full h-full filter contrast-125 saturate-50"
+                        />
                     </figure>
                 )}
 

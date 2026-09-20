@@ -42,6 +42,9 @@ Thumbs.db
 # Espace de travail local (non versionné)
 scratch/
 
+# Références / templates locaux (non versionné)
+.reference/
+
 # Exports locaux de la base (données réelles — à ne jamais versionner)
 data/db-export*/
 

@@ -16,6 +16,7 @@ import {
     qoeGetArticleBySlug,
     qoeListCategories,
     QoeApiError,
+    type QoeCategory,
 } from './qoe';
 
 export type Where = Record<string, any>;
@@ -43,6 +44,22 @@ const emptyFindResult = () => ({
     prevPage: null,
     nextPage: null,
 });
+
+// Cache in-process pour les catégories (évite les requêtes redondantes)
+let cachedCategories: { data: QoeCategory[]; expiresAt: number } | null = null;
+async function getCachedCategories(): Promise<QoeCategory[]> {
+    const now = Date.now();
+    if (cachedCategories && cachedCategories.expiresAt > now) {
+        return cachedCategories.data;
+    }
+    try {
+        const cats = await qoeListCategories();
+        cachedCategories = { data: cats, expiresAt: now + 60_000 };
+        return cats;
+    } catch {
+        return cachedCategories?.data ?? [];
+    }
+}
 
 // ─── Mapping qoe.fi -> types front ────────────────────────────────────
 
@@ -81,7 +98,13 @@ function mapArticle(a: any): Post {
         categories: mapCategory(a.category) ? [mapCategory(a.category)!] : [],
         tags: null,
         author: null,
-        featuredImage: null,
+        featuredImage: a.imageUrl ? {
+            id: 'img-' + a.id,
+            url: a.imageUrl,
+            alt: a.title,
+            updatedAt: a.updatedAt ?? '',
+            createdAt: a.createdAt ?? '',
+        } : null,
         publishedAt: a.createdAt ?? null,
         updatedAt: a.updatedAt ?? a.createdAt ?? '',
         createdAt: a.createdAt ?? '',
@@ -124,10 +147,31 @@ export async function find(args: FindArgs) {
                 }
             }
 
+            // Résolution catégorie : UUID -> slug & support des sous-catégories
+            let categoryParam: string | undefined = undefined;
+            if (catFilter) {
+                const rawFilter = String(catFilter).trim();
+                const allCats = await getCachedCategories();
+                const matchedCat = allCats.find(c => c.id === rawFilter || c.slug.toLowerCase() === rawFilter.toLowerCase());
+                if (matchedCat) {
+                    categoryParam = matchedCat.slug;
+                } else {
+                    categoryParam = rawFilter;
+                }
+            }
+
             // 2. Liste paginée
             const limit = Math.min(100, Math.max(1, args.limit ?? 10));
             const page = Math.max(1, args.page ?? 1);
-            const res = await qoeListArticles({ page, limit, category: catFilter ? String(catFilter) : undefined });
+            let res = await qoeListArticles({ page, limit, category: categoryParam });
+
+            // Fallback si la catégorie mère 'enquetes' n'a pas d'articles directs mais chapeaute les sous-catégories
+            if (res.pagination.total === 0 && categoryParam === 'enquetes') {
+                const fallbackRes = await qoeListArticles({ page, limit });
+                if (fallbackRes.pagination.total > 0) {
+                    res = fallbackRes;
+                }
+            }
 
             let docs = res.data.map(mapArticle);
 

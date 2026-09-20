@@ -33,6 +33,10 @@ const nextConfig = {
         remotePatterns: [
             { protocol: 'https', hostname: 'lassez.fr' },
             { protocol: 'https', hostname: '**.lassez.fr' },
+            { protocol: 'https', hostname: 'qoe.fi' },
+            { protocol: 'https', hostname: '**.qoe.fi' },
+            { protocol: 'https', hostname: 'images.unsplash.com' },
+            { protocol: 'https', hostname: 'res.cloudinary.com' },
             { protocol: 'https', hostname: 'secure.gravatar.com' },
             { protocol: 'https', hostname: 'picsum.photos' },
             { protocol: 'https', hostname: 'fastly.picsum.photos' },

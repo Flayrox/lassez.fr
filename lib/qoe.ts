@@ -72,6 +72,7 @@ export interface QoeArticle {
     title: string;
     slug: string;
     contentHtml: string;
+    imageUrl?: string | null;
     isTruncated: boolean;
     visibility: 'PUBLIC' | 'MEMBERS_ONLY' | 'PAID_SUBSCRIBERS' | 'TIER_SPECIFIC';
     readingTime: number | null;

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -70,7 +71,7 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 		return nil
 	}
 
-	modelName := "gemini-3.5-flash-lite"
+	modelName := "gemini-3.8-flash"
 	if v := resolver.GetEffectiveParam("editor", "aiModelPro", modelName); v != nil {
 		if s, ok := v.(string); ok && s != "" {
 			modelName = s
@@ -230,9 +231,22 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 				memoryBlock = sbMem.String()
 			}
 
+			// Traitement spécial si c'est une MISE À JOUR d'un article déjà existant
+			parentContext := ""
+			if topic.IsUpdate && topic.ParentSignalID != nil {
+				if parent, pErr := client.GetSignal(store.ID(strconv.FormatInt(*topic.ParentSignalID, 10))); pErr == nil && parent != nil {
+					var parentDraft struct {
+						Headline string `json:"headline"`
+						Body     string `json:"body"`
+					}
+					_ = json.Unmarshal(parent.FinalDraft, &parentDraft)
+					parentContext = fmt.Sprintf("\n\n🚨 ATTENTION — C'EST UNE MISE À JOUR D'UNE DÉPÊCHE DÉJÀ PUBLIÉE :\nTitre original : %s\nTexte original : %s\nConsigne de mise à jour : Rédige une MISE À JOUR percutante sous la forme d'un flash/update. Mets en valeur ce qui a changé ou les nouveaux éléments révélés, en commençant impérativement le titre ou le texte par [MISE À JOUR].", parentDraft.Headline, parentDraft.Body)
+				}
+			}
+
 			userPrompt := fmt.Sprintf(
-				"REDACTION DU DOSSIER :\nTitre source : %s\nCatégorie : %s\nZone Geo : %s%s%s\n\nRédige l'article en t'appuyant UNIQUEMENT sur la matière première ci-dessus (contenu complet des articles, extraits, biais des sources). Ne jamais inventer de faits absents de cette matière.",
-				orTitle(raw.ClusterTitle), taxonomy, geo, material, memoryBlock,
+				"REDACTION DU DOSSIER :\nTitre source : %s\nCatégorie : %s\nZone Geo : %s%s%s%s\n\nRédige l'article en t'appuyant UNIQUEMENT sur la matière première ci-dessus (contenu complet des articles, extraits, biais des sources). Ne jamais inventer de faits absents de cette matière.",
+				orTitle(raw.ClusterTitle), taxonomy, geo, parentContext, material, memoryBlock,
 			)
 
 			// Modèle par format : modelByFormat (id du format → modèle) prime sur
@@ -250,7 +264,7 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 			text, err := callGemini(callCtx, geminiParams{
 				apiKey:          apiKey,
 				model:           effModel,
-				modelFallback:   "gemini-3.5-flash-lite", // repli si 3.7 flash hors quota (niveau gratuit)
+				modelFallback:   "gemini-3.8-flash",
 				system:          sb.String(),
 				user:            userPrompt,
 				temperature:     editorTemp,

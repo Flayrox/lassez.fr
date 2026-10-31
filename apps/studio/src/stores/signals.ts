@@ -13,6 +13,8 @@ export interface Signal {
   type_ouverture: string
   fiabilite: string
   tags: string
+  parent_signal_id?: number | null
+  is_update?: boolean
   created_at: string
 }
 

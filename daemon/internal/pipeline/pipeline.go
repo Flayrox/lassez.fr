@@ -117,8 +117,8 @@ func RunCycle(client *store.Client, resolver *config.Resolver, log *logger.Logge
 		return fmt.Errorf("les paramètres globaux sont introuvables")
 	}
 
-	modelFlash := strVal(settings["aiModelFlash"], "gemini-3.5-flash-lite")
-	modelPro := strVal(settings["aiModelPro"], "gemini-3.7-flash")
+	modelFlash := strVal(settings["aiModelFlash"], "gemini-3.8-flash")
+	modelPro := strVal(settings["aiModelPro"], "gemini-3.8-flash")
 	log.Info("Daemon", fmt.Sprintf("🧠 Modèles IA : %s (Analyse Rapide) / %s (Rédaction)", modelFlash, modelPro))
 
 	cycleStart := time.Now()

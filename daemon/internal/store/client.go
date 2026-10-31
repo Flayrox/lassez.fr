@@ -40,30 +40,34 @@ func (id ID) Number() int64 {
 
 // Signal — document du pipeline (miroir de l'ancienne collection CMS).
 type Signal struct {
-	ID         ID              `json:"id"`
-	RawData    json.RawMessage `json:"raw_data"`
-	FinalDraft json.RawMessage `json:"final_draft"`
-	Tags       json.RawMessage `json:"tags"`
-	Status     string          `json:"status"`
-	Taxonomy   string          `json:"taxonomy"`
-	Geo        string          `json:"geo"`
-	ImageURL   string          `json:"image_url"`
-	CreatedAt  string          `json:"created_at"`
+	ID             ID              `json:"id"`
+	RawData        json.RawMessage `json:"raw_data"`
+	FinalDraft     json.RawMessage `json:"final_draft"`
+	Tags           json.RawMessage `json:"tags"`
+	Status         string          `json:"status"`
+	Taxonomy       string          `json:"taxonomy"`
+	Geo            string          `json:"geo"`
+	ImageURL       string          `json:"image_url"`
+	ParentSignalID *int64          `json:"parent_signal_id,omitempty"`
+	IsUpdate       bool            `json:"is_update"`
+	CreatedAt      string          `json:"created_at"`
 }
 
 // StudioSignal — vue de daemon_signals pour la page Signaux du studio (même
 // forme que l'ancienne table radar_posts : source_title, flash_content…).
 type StudioSignal struct {
-	ID            int64  `json:"id"`
-	SourceTitle   string `json:"source_title"`
-	FlashContent  string `json:"flash_content"`
-	SourceURL     string `json:"source_url"`
-	Status        string `json:"status"`
-	Geo           string `json:"geo"`
-	TypeOuverture string `json:"type_ouverture"`
-	Fiabilite     string `json:"fiabilite"`
-	Tags          string `json:"tags"`
-	CreatedAt     string `json:"created_at"`
+	ID             int64  `json:"id"`
+	SourceTitle    string `json:"source_title"`
+	FlashContent   string `json:"flash_content"`
+	SourceURL      string `json:"source_url"`
+	Status         string `json:"status"`
+	Geo            string `json:"geo"`
+	TypeOuverture  string `json:"type_ouverture"`
+	Fiabilite      string `json:"fiabilite"`
+	Tags           string `json:"tags"`
+	ParentSignalID *int64 `json:"parent_signal_id,omitempty"`
+	IsUpdate       bool   `json:"is_update"`
+	CreatedAt      string `json:"created_at"`
 }
 
 type TaxonomyTemplate struct {
@@ -174,11 +178,16 @@ func (c *Client) migrate() error {
 			geo TEXT,
 			image_url TEXT,
 			published_at TEXT,
+			parent_signal_id INTEGER,
+			is_update INTEGER DEFAULT 0,
 			created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_dsignals_status ON daemon_signals(status)`,
 		`CREATE TABLE IF NOT EXISTS daemon_seen_urls (
 			url TEXT PRIMARY KEY,
+			content_hash TEXT,
+			etag TEXT,
+			last_modified TEXT,
 			created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 		)`,
 		`CREATE TABLE IF NOT EXISTS daemon_publications (
@@ -280,10 +289,15 @@ func (c *Client) migrate() error {
 		`UPDATE daemon_signals SET status='DRAFTED' WHERE status='VALIDATED'`,
 		`UPDATE daemon_signals SET status='QUEUED' WHERE status='APPROVED'`,
 		`UPDATE daemon_signals SET status='REJECTED' WHERE status='IGNORED'`,
+		`ALTER TABLE daemon_signals ADD COLUMN parent_signal_id INTEGER`,
+		`ALTER TABLE daemon_signals ADD COLUMN is_update INTEGER DEFAULT 0`,
+		`ALTER TABLE daemon_seen_urls ADD COLUMN content_hash TEXT`,
+		`ALTER TABLE daemon_seen_urls ADD COLUMN etag TEXT`,
+		`ALTER TABLE daemon_seen_urls ADD COLUMN last_modified TEXT`,
+		`ALTER TABLE daemon_publications ADD COLUMN external_id TEXT`,
 	} {
-		if _, err := c.db.Exec(s); err != nil {
-			return err
-		}
+		// Ignore les erreurs d'ALTER TABLE si les colonnes existent déjà
+		_, _ = c.db.Exec(s)
 	}
 	return nil
 }
@@ -580,6 +594,31 @@ func (c *Client) GetSourceHealth() ([]SourceHealth, error) {
 
 // ── Seen URLs ───────────────────────────────────────────────────────────────
 
+// SeenURLInfo stocke les métadonnées de détection de mise à jour pour chaque URL.
+type SeenURLInfo struct {
+	URL          string
+	ContentHash  string
+	ETag         string
+	LastModified string
+}
+
+func (c *Client) GetSeenURLsMap() (map[string]SeenURLInfo, error) {
+	rows, err := c.db.Query(`SELECT url, COALESCE(content_hash, ''), COALESCE(etag, ''), COALESCE(last_modified, '') FROM daemon_seen_urls`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[string]SeenURLInfo)
+	for rows.Next() {
+		var info SeenURLInfo
+		if err := rows.Scan(&info.URL, &info.ContentHash, &info.ETag, &info.LastModified); err != nil {
+			return nil, err
+		}
+		out[info.URL] = info
+	}
+	return out, rows.Err()
+}
+
 func (c *Client) GetSeenURLs() ([]string, error) {
 	rows, err := c.db.Query(`SELECT url FROM daemon_seen_urls`)
 	if err != nil {
@@ -597,13 +636,27 @@ func (c *Client) GetSeenURLs() ([]string, error) {
 	return out, rows.Err()
 }
 
-func (c *Client) AddSeenURLs(urls []string) error {
+func (c *Client) UpsertSeenURLs(infos []SeenURLInfo) error {
 	tx, err := c.db.Begin()
 	if err != nil {
 		return err
 	}
-	for _, u := range urls {
-		if _, err := tx.Exec(`INSERT OR IGNORE INTO daemon_seen_urls(url) VALUES(?)`, u); err != nil {
+	stmt, err := tx.Prepare(`
+		INSERT INTO daemon_seen_urls(url, content_hash, etag, last_modified, created_at)
+		VALUES(?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+		ON CONFLICT(url) DO UPDATE SET
+			content_hash=excluded.content_hash,
+			etag=excluded.etag,
+			last_modified=excluded.last_modified
+	`)
+	if err != nil {
+		tx.Rollback()
+		return err
+	}
+	defer stmt.Close()
+
+	for _, info := range infos {
+		if _, err := stmt.Exec(info.URL, info.ContentHash, info.ETag, info.LastModified); err != nil {
 			tx.Rollback()
 			return err
 		}
@@ -618,14 +671,16 @@ func (c *Client) PurgeSeenURLs(before time.Time) error {
 
 // ── Signaux ─────────────────────────────────────────────────────────────────
 
-const signalCols = `id, raw_data, final_draft, tags, status, taxonomy, geo, image_url, created_at`
+const signalCols = `id, raw_data, final_draft, tags, status, taxonomy, geo, image_url, parent_signal_id, is_update, created_at`
 
 func scanSignal(row interface{ Scan(...any) error }) (Signal, error) {
 	var sig Signal
 	var id int64
 	var rawData, finalDraft, tags, createdAt sql.NullString
 	var taxonomy, geo, imageURL sql.NullString
-	err := row.Scan(&id, &rawData, &finalDraft, &tags, &sig.Status, &taxonomy, &geo, &imageURL, &createdAt)
+	var parentID sql.NullInt64
+	var isUpdate sql.NullInt64
+	err := row.Scan(&id, &rawData, &finalDraft, &tags, &sig.Status, &taxonomy, &geo, &imageURL, &parentID, &isUpdate, &createdAt)
 	sig.ID = ID(strconv.FormatInt(id, 10))
 	sig.RawData = json.RawMessage(fromNull(rawData))
 	sig.FinalDraft = json.RawMessage(fromNull(finalDraft))
@@ -633,6 +688,11 @@ func scanSignal(row interface{ Scan(...any) error }) (Signal, error) {
 	sig.Taxonomy = fromNull(taxonomy)
 	sig.Geo = fromNull(geo)
 	sig.ImageURL = fromNull(imageURL)
+	if parentID.Valid {
+		p := parentID.Int64
+		sig.ParentSignalID = &p
+	}
+	sig.IsUpdate = isUpdate.Valid && isUpdate.Int64 == 1
 	sig.CreatedAt = fromNull(createdAt)
 	return sig, err
 }
@@ -698,9 +758,19 @@ func (c *Client) CreateSignals(rows []map[string]any) error {
 		return err
 	}
 	for _, r := range rows {
+		var parentID any = nil
+		if p, ok := r["parent_signal_id"]; ok && p != nil {
+			parentID = p
+		}
+		isUpdate := 0
+		if u, ok := r["is_update"].(bool); ok && u {
+			isUpdate = 1
+		} else if u, ok := r["is_update"].(int); ok && u == 1 {
+			isUpdate = 1
+		}
 		if _, err := tx.Exec(
-			`INSERT INTO daemon_signals(raw_data, status, tags) VALUES(?,?,COALESCE(?,'[]'))`,
-			strVal(r["raw_data"]), strVal(r["status"]), strVal(r["tags"]),
+			`INSERT INTO daemon_signals(raw_data, status, tags, parent_signal_id, is_update) VALUES(?,?,COALESCE(?,'[]'),?,?)`,
+			strVal(r["raw_data"]), strVal(r["status"]), strVal(r["tags"]), parentID, isUpdate,
 		); err != nil {
 			tx.Rollback()
 			return err
@@ -719,13 +789,15 @@ func (c *Client) InsertRawSignal(sig *Signal) error {
 }
 
 var signalFieldCols = map[string]string{
-	"status":      "status",
-	"taxonomy":    "taxonomy",
-	"geo":         "geo",
-	"image_url":   "image_url",
-	"final_draft": "final_draft",
-	"tags":        "tags",
-	"publishedAt": "published_at",
+	"status":           "status",
+	"taxonomy":         "taxonomy",
+	"geo":              "geo",
+	"image_url":        "image_url",
+	"final_draft":      "final_draft",
+	"tags":             "tags",
+	"publishedAt":      "published_at",
+	"parent_signal_id": "parent_signal_id",
+	"is_update":        "is_update",
 }
 
 func (c *Client) UpdateSignal(id ID, data map[string]any) error {
@@ -859,7 +931,7 @@ func (c *Client) ListSignals(status, geo, q string, limit int) ([]StudioSignal, 
 	}
 	args = append(args, limit)
 	rows, err := c.db.Query(
-		`SELECT id, raw_data, final_draft, tags, status, COALESCE(geo,'france'), COALESCE(taxonomy,''), created_at
+		`SELECT id, raw_data, final_draft, tags, status, COALESCE(geo,'france'), COALESCE(taxonomy,''), parent_signal_id, COALESCE(is_update, 0), created_at
 		 FROM daemon_signals WHERE `+strings.Join(where, " AND ")+
 		 ` ORDER BY id DESC LIMIT ?`, args...)
 	if err != nil {
@@ -870,9 +942,16 @@ func (c *Client) ListSignals(status, geo, q string, limit int) ([]StudioSignal, 
 	for rows.Next() {
 		var ls StudioSignal
 		var rawData, finalDraft, tags, createdAt sql.NullString
-		if err := rows.Scan(&ls.ID, &rawData, &finalDraft, &tags, &ls.Status, &ls.Geo, &ls.TypeOuverture, &createdAt); err != nil {
+		var parentID sql.NullInt64
+		var isUpdate int
+		if err := rows.Scan(&ls.ID, &rawData, &finalDraft, &tags, &ls.Status, &ls.Geo, &ls.TypeOuverture, &parentID, &isUpdate, &createdAt); err != nil {
 			return nil, err
 		}
+		if parentID.Valid {
+			p := parentID.Int64
+			ls.ParentSignalID = &p
+		}
+		ls.IsUpdate = isUpdate == 1
 		ls = deriveStudioSignal(ls, rawData, finalDraft, tags)
 		ls.CreatedAt = fromNull(createdAt)
 		out = append(out, ls)

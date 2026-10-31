@@ -236,6 +236,7 @@ export const useConfigStore = defineStore('config', () => {
   // sont pas dans le quota gratuit — Gemini 3.7 Flash = le nouveau Flash,
   // Gemini 3.5 Flash Lite = le Flash léger de la série Gemini 3).
   const modelRegistry = ref<{ label: string; value: string }[]>([
+    { label: 'Gemini 3.8 Flash', value: 'gemini-3.8-flash' },
     { label: 'Gemini 3.7 Flash', value: 'gemini-3.7-flash' },
     { label: 'Gemini 3.5 Flash Lite', value: 'gemini-3.5-flash-lite' },
     { label: 'Gemini 2.5 Flash (ancien)', value: 'gemini-2.5-flash' },

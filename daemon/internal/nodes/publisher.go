@@ -140,7 +140,9 @@ func RunPublisher(client *store.Client, resolver *config.Resolver) error {
 					continue
 				}
 				finalScheduledAt := now
-				if platform.Mode == "SCHEDULED" {
+				// Si c'est une mise à jour d'un article ou breaking direct, on publie immédiatement
+				isInstant := topic.IsUpdate || strings.ToUpper(topic.Taxonomy) == "FLASH" || strings.ToUpper(topic.Taxonomy) == "ALERTE"
+				if platform.Mode == "SCHEDULED" && !isInstant {
 					// Cadence : la publication part à la prochaine heure PLANIFIÉE du
 					// pipeline (créneau + publishOffsetMinutes, ou heure explicite du
 					// créneau) — visible sur le calendrier. Repli aléatoire historique

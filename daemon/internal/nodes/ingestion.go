@@ -3,6 +3,8 @@
 package nodes
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -29,6 +31,8 @@ type IngestedArticle struct {
 	SourceBias        string    `json:"source_bias"`
 	TrustScore        int       `json:"trust_score"`
 	AllowSourceImages bool      `json:"allowSourceImages"`
+	IsUpdate          bool      `json:"is_update,omitempty"`
+	ContentHash       string    `json:"content_hash,omitempty"`
 }
 
 type sourceToProcess struct {
@@ -103,11 +107,10 @@ func RunIngestion(client *store.Client, resolver *config.Resolver) ([]IngestedAr
 	// Purge des URL observées de plus de 7 jours.
 	_ = client.PurgeSeenURLs(time.Now().Add(-7 * 24 * time.Hour))
 
-	seen := map[string]bool{}
-	if urls, err := client.GetSeenURLs(); err == nil {
-		for _, u := range urls {
-			seen[u] = true
-		}
+	// Map enrichie des URLs déjà vues avec leur hash
+	seenMap, err := client.GetSeenURLsMap()
+	if err != nil {
+		seenMap = make(map[string]store.SeenURLInfo)
 	}
 
 	// gofeed uses http.DefaultClient (no timeout) by default: a dead feed
@@ -117,11 +120,11 @@ func RunIngestion(client *store.Client, resolver *config.Resolver) ([]IngestedAr
 	parser.Client = newRSSClient()
 
 	var (
-		mu       sync.Mutex
-		articles []IngestedArticle
-		newSeen  []string
-		wg       sync.WaitGroup
-		sem      = make(chan struct{}, 5)
+		mu          sync.Mutex
+		articles    []IngestedArticle
+		updatedSeen []store.SeenURLInfo
+		wg          sync.WaitGroup
+		sem         = make(chan struct{}, 5)
 	)
 
 	for _, src := range sources {
@@ -153,19 +156,36 @@ func RunIngestion(client *store.Client, resolver *config.Resolver) ([]IngestedAr
 					continue
 				}
 
+				snip := snippet(item)
+				title := strings.TrimSpace(item.Title)
+				hashBytes := sha256.Sum256([]byte(title + "\n" + snip))
+				currentHash := hex.EncodeToString(hashBytes[:])
+
 				mu.Lock()
-				if !seen[item.Link] {
-					seen[item.Link] = true
-					newSeen = append(newSeen, item.Link)
+				seenInfo, alreadySeen := seenMap[item.Link]
+				isNew := !alreadySeen
+				isUpdate := alreadySeen && seenInfo.ContentHash != "" && seenInfo.ContentHash != currentHash
+
+				if isNew || isUpdate {
+					seenMap[item.Link] = store.SeenURLInfo{
+						URL:         item.Link,
+						ContentHash: currentHash,
+					}
+					updatedSeen = append(updatedSeen, store.SeenURLInfo{
+						URL:         item.Link,
+						ContentHash: currentHash,
+					})
 					articles = append(articles, IngestedArticle{
-						Title:             strings.TrimSpace(item.Title),
+						Title:             title,
 						URL:               item.Link,
-						Content:           snippet(item),
+						Content:           snip,
 						PubDate:           *pub,
 						SourceName:        src.SourceName,
 						SourceBias:        src.SourceBias,
 						TrustScore:        src.TrustScore,
 						AllowSourceImages: src.AllowSourceImages,
+						IsUpdate:          isUpdate,
+						ContentHash:       currentHash,
 					})
 				}
 				mu.Unlock()
@@ -174,13 +194,13 @@ func RunIngestion(client *store.Client, resolver *config.Resolver) ([]IngestedAr
 	}
 	wg.Wait()
 
-	if len(newSeen) > 0 {
-		if err := client.AddSeenURLs(newSeen); err != nil {
+	if len(updatedSeen) > 0 {
+		if err := client.UpsertSeenURLs(updatedSeen); err != nil {
 			log.Printf("[Node 1] ❌ Enregistrement des URL vues: %v", err)
 		}
 	}
 
-	log.Printf("[Node 1: Ingestion] ✅ Aspiration terminée: %d nouveaux articles.", len(articles))
+	log.Printf("[Node 1: Ingestion] ✅ Aspiration terminée: %d articles (dont mises à jour).", len(articles))
 	return articles, nil
 }
 

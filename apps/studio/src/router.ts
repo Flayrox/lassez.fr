@@ -8,32 +8,36 @@ import Elections from './views/Elections.vue'
 // Slide : chunk séparé (Tiptap + export pèsent ~1Mo — pas sur la home).
 const Slide = defineAsyncComponent(() => import('./views/Slide.vue'))
 import Systeme from './views/Systeme.vue' // page « Système » du produit Paramètres
+import AuthCallback from './views/AuthCallback.vue'
 
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
+    // ── Authentification OAuth qoe.fi ──
+    { path: '/auth/callback', component: AuthCallback },
     // ── Produit Signaux ──
-    { path: '/', component: EmploiDuTemps },
-    { path: '/signaux', component: Signaux },
+    { path: '/', component: Signaux },
+    { path: '/signaux', redirect: '/' },
+    { path: '/agenda', component: EmploiDuTemps },
     { path: '/sources', component: Sources },
     { path: '/diffusion', component: Diffusion },
-    // Pipeline + Écriture sont fusionnés dans le hub (onglets de l'Emploi du temps)
-    { path: '/pipeline', redirect: '/' },
-    { path: '/ecriture', redirect: '/' },
+    // Pipeline + Écriture sont fusionnés dans le hub (onglets de l'Emploi du temps / agenda)
+    { path: '/pipeline', redirect: '/agenda' },
+    { path: '/ecriture', redirect: '/agenda' },
     // ── Autres produits ──
     { path: '/elections', component: Elections },
     { path: '/slide', component: Slide },
     { path: '/settings', component: Systeme },
     // ── Anciens chemins ──
-    { path: '/emploi-du-temps', redirect: '/' },
-    { path: '/atelier', redirect: '/pipeline' },
-    { path: '/filtres', redirect: '/pipeline' },
-    { path: '/ia', redirect: '/ecriture' },
-    { path: '/formats', redirect: '/ecriture' },
+    { path: '/emploi-du-temps', redirect: '/agenda' },
+    { path: '/atelier', redirect: '/agenda' },
+    { path: '/filtres', redirect: '/agenda' },
+    { path: '/ia', redirect: '/agenda' },
+    { path: '/formats', redirect: '/agenda' },
     { path: '/partage', redirect: '/diffusion' },
-    { path: '/planning', redirect: '/' },
-    { path: '/schedule', redirect: '/' },
-    { path: '/hub', redirect: '/' },
+    { path: '/planning', redirect: '/agenda' },
+    { path: '/schedule', redirect: '/agenda' },
+    { path: '/hub', redirect: '/agenda' },
     { path: '/systeme', redirect: '/settings' },
     { path: '/users', redirect: '/settings' },
   ],

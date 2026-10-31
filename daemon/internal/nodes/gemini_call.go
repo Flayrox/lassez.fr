@@ -458,7 +458,7 @@ func PingGemini(ctx context.Context, apiKey string) (latencyMs int64, reply stri
 	start := time.Now()
 	text, err := callGemini(ctx, geminiParams{
 		apiKey:      apiKey,
-		model:       "gemini-3.5-flash-lite",
+		model:       "gemini-3.8-flash",
 		system:      "Tu es un assistant de test. Réponds uniquement par le mot : OK",
 		user:        "Test de connexion.",
 		temperature: 0,
@@ -479,7 +479,7 @@ func PingVertex(ctx context.Context, vc *vertexConfig) (latencyMs int64, reply s
 	start := time.Now()
 	text, err := callGemini(ctx, geminiParams{
 		vertex:      vc,
-		model:       "gemini-3.5-flash-lite",
+		model:       "gemini-3.8-flash",
 		system:      "Tu es un assistant de test. Réponds uniquement par le mot : OK",
 		user:        "Test de connexion.",
 		temperature: 0,
@@ -547,7 +547,7 @@ func schemaOrchestrator() map[string]any {
 // CallGeminiDirect — appel direct pour l'Assistant IA conversationnel (Vertex AI en priorité, repli AI Studio)
 func CallGeminiDirect(ctx context.Context, resolver *config.Resolver, prompt string, modelName string) (string, error) {
 	if modelName == "" {
-		modelName = "gemini-3.5-flash-lite"
+		modelName = "gemini-3.8-flash"
 	}
 	apiKey := GeminiAPIKey(resolver, "assistant")
 	vc := VertexAIConfig(resolver)
@@ -556,7 +556,7 @@ func CallGeminiDirect(ctx context.Context, resolver *config.Resolver, prompt str
 		user:          prompt,
 		apiKey:        apiKey,
 		model:         modelName,
-		modelFallback: "gemini-3.7-flash",
+		modelFallback: "gemini-3.8-flash",
 		temperature:   0.3,
 		topP:          0.9,
 		maxTokens:     2048,

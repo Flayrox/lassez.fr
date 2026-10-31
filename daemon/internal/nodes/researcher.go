@@ -52,7 +52,7 @@ func RunResearcher(client *store.Client, resolver *config.Resolver) error {
 		return nil
 	}
 
-	modelName := "gemini-3.7-flash"
+	modelName := "gemini-3.8-flash"
 	if v := resolver.GetEffectiveParam("research", "aiModelFlash", modelName); v != nil {
 		if s, ok := v.(string); ok && s != "" {
 			modelName = s

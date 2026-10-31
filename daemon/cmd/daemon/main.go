@@ -189,17 +189,35 @@ func (inst *instance) run() {
 	// Purge périodique des vieux journaux (rétention système).
 	go pruneLogsLoop(inst.client, inst.resolver, inst.log)
 
-	// 1. Boucle principale (ingestion → rédaction) avec planification.
+	// 1. Boucle principale (ingestion réactive & détection d'actualités/updates).
+	//    Tourne en continu avec un intervalle court (par défaut 60s, ou selon pulse/planification).
 	//    Un scan manuel (POST /api/scan du studio) réveille l'attente immédiatement.
 	go func() {
 		for {
 			settings, _ := inst.resolver.Settings()
-			next := scheduler.Compute(settings, time.Now())
-			inst.log.Info("Daemon", "⏳ Prochain scan programmé : "+next.Label+" ("+formatMinutes(next.Delay)+" min).")
+
+			// Mode veille / réactivité : par défaut 60s pour l'absorption instantanée des dépêches,
+			// sauf si l'utilisateur a configuré un calendrier strict dans Emploi du Temps.
+			pollDelay := 60 * time.Second
+			schedMode, _ := settings["schedulingMode"].(string)
+			if schedMode == "calendar" {
+				next := scheduler.Compute(settings, time.Now())
+				pollDelay = next.Delay
+				inst.log.Info("Daemon", "⏳ Prochain scan programmé (mode calendrier strict) : "+next.Label+" ("+formatMinutes(pollDelay)+" min).")
+			} else {
+				if v, ok := settings["scrapingInterval"].(float64); ok && v > 0 {
+					// Si scrapingInterval est défini explicitement et > 0
+					if v < 1 {
+						pollDelay = time.Duration(v*60) * time.Second
+					}
+				}
+				inst.log.Info("Daemon", fmt.Sprintf("⚡ Surveillance continue active — cycle toutes les %v.", pollDelay))
+			}
+
 			select {
 			case <-inst.trigger:
 				inst.log.Info("Daemon", "⚡ Scan manuel demandé par le studio — cycle immédiat.")
-			case <-time.After(next.Delay):
+			case <-time.After(pollDelay):
 			}
 
 			if err := inst.runCycle(); err != nil {

@@ -144,9 +144,58 @@
             class="hidden h-6 font-mono text-[10px] sm:inline-flex"
             :title="daemonTitle"
           >{{ daemonLabel }}</Badge>
-          <Avatar size="sm" class="bg-gradient-to-br from-accent/60 to-info/60">
-            <AvatarFallback class="bg-transparent text-white text-xs font-medium">E</AvatarFallback>
-          </Avatar>
+
+          <!-- Profil OAuth qoe.fi -->
+          <DropdownMenu v-if="auth.isAuthenticated && auth.user">
+            <DropdownMenuTrigger as-child>
+              <button class="relative flex items-center gap-2 rounded-full focus:outline-none focus:ring-2 focus:ring-primary/20 cursor-pointer">
+                <Avatar size="sm" class="h-7 w-7 border border-border/80">
+                  <AvatarImage v-if="auth.user.avatar" :src="auth.user.avatar" :alt="auth.user.name" />
+                  <AvatarFallback class="bg-gradient-to-br from-emerald-500/80 to-sky-500/80 text-white text-xs font-semibold">
+                    {{ (auth.user.name || auth.user.email || 'U')[0].toUpperCase() }}
+                  </AvatarFallback>
+                </Avatar>
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" class="w-56">
+              <DropdownMenuLabel class="font-normal">
+                <div class="flex flex-col space-y-1">
+                  <p class="text-xs font-semibold leading-none truncate">{{ auth.user.name }}</p>
+                  <p class="text-[10px] text-muted-foreground truncate">{{ auth.user.email }}</p>
+                  <div class="pt-1">
+                    <span class="inline-flex items-center rounded-md bg-primary/10 px-1.5 py-0.5 text-[9px] font-semibold text-primary uppercase">
+                      {{ auth.user.role || 'Membre' }}
+                    </span>
+                  </div>
+                </div>
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem as-child>
+                <router-link to="/settings" class="flex items-center gap-2 cursor-pointer text-xs">
+                  <SettingsIcon class="h-3.5 w-3.5" />
+                  <span>Paramètres & Équipe</span>
+                </router-link>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem @click="auth.logout()" class="text-destructive focus:text-destructive flex items-center gap-2 cursor-pointer text-xs">
+                <LogOutIcon class="h-3.5 w-3.5" />
+                <span>Se déconnecter</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          <!-- Bouton Connexion si non authentifié -->
+          <Button
+            v-else
+            variant="outline"
+            size="sm"
+            class="h-7 gap-1.5 border-primary/30 bg-primary/10 text-primary hover:bg-primary/20 text-xs font-semibold px-2.5"
+            @click="auth.login"
+            title="Se connecter avec votre compte qoe.fi"
+          >
+            <ShieldCheckIcon class="h-3.5 w-3.5" />
+            <span>Connexion qoe.fi</span>
+          </Button>
         </div>
       </header>
 
@@ -171,10 +220,11 @@ import { useRoute, useRouter } from 'vue-router'
 import {
   RadioTowerIcon, VoteIcon, ClapperboardIcon, SettingsIcon,
   CalendarDaysIcon, WavesIcon, RssIcon, WorkflowIcon, PenLineIcon, SendIcon, CpuIcon,
-  PlayIcon, SearchIcon,
+  PlayIcon, SearchIcon, LogOutIcon, ShieldCheckIcon,
 } from '@lucide/vue'
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarRail, SidebarSeparator, SidebarTrigger } from './components/ui/sidebar'
-import { Avatar, AvatarFallback } from './components/ui/avatar'
+import { Avatar, AvatarFallback, AvatarImage } from './components/ui/avatar'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from './components/ui/dropdown-menu'
 import { Badge } from './components/ui/badge'
 import { Button } from './components/ui/button'
 import { Separator } from './components/ui/separator'
@@ -182,12 +232,14 @@ import CommandPalette from './components/CommandPalette.vue'
 import PipelinePicker from './components/PipelinePicker.vue'
 import { useConfigStore } from './stores/config'
 import { useSystemStore } from './stores/system'
+import { useAuthStore } from './stores/auth'
 
 const route = useRoute()
 const router = useRouter()
 const paletteOpen = ref(false)
 const cfg = useConfigStore()
 const system = useSystemStore()
+const auth = useAuthStore()
 
 // Le thème vit sur <html>.
 onMounted(() => {
@@ -210,10 +262,8 @@ const products: Product[] = [
     label: 'Signaux',
     icon: RadioTowerIcon,
     pages: [
-      // Pipeline + Écriture sont fusionnés dans le hub « Emploi du temps »
-      // (un onglet par composant de la chaîne).
-      { to: '/', label: 'Calendrier', icon: CalendarDaysIcon },
-      { to: '/signaux', label: 'Signaux', icon: WavesIcon, badge: () => system.counts.PENDING ?? 0 },
+      { to: '/', label: 'Dépêches & Direct', icon: WavesIcon, badge: () => system.counts.PENDING ?? 0 },
+      { to: '/agenda', label: 'Agenda & Tâches', icon: CalendarDaysIcon },
       { to: '/sources', label: 'Sources', icon: RssIcon },
       { to: '/diffusion', label: 'Diffusion', icon: SendIcon },
     ],
@@ -226,6 +276,8 @@ const products: Product[] = [
 // Anciens chemins (redirects actifs dans le router) → produit.
 const legacyToProduct: Record<string, string> = {
   '/emploi-du-temps': 'signaux',
+  '/signaux': 'signaux',
+  '/agenda': 'signaux',
   '/atelier': 'signaux', '/filtres': 'signaux',
   '/ia': 'signaux', '/formats': 'signaux', '/partage': 'signaux',
   '/planning': 'signaux', '/schedule': 'signaux', '/hub': 'signaux',

@@ -69,6 +69,8 @@ func New(client *store.Client, cfgPath string, resolver *config.Resolver) *Serve
 	srv.Mux.HandleFunc("GET /api/slide-templates", srv.listSlideTemplates)
 	srv.Mux.HandleFunc("POST /api/slide-templates", srv.upsertSlideTemplate)
 	srv.Mux.HandleFunc("DELETE /api/slide-templates", srv.deleteSlideTemplate)
+	srv.Mux.HandleFunc("POST /api/oauth/token", srv.oauthToken)
+	srv.Mux.HandleFunc("GET /api/oauth/userinfo", srv.oauthUserInfo)
 	return srv
 }
 

@@ -102,7 +102,7 @@ func flatten(d map[string]any) map[string]any {
 	set("research.thinkingBudget", f("research", "thinkingBudget"))
 	set("research.maxConcurrentTasks", f("research", "maxConcurrentTasks"))
 	set("research.customModifier", s("research", "customPromptModifier"))
-	set("aiModelFlash", orString(s("research", "aiModelFlash"), "gemini-3.5-flash-lite"))
+	set("aiModelFlash", orString(s("research", "aiModelFlash"), "gemini-3.8-flash"))
 	set("aiModelDecrypt", s("research", "aiModelDecrypt"))
 	set("researcherSystemPrompt", s("research", "systemPrompt"))
 	set("researcherRejectCriteria", s("research", "rejectCriteria"))
@@ -118,7 +118,7 @@ func flatten(d map[string]any) map[string]any {
 	set("editor.maxConcurrentTasks", f("editorial", "maxConcurrentTasks"))
 	// Raisonnement (thinking) de la rédaction — élevé par défaut dans le code.
 	set("editor.thinkingBudget", f("editorial", "thinkingBudget"))
-	set("aiModelPro", orString(s("editorial", "aiModelPro"), "gemini-3.7-flash"))
+	set("aiModelPro", orString(s("editorial", "aiModelPro"), "gemini-3.8-flash"))
 	set("baseIdentityPrompt", s("editorial", "baseIdentity"))
 	set("researchMissionPrompt", s("editorial", "researchMission"))
 	set("vocabularyRulesPrompt", s("editorial", "vocabularyRules"))

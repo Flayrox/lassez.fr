@@ -42,7 +42,7 @@ func NewAssistantEngine(client *store.Client, resolver *config.Resolver, cfgPath
 		resolver:  resolver,
 		cfgPath:   cfgPath,
 		pipelines: pipelines,
-		model:     "gemini-3.5-flash-lite", // Modèle demandé par l'utilisateur
+		model:     "gemini-3.8-flash",
 	}
 }
 
@@ -162,7 +162,7 @@ func (e *AssistantEngine) ProcessChat(ctx context.Context, req ChatRequest) (*Ch
 	if err != nil {
 		// Fallback sur gemini-3.7-flash si indisponible
 		log.Printf("[Assistant] ⚠️ Fallback sur gemini-3.7-flash : %v", err)
-		aiReply, err = nodes.CallGeminiDirect(ctx, e.resolver, conversationContext.String(), "gemini-3.7-flash")
+		aiReply, err = nodes.CallGeminiDirect(ctx, e.resolver, conversationContext.String(), "gemini-3.8-flash")
 		if err != nil {
 			return nil, fmt.Errorf("erreur IA : %w", err)
 		}

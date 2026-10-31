@@ -351,41 +351,76 @@
       </CardContent>
     </Card>
 
-    <!-- Équipe (en attente de l'API qoe.fi pour le vrai CRUD) -->
+    <!-- Équipe connectée via OAuth qoe.fi -->
     <Card>
-      <CardHeader class="border-b">
+      <CardHeader class="border-b flex flex-row items-center justify-between">
         <div>
           <CardTitle>Équipe</CardTitle>
-          <CardDescription>Qui peut toucher au studio (branché via qoe.fi prochainement)</CardDescription>
+          <CardDescription>Membres de la rédaction autorisés à piloter le studio (authentifiés via qoe.fi)</CardDescription>
         </div>
+        <Button
+          v-if="!auth.isAuthenticated"
+          size="sm"
+          class="gap-1.5"
+          @click="auth.login"
+        >
+          <ShieldCheckIcon class="h-3.5 w-3.5" />
+          <span>Connexion qoe.fi</span>
+        </Button>
       </CardHeader>
       <CardContent class="pt-4">
-        <Table>
+        <Table v-if="auth.isAuthenticated && auth.user">
           <TableHeader>
             <TableRow class="hover:bg-transparent">
               <TableHead>Membre</TableHead>
-              <TableHead>Rôle</TableHead>
-              <TableHead>Depuis</TableHead>
+              <TableHead>Rôle qoe.fi</TableHead>
+              <TableHead>Statut</TableHead>
+              <TableHead class="text-right">Action</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             <TableRow>
               <TableCell>
                 <div class="flex items-center gap-2.5">
-                  <div class="from-emerald-500/60 to-sky-500/60 ring-border h-6 w-6 rounded-full bg-gradient-to-br ring-1"></div>
+                  <div class="from-emerald-500/60 to-sky-500/60 ring-border h-7 w-7 rounded-full bg-gradient-to-br ring-1 flex items-center justify-center font-bold text-xs text-white uppercase overflow-hidden">
+                    <img v-if="auth.user.avatar" :src="auth.user.avatar" :alt="auth.user.name" class="h-full w-full object-cover" />
+                    <span v-else>{{ (auth.user.name || auth.user.email || 'U')[0] }}</span>
+                  </div>
                   <div>
-                    <p class="font-medium">Toi</p>
-                    <p class="text-muted-foreground text-[10px]">ekedzah@gmail.com</p>
+                    <p class="font-medium text-xs">{{ auth.user.name }}</p>
+                    <p class="text-muted-foreground text-[10px]">{{ auth.user.email }}</p>
                   </div>
                 </div>
               </TableCell>
               <TableCell>
-                <Badge class="border-emerald-500/40 bg-emerald-500/10 text-emerald-400">Admin</Badge>
+                <Badge class="border-emerald-500/40 bg-emerald-500/10 text-emerald-400 text-[10px] uppercase font-semibold">
+                  {{ auth.user.role || 'Membre' }}
+                </Badge>
               </TableCell>
-              <TableCell class="text-muted-foreground">Le début</TableCell>
+              <TableCell class="text-xs">
+                <span class="inline-flex items-center gap-1.5 text-emerald-500 font-medium">
+                  <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+                  Membre actif
+                </span>
+              </TableCell>
+              <TableCell class="text-right">
+                <Button variant="ghost" size="sm" class="h-7 text-xs text-muted-foreground hover:text-destructive" @click="auth.logout()">
+                  Déconnecter
+                </Button>
+              </TableCell>
             </TableRow>
           </TableBody>
         </Table>
+
+        <div v-else class="text-center py-6 space-y-3">
+          <p class="text-xs text-muted-foreground">
+            Connecte-toi avec ton compte qoe.fi pour synchroniser ton identité et vérifier tes autorisations de membre.
+          </p>
+          <Button size="sm" variant="outline" class="gap-1.5" @click="auth.login">
+            <ShieldCheckIcon class="h-3.5 w-3.5" />
+            <span>Se connecter avec qoe.fi</span>
+          </Button>
+        </div>
       </CardContent>
     </Card>
 
@@ -407,9 +442,10 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { PlayIcon, RefreshCwIcon } from '@lucide/vue'
+import { PlayIcon, RefreshCwIcon, ShieldCheckIcon } from '@lucide/vue'
 import { useConfigStore } from '../stores/config'
 import { useSystemStore } from '../stores/system'
+import { useAuthStore } from '../stores/auth'
 import { api } from '../lib/api'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
@@ -424,6 +460,7 @@ import { toast } from 'vue-sonner'
 
 const store = useConfigStore()
 const system = useSystemStore()
+const auth = useAuthStore()
 
 onMounted(() => system.fetchHealth())
 

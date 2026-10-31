@@ -69,8 +69,8 @@ else
 fi
 
 echo
-echo "  🟢 Studio (studio)  : http://${STUDIO_HOST}      (sans port, via Caddy)"
-echo "  🟢 Front site     : http://${FRONT_HOST}"
+echo "  🟢 Studio (studio)  : https://${STUDIO_HOST}      (sans port, via Caddy HTTPS)"
+echo "  🟢 Front site     : https://${FRONT_HOST}       (sans port, via Caddy HTTPS)"
 echo "  🔸 Direct         : http://${STUDIO_HOST}:${STUDIO_PORT} · http://${FRONT_HOST}:${NEXT_PORT}"
 echo "  🔸 Daemon API     : 127.0.0.1:${DAEMON_PORT}/api"
 echo "  Stop : Ctrl-C"

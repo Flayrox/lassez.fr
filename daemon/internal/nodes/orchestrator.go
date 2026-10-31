@@ -43,7 +43,7 @@ func RunOrchestrator(client *store.Client, resolver *config.Resolver, cycleID in
 		return nil
 	}
 
-	modelName := "gemini-3.7-flash"
+	modelName := "gemini-3.8-flash"
 	if v := resolver.GetEffectiveParam("orchestrator", "aiModel", modelName); v != nil {
 		if s, ok := v.(string); ok && s != "" {
 			modelName = s

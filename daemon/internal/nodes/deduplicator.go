@@ -73,7 +73,11 @@ func RunDeduplicator(client *store.Client, resolver *config.Resolver, articles [
 	}
 	cutoff := time.Now().Add(-time.Duration(lookbackHours) * time.Hour)
 
-	historicalTitles := []string{}
+	type historicalSignalInfo struct {
+		ID    int64
+		Title string
+	}
+	var historicalSignals []historicalSignalInfo
 	if historical, err := client.GetSignalsSince(cutoff); err != nil {
 		log.Printf("[Node 2] ❌ Lecture historique: %v", err)
 	} else {
@@ -82,38 +86,72 @@ func RunDeduplicator(client *store.Client, resolver *config.Resolver, articles [
 				ClusterTitle string `json:"clusterTitle"`
 			}
 			if err := json.Unmarshal(h.RawData, &raw); err == nil && raw.ClusterTitle != "" {
-				historicalTitles = append(historicalTitles, strings.ToLower(raw.ClusterTitle))
+				historicalSignals = append(historicalSignals, historicalSignalInfo{
+					ID:    h.ID.Number(),
+					Title: strings.ToLower(raw.ClusterTitle),
+				})
 			}
 		}
 	}
 
-	// 3. Persist new topics.
+	// 3. Persist new topics or detected updates.
 	var toCreate []map[string]any
-	saved, ignored := 0, 0
+	saved, updates, ignored := 0, 0, 0
 	for _, cluster := range clusters {
 		current := strings.ToLower(cluster.ClusterTitle)
-		duplicate := false
-		for _, h := range historicalTitles {
-			if compareTwoStrings(current, h) >= threshold*0.8 {
-				duplicate = true
+		var matchedParentID *int64
+		exactDuplicate := false
+
+		// Vérifier si un article du cluster a été marqué explicitement comme mise à jour par l'ingestion
+		hasExplicitUpdate := false
+		for _, art := range cluster.Articles {
+			if art.IsUpdate {
+				hasExplicitUpdate = true
 				break
 			}
 		}
-		if duplicate {
+
+		for _, h := range historicalSignals {
+			sim := compareTwoStrings(current, h.Title)
+			if sim >= 0.88 && !hasExplicitUpdate {
+				// Même titre quasi-identique et pas d'update de contenu détecté -> vrai doublon
+				exactDuplicate = true
+				break
+			} else if sim >= threshold*0.8 || hasExplicitUpdate {
+				// Sujet très proche mais avec variation de titre ou contenu modifié -> mise à jour !
+				pID := h.ID
+				matchedParentID = &pID
+				break
+			}
+		}
+
+		if exactDuplicate {
 			ignored++
 			continue
 		}
 
+		isUpdate := matchedParentID != nil || hasExplicitUpdate
 		rawJSON, err := json.Marshal(cluster)
 		if err != nil {
 			continue
 		}
-		toCreate = append(toCreate, map[string]any{
-			"raw_data": string(rawJSON),
-			"status":   "INGESTED",
-			"tags":     "[]",
-		})
-		saved++
+
+		item := map[string]any{
+			"raw_data":  string(rawJSON),
+			"status":    "INGESTED",
+			"tags":      "[]",
+			"is_update": isUpdate,
+		}
+		if matchedParentID != nil {
+			item["parent_signal_id"] = *matchedParentID
+		}
+
+		toCreate = append(toCreate, item)
+		if isUpdate {
+			updates++
+		} else {
+			saved++
+		}
 	}
 
 	if len(toCreate) > 0 {
@@ -122,6 +160,6 @@ func RunDeduplicator(client *store.Client, resolver *config.Resolver, articles [
 		}
 	}
 
-	log.Printf("[Node 2: Deduplicator] ✅ %d Signals injectés (%d doublons historiques rejetés).", saved, ignored)
+	log.Printf("[Node 2: Deduplicator] ✅ %d nouveaux sujets, %d mises à jour détectées (%d doublons rejetés).", saved, updates, ignored)
 	return nil
 }

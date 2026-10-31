@@ -99,8 +99,18 @@
                   <input type="checkbox" :checked="selected.includes(s.id)" @change="toggle(s.id)" class="accent-primary" />
                 </TableCell>
                 <TableCell class="max-w-md cursor-pointer py-1.5 pr-2" @click="openDetail(s)">
-                  <p class="truncate text-xs font-medium">{{ s.source_title }}</p>
-                  <p v-if="s.tags" class="text-accent mt-0.5 truncate text-[10px]">{{ s.tags.split(',').map(t => '#' + t.trim()).join(' ') }}</p>
+                  <div class="flex items-center gap-1.5">
+                    <Badge v-if="s.is_update" variant="outline" class="h-4 border-amber-500/50 bg-amber-500/10 text-[9px] text-amber-500 font-semibold px-1 shrink-0">
+                      MISE À JOUR
+                    </Badge>
+                    <p class="truncate text-xs font-medium">{{ s.source_title }}</p>
+                  </div>
+                  <div class="flex items-center gap-2 mt-0.5">
+                    <span v-if="s.parent_signal_id" class="text-[10px] text-muted-foreground/80 font-mono">
+                      ↳ Lié à #{{ s.parent_signal_id }}
+                    </span>
+                    <p v-if="s.tags" class="text-accent truncate text-[10px]">{{ s.tags.split(',').map(t => '#' + t.trim()).join(' ') }}</p>
+                  </div>
                 </TableCell>
                 <TableCell class="hidden py-1.5 pr-2 md:table-cell">
                   <Badge :variant="formatVariant(s.type_ouverture)" class="h-4 px-1.5 text-[9px]">{{ shortFormat(s.type_ouverture) }}</Badge>

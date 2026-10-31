@@ -32,7 +32,7 @@ func (srv *Server) testGemini(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, map[string]any{
 		"ok":        true,
-		"model":     "gemini-3.5-flash-lite",
+		"model":     "gemini-3.8-flash",
 		"latencyMs": latency,
 		"reply":     reply,
 	})
@@ -59,7 +59,7 @@ func (srv *Server) testVertex(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, map[string]any{
 		"ok":        true,
-		"model":     "gemini-3.5-flash-lite",
+		"model":     "gemini-3.8-flash",
 		"latencyMs": latency,
 		"reply":     reply,
 		"project":   vc.ProjectID,

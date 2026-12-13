@@ -32,6 +32,10 @@ const config: Config = {
                 'lassez-red': 'var(--red)',
                 'lassez-border': 'var(--border)',
                 'marker-yellow': '#FEF08A',
+                'background': 'var(--background, #FFFFFF)',
+                'foreground': 'var(--foreground, #111114)',
+                'muted': 'var(--muted, #ECEBE5)',
+                'muted-foreground': 'var(--muted-foreground, #5A5C66)',
             },
             boxShadow: {
                 'hard': '4px 4px 0px 0px var(--shadow)',

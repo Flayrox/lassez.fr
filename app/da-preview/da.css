@@ -65,6 +65,29 @@
   --border: rgba(11, 11, 13, 0.14);
 
   --ease-slice: cubic-bezier(0.165, 0.84, 0.44, 1);
+  --ease-settle: cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+/* ============================================================================
+   HEADER FINAL — LE SAUT RESTE BRUT, LA GÉOMÉTRIE SE POSE EN 220 MS
+   ============================================================================ */
+.snap-settle {
+  transition-property: width, height, padding-top, margin-bottom, left, bottom, gap, box-shadow;
+  transition-duration: 220ms;
+  transition-timing-function: var(--ease-settle);
+}
+
+.snap-settle-type {
+  transition-property: font-size, color, opacity;
+  transition-duration: 220ms, 150ms, 150ms;
+  transition-timing-function: var(--ease-settle), ease, ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snap-settle,
+  .snap-settle-type {
+    transition: none !important;
+  }
 }
 
 html {

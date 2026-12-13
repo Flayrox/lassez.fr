@@ -90,7 +90,7 @@ function SoutenirArchitecturalSignet({
       <a
         href="#soutenir-final"
         aria-label="Soutenir L'Assez — média indépendant sans publicité"
-        className={`group relative flex items-stretch overflow-hidden bg-[#C8281E] text-[#FAF9F6] focus-visible:outline-2 focus-visible:outline-[#232B38] transition-[height] duration-200 ${
+        className={`group relative flex items-stretch overflow-hidden bg-[#C8281E] text-[#FAF9F6] focus-visible:outline-2 focus-visible:outline-[#232B38] snap-settle ${
           isScrolled
             ? 'h-[32px] md:h-[36px] w-[100px] sm:w-[118px] md:w-[144px] lg:w-[156px]'
             : 'h-[36px] md:h-[46px] w-[106px] sm:w-[124px] md:w-[144px] lg:w-[158px]'
@@ -109,13 +109,15 @@ function SoutenirArchitecturalSignet({
 
         {/* Compartiment principal : micro-ligne unique "Média libre" (ouvert desktop) + "Soutenir" */}
         <span className="relative z-10 flex-1 min-w-0 flex flex-col justify-center pl-3.5 sm:pl-4 md:pl-5 pr-2">
-          {!isScrolled && (
-            <span className="hidden md:block whitespace-nowrap text-[10px] font-semibold tracking-[0.03em] text-white/80 leading-none mb-1">
-              Média libre
-            </span>
-          )}
           <span
-            className={`relative block overflow-hidden h-[1.2em] leading-[1.2] font-bold tracking-[-0.015em] ${labelSizeClass}`}
+            className={`hidden md:block whitespace-nowrap overflow-hidden text-[10px] font-semibold tracking-[0.03em] text-white/80 leading-none transition-[max-height,opacity,margin] duration-200 ease-out ${
+              isScrolled ? 'max-h-0 opacity-0 mb-0' : 'max-h-[12px] opacity-100 mb-1'
+            }`}
+          >
+            Média libre
+          </span>
+          <span
+            className={`relative block overflow-hidden h-[1.2em] leading-[1.2] font-bold tracking-[-0.015em] snap-settle-type ${labelSizeClass}`}
           >
             <span
               className={`block whitespace-nowrap ${
@@ -339,7 +341,7 @@ export function FinalHeader({
               {/* Fond opaque papier UNIQUEMENT à l'intérieur du grand L formé par `l` et `z` */}
               <div
                 aria-hidden="true"
-                className={`pointer-events-none absolute top-0 right-0 bg-[#FAF9F6] transition-[box-shadow] duration-200 ${
+                className={`pointer-events-none absolute top-0 right-0 bg-[#FAF9F6] snap-settle ${
                   isScrolled
                     ? 'shadow-[0_10px_28px_rgba(28,35,48,0.09)]'
                     : 'shadow-none'
@@ -359,6 +361,7 @@ export function FinalHeader({
                 <LassezArchitecturalLogo
                   wordHeight={wordHeight}
                   stemExtraPx={stemExtraPx}
+                  className="snap-settle"
                 />
               </Link>
 
@@ -368,7 +371,7 @@ export function FinalHeader({
                 style={{ marginLeft: '-1px' }}
               >
                 <div
-                  className="flex items-center justify-end lg:justify-between gap-2 sm:gap-4 pl-3 lg:pl-7 xl:pl-10 pr-4 sm:pr-[calc(max(0px,(100vw-1400px)/2)+32px)]"
+                  className="snap-settle flex items-center justify-end lg:justify-between gap-2 sm:gap-4 pl-3 lg:pl-7 xl:pl-10 pr-4 sm:pr-[calc(max(0px,(100vw-1400px)/2)+32px)]"
                   style={{
                     height: `${navBoxHeightPx}px`,
                     paddingTop: `${isMobile ? 4 : navOpticalPadTopPx}px`,
@@ -377,8 +380,8 @@ export function FinalHeader({
                   {/* Rubriques ancrées sur le rail du `z` (indicateur carmin posé à fleur du rail) */}
                   <nav
                     aria-label="Rubriques de L'Assez"
-                    className={`hidden lg:flex flex-1 items-stretch justify-center min-w-0 h-full ${
-                      isScrolled ? 'gap-4 xl:gap-6' : 'gap-5 xl:gap-7'
+                    className={`snap-settle hidden lg:flex flex-1 items-stretch justify-start min-w-0 h-full ${
+                      isScrolled ? 'gap-3 xl:gap-6' : 'gap-4 xl:gap-7'
                     }`}
                   >
                     {FINAL_RUBRICS.map((r) => {
@@ -388,8 +391,8 @@ export function FinalHeader({
                           key={r}
                           type="button"
                           onClick={() => onSelectRubric(r)}
-                          className={`group relative h-full inline-flex items-center px-0.5 font-semibold tracking-[-0.01em] transition-[color] duration-150 cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#C8281E] ${
-                            isScrolled ? 'text-[13px]' : 'text-[14px]'
+                          className={`group relative h-full inline-flex items-center px-0.5 font-semibold tracking-[-0.01em] snap-settle-type cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#C8281E] ${
+                            isScrolled ? 'text-[12.5px] xl:text-[13px]' : 'text-[13px] xl:text-[14px]'
                           } ${
                             active
                               ? 'text-[#C8281E]'
@@ -428,14 +431,17 @@ export function FinalHeader({
                       className="inline-flex items-center gap-1.5 min-h-[32px] px-1.5 text-xs sm:text-sm font-semibold text-[#1C2330] hover:text-[#C8281E] transition-[color] duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C8281E]"
                     >
                       <IconSearch size={17} stroke={2.1} />
-                      {!isScrolled && (
-                        <>
-                          <span className="hidden lg:inline">Rechercher</span>
-                          <span className="hidden xl:inline text-[11px] font-semibold text-[#4C5768] px-1.5 py-0.5 bg-[#E8ECEF]">
-                            ⌘K
-                          </span>
-                        </>
-                      )}
+                      <span
+                        aria-hidden={isScrolled}
+                        className={`hidden lg:inline-flex items-center gap-1.5 overflow-hidden transition-[max-width,opacity] duration-200 ease-out ${
+                          isScrolled ? 'max-w-0 opacity-0' : 'max-w-[140px] opacity-100'
+                        }`}
+                      >
+                        <span className="hidden xl:inline">Rechercher</span>
+                        <span className="hidden xl:inline text-[11px] font-semibold text-[#4C5768] px-1.5 py-0.5 bg-[#E8ECEF]">
+                          ⌘K
+                        </span>
+                      </span>
                     </button>
 
                     <button
@@ -452,7 +458,7 @@ export function FinalHeader({
                 {/* PROLONGEMENT SANS COUTURE DE LA BARRE BASSE DU `z` JUSQU'AU BORD DROIT DE L'ÉCRAN */}
                 <div
                   aria-hidden="true"
-                  className="w-full bg-[#232B38]"
+                  className="snap-settle w-full bg-[#232B38]"
                   style={{
                     height: `${zBarHeightPx}px`,
                     marginBottom: `${zBarBottomOffsetPx}px`,

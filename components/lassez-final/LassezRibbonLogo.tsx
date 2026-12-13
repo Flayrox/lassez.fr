@@ -59,6 +59,7 @@ export function LassezArchitecturalLogo({
     <svg
       width={widthPx}
       height={heightPx}
+      style={{ width: widthPx, height: heightPx }}
       viewBox={`0 ${-extraUnits} ${LOGO_VIEW_W} ${LOGO_VIEW_H + extraUnits}`}
       fill="none"
       aria-label="L'Assez"

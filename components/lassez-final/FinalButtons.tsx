@@ -79,12 +79,12 @@ export function CesureButton({
   const heightCls = compact ? 'h-9 px-4 text-xs' : 'h-11 px-6 text-sm';
 
   const surfaceCls = onDark
-    ? 'bg-[#FAF9F6] text-[#1C2330]'
+    ? 'bg-[#FAF9F6] text-[#0B0B0D]'
     : variant === 'primary'
-      ? 'bg-[#232B38] text-[#FAF9F6]'
+      ? 'bg-[#0B0B0D] text-[#FAF9F6]'
       : variant === 'editorial'
-        ? 'bg-[#E8ECEF] text-[#1C2330]'
-        : 'bg-transparent text-[#1C2330] border border-[#1C2330]/20';
+        ? 'bg-[#E9E9E5] text-[#0B0B0D]'
+        : 'bg-transparent text-[#0B0B0D] border border-[#0B0B0D]/20';
 
   const handleAction = () => {
     if (activeLabel) {
@@ -105,7 +105,7 @@ export function CesureButton({
     >
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[#C8281E] transition-[clip-path] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+        className="pointer-events-none absolute inset-0 bg-[#FF1E00] transition-[clip-path] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
         style={{
           clipPath: hovered
             ? 'polygon(0 0, 115% 0, 100% 100%, 0 100%)'
@@ -141,7 +141,7 @@ export function CesureButton({
 
   if (href) {
     return (
-      <Link href={href} className="inline-flex focus-visible:outline-2 focus-visible:outline-[#C8281E]">
+      <Link href={href} className="inline-flex focus-visible:outline-2 focus-visible:outline-[#FF1E00]">
         {inner}
       </Link>
     );
@@ -150,7 +150,7 @@ export function CesureButton({
     <button
       type="button"
       onClick={handleAction}
-      className="inline-flex cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C8281E]"
+      className="inline-flex cursor-pointer focus-visible:outline-2 focus-visible:outline-[#FF1E00]"
     >
       {inner}
     </button>
@@ -175,12 +175,12 @@ export function FilTenduButton({
   const heightCls = compact ? 'h-9 px-3.5 text-xs' : 'h-11 px-4 text-sm';
 
   const restColor = onDark
-    ? 'text-[#FAF9F6] bg-[#232B38]/80'
+    ? 'text-[#FAF9F6] bg-[#0B0B0D]/80'
     : variant === 'primary'
-      ? 'text-[#1C2330]'
+      ? 'text-[#0B0B0D]'
       : variant === 'editorial'
-        ? 'text-[#C8281E]'
-        : 'text-[#4C5768]';
+        ? 'text-[#FF1E00]'
+        : 'text-[#45454B]';
 
   const handleAction = () => {
     if (activeLabel) {
@@ -198,7 +198,7 @@ export function FilTenduButton({
     >
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[#C8281E] origin-bottom transition-[transform] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]"
+        className="pointer-events-none absolute inset-0 bg-[#FF1E00] origin-bottom transition-[transform] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]"
         style={{
           transform: hovered ? 'scaleY(1)' : 'scaleY(0.06)',
         }}
@@ -223,7 +223,7 @@ export function FilTenduButton({
 
   if (href) {
     return (
-      <Link href={href} className="inline-flex focus-visible:outline-2 focus-visible:outline-[#C8281E]">
+      <Link href={href} className="inline-flex focus-visible:outline-2 focus-visible:outline-[#FF1E00]">
         {inner}
       </Link>
     );
@@ -232,7 +232,7 @@ export function FilTenduButton({
     <button
       type="button"
       onClick={handleAction}
-      className="inline-flex cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C8281E]"
+      className="inline-flex cursor-pointer focus-visible:outline-2 focus-visible:outline-[#FF1E00]"
     >
       {inner}
     </button>
@@ -261,10 +261,10 @@ export function MagnetInkButton({
   const heightCls = compact ? 'h-9 px-4 text-xs' : 'h-11 px-5 text-sm';
 
   const surfaceCls = onDark
-    ? 'bg-[#FAF9F6] text-[#1C2330]'
+    ? 'bg-[#FAF9F6] text-[#0B0B0D]'
     : variant === 'primary'
-      ? 'bg-[#232B38] text-[#FAF9F6]'
-      : 'border border-[#1C2330]/25 bg-[#FAF9F6] text-[#1C2330]';
+      ? 'bg-[#0B0B0D] text-[#FAF9F6]'
+      : 'border border-[#0B0B0D]/25 bg-[#FAF9F6] text-[#0B0B0D]';
 
   const updatePointer = (e: React.MouseEvent<HTMLSpanElement>) => {
     if (prefersReduced || !boxRef.current) return;
@@ -310,7 +310,7 @@ export function MagnetInkButton({
     >
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[#C8281E] transition-[clip-path] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)]"
+        className="pointer-events-none absolute inset-0 bg-[#FF1E00] transition-[clip-path] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)]"
         style={{
           clipPath: hovered
             ? `circle(150% at ${origin.x}% ${origin.y}%)`
@@ -331,7 +331,7 @@ export function MagnetInkButton({
 
   if (href) {
     return (
-      <Link href={href} className="inline-flex focus-visible:outline-2 focus-visible:outline-[#C8281E]">
+      <Link href={href} className="inline-flex focus-visible:outline-2 focus-visible:outline-[#FF1E00]">
         {inner}
       </Link>
     );
@@ -340,7 +340,7 @@ export function MagnetInkButton({
     <button
       type="button"
       onClick={handleAction}
-      className="inline-flex cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C8281E]"
+      className="inline-flex cursor-pointer focus-visible:outline-2 focus-visible:outline-[#FF1E00]"
     >
       {inner}
     </button>
@@ -366,10 +366,10 @@ export function SignetButton({
   const heightCls = compact ? 'min-h-[36px] pl-3.5 pr-2.5 text-xs' : 'min-h-[42px] pl-4 pr-3.5 text-sm';
 
   const surfaceCls = onDark
-    ? 'bg-[#FAF9F6] text-[#1C2330]'
+    ? 'bg-[#FAF9F6] text-[#0B0B0D]'
     : variant === 'primary'
-      ? 'bg-[#E8ECEF] text-[#1C2330]'
-      : 'text-[#1C2330]';
+      ? 'bg-[#E9E9E5] text-[#0B0B0D]'
+      : 'text-[#0B0B0D]';
 
   const handleAction = () => {
     if (activeLabel) {
@@ -387,7 +387,7 @@ export function SignetButton({
     >
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute left-0 inset-y-0 w-[3px] bg-[#C8281E] origin-center transition-[transform,width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
+        className="pointer-events-none absolute left-0 inset-y-0 w-[3px] bg-[#FF1E00] origin-center transition-[transform,width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
         style={{
           transform: hovered || done ? 'scaleY(1)' : 'scaleY(0.55)',
           width: hovered ? '5px' : '3px',
@@ -396,7 +396,7 @@ export function SignetButton({
 
       <span
         className={`relative inline-flex items-center gap-2 transition-[transform,color] duration-200 ${
-          hovered ? 'translate-x-1 text-[#C8281E]' : 'translate-x-0'
+          hovered ? 'translate-x-1 text-[#FF1E00]' : 'translate-x-0'
         }`}
       >
         <AnimatePresence mode="popLayout" initial={false}>
@@ -417,7 +417,7 @@ export function SignetButton({
 
   if (href) {
     return (
-      <Link href={href} className="inline-flex focus-visible:outline-2 focus-visible:outline-[#C8281E]">
+      <Link href={href} className="inline-flex focus-visible:outline-2 focus-visible:outline-[#FF1E00]">
         {inner}
       </Link>
     );
@@ -426,7 +426,7 @@ export function SignetButton({
     <button
       type="button"
       onClick={handleAction}
-      className="inline-flex cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C8281E]"
+      className="inline-flex cursor-pointer focus-visible:outline-2 focus-visible:outline-[#FF1E00]"
     >
       {inner}
     </button>

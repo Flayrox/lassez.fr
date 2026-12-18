@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <clipPath id="eye">
+      <path d="M 23 19 L 47 26 L 46 35 L 28 35 Z" />
+    </clipPath>
+  </defs>
+  <rect x="0" y="0" width="64" height="64" rx="14" fill="#0B0B0D" />
+  <path d="M 15 10 L 51 10 L 51 39 L 21 56 L 28 38 L 15 38 Z" fill="#FF1E00" />
+  <path d="M 23 19 L 47 26 L 46 35 L 28 35 Z" fill="#FAF9F6" />
+  <g clip-path="url(#eye)">
+    <circle cx="38.5" cy="29.2" r="5.6" fill="#0B0B0D" />
+    <circle cx="36.8" cy="27.4" r="1.35" fill="#FAF9F6" />
+  </g>
+</svg>

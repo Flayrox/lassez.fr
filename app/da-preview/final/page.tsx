@@ -2,9 +2,9 @@ import type { Metadata } from 'next';
 import { FinalDAPage } from '@/components/lassez-final/FinalDAPage';
 
 export const metadata: Metadata = {
-  title: 'L’Assez : Page d’accueil et Boutons sur mesure',
+  title: 'L’Assez — Média indépendant : Enquêtes, Récit, Réel',
   description:
-    'Prototype de page d’accueil pour L’Assez avec header à saut binaire, carrousel de Une et quatre familles de boutons sans bord flou.',
+    'Journalisme d’enquête, récits documentés et décryptages indépendants. 0 % milliardaire, 0 % publicité, 100 % lecteurs.',
 };
 
 export default function FinalDirectionPage() {

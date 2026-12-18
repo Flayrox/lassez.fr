@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useReducedMotion } from 'motion/react';
 import {
@@ -9,7 +9,7 @@ import {
   IconChevronRight,
 } from '@tabler/icons-react';
 import { ButtonFamily, FinalActionButton } from './FinalButtons';
-import { PressRotaryMark } from './LassezEditorialAssets';
+import { LassezApostropheWalker } from './LassezSigneEnMarche';
 
 export interface FinalHeroArticle {
   id: string;
@@ -41,6 +41,23 @@ export function FinalHeroCarousel({
   const [progress, setProgress] = useState(0);
   const [supportTier, setSupportTier] =
     useState<(typeof SUPPORT_TIERS)[number]>(10);
+  const [supportHovered, setSupportHovered] = useState(false);
+  const [supportCelebrated, setSupportCelebrated] = useState(false);
+  const celebrateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const triggerCelebrate = useCallback(() => {
+    setSupportCelebrated(true);
+    if (celebrateTimerRef.current) clearTimeout(celebrateTimerRef.current);
+    celebrateTimerRef.current = setTimeout(() => {
+      setSupportCelebrated(false);
+    }, 1400);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (celebrateTimerRef.current) clearTimeout(celebrateTimerRef.current);
+    };
+  }, []);
 
   const goTo = useCallback(
     (next: number) => {
@@ -105,7 +122,7 @@ export function FinalHeroCarousel({
         {/* SLIDE ACTIVE (8/12) : IMAGE DÉGAGÉE + TITRE QUI CHEVAUCHE JUSTE LE BORD BAS */}
         <div className="xl:col-span-8 space-y-4">
           <div
-            className="relative w-full aspect-[16/10] min-h-[260px] sm:min-h-[340px] lg:h-[365px] overflow-hidden bg-[#232B38] text-[#FAF9F6]"
+            className="relative w-full aspect-[16/10] min-h-[260px] sm:min-h-[340px] lg:h-[365px] overflow-hidden bg-[#0B0B0D] text-[#FAF9F6]"
             style={{
               clipPath:
                 'polygon(0 0, calc(100% - 26px) 0, 100% 26px, 100% 100%, 0 100%)',
@@ -133,14 +150,14 @@ export function FinalHeroCarousel({
                   }}
                 />
                 {/* Étiquette catégorie compacte en haut à gauche */}
-                <div className="absolute top-3.5 left-3.5 z-20 inline-flex items-center gap-2 bg-[#232B38]/90 text-[#FAF9F6] px-2.5 py-1 text-xs font-semibold">
+                <div className="absolute top-3.5 left-3.5 z-20 inline-flex items-center gap-2 bg-[#0B0B0D]/90 text-[#FAF9F6] px-2.5 py-1 text-xs font-semibold">
                   <span className="inline-block w-2 h-2 bg-[#FF7B6B]" />
                   <span>{activeArticle.category}</span>
                 </div>
               </>
             ) : (
               /* Slide 4 : Comprendre le système */
-              <div className="relative w-full h-full bg-[#E8ECEF] text-[#1C2330] flex items-center overflow-hidden p-6 sm:p-8">
+              <div className="relative w-full h-full bg-[#E9E9E5] text-[#0B0B0D] flex items-center overflow-hidden p-6 sm:p-8">
                 <img
                   src="/da-preview/img/ministry-duotone.jpg"
                   alt="Architecture institutionnelle"
@@ -155,14 +172,14 @@ export function FinalHeroCarousel({
                   }}
                 />
                 <div className="relative z-10 max-w-md space-y-3">
-                  <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.06em] text-[#C8281E]">
-                    <span className="inline-block w-2 h-2 bg-[#C8281E]" />
+                  <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.06em] text-[#FF1E00]">
+                    <span className="inline-block w-2 h-2 bg-[#FF1E00]" />
                     <span>Dossier pédagogique</span>
                   </p>
                   <h1 className="font-display font-black text-3xl sm:text-5xl leading-[0.94] tracking-[-0.035em]">
                     Comprendre le système.
                   </h1>
-                  <p className="text-sm sm:text-base text-[#4C5768] leading-relaxed">
+                  <p className="text-sm sm:text-base text-[#45454B] leading-relaxed">
                     Budget social, financement public, concentration des médias : des fiches claires pour ne plus subir l’actualité.
                   </p>
                   <div className="pt-1">
@@ -180,12 +197,12 @@ export function FinalHeroCarousel({
             )}
 
             {/* Contrôles carrousel haut-droit en ardoise */}
-            <div className="absolute top-3.5 right-7 z-20 flex items-center gap-1 bg-[#232B38]/90 border border-white/15 px-1 py-0.5">
+            <div className="absolute top-3.5 right-7 z-20 flex items-center gap-1 bg-[#0B0B0D]/90 border border-white/15 px-1 py-0.5">
               <button
                 type="button"
                 onClick={() => goTo(idx - 1)}
                 aria-label="Sujet précédent"
-                className="w-8 h-8 inline-flex items-center justify-center text-white/90 hover:text-white hover:bg-[#C8281E] transition-[background-color,color] duration-150 cursor-pointer"
+                className="w-8 h-8 inline-flex items-center justify-center text-white/90 hover:text-white hover:bg-[#FF1E00] transition-[background-color,color] duration-150 cursor-pointer"
               >
                 <IconChevronLeft size={15} />
               </button>
@@ -196,7 +213,7 @@ export function FinalHeroCarousel({
                 type="button"
                 onClick={() => goTo(idx + 1)}
                 aria-label="Sujet suivant"
-                className="w-8 h-8 inline-flex items-center justify-center text-white/90 hover:text-white hover:bg-[#C8281E] transition-[background-color,color] duration-150 cursor-pointer"
+                className="w-8 h-8 inline-flex items-center justify-center text-white/90 hover:text-white hover:bg-[#FF1E00] transition-[background-color,color] duration-150 cursor-pointer"
               >
                 <IconChevronRight size={15} />
               </button>
@@ -208,7 +225,7 @@ export function FinalHeroCarousel({
               className="absolute bottom-0 inset-x-0 h-[2px] bg-white/20 z-30"
             >
               <div
-                className="h-full bg-[#C8281E] transition-[width] duration-75 ease-linear"
+                className="h-full bg-[#FF1E00] transition-[width] duration-75 ease-linear"
                 style={{ width: `${progress}%` }}
               />
             </div>
@@ -220,7 +237,7 @@ export function FinalHeroCarousel({
               <div className="-mt-9 sm:-mt-11 relative z-20 pr-4 sm:pr-8">
                 <h1 className="font-display font-black text-2xl sm:text-4xl lg:text-[2.45rem] leading-[1.08] tracking-[-0.03em]">
                   <span
-                    className="box-decoration-clone bg-[#FAF9F6] text-[#1C2330] px-3 py-1"
+                    className="box-decoration-clone bg-[#FAF9F6] text-[#0B0B0D] px-3 py-1"
                     style={{
                       boxDecorationBreak: 'clone',
                       WebkitBoxDecorationBreak: 'clone',
@@ -231,12 +248,12 @@ export function FinalHeroCarousel({
                 </h1>
               </div>
 
-              <p className="text-base leading-relaxed text-[#4C5768]">
+              <p className="text-base leading-relaxed text-[#45454B]">
                 {activeArticle.excerpt}
               </p>
 
               <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
-                <span className="text-xs font-semibold text-[#1C2330]">
+                <span className="text-xs font-semibold text-[#0B0B0D]">
                   Par {activeArticle.author} · {activeArticle.date}
                 </span>
                 <FinalActionButton
@@ -249,12 +266,12 @@ export function FinalHeroCarousel({
                 />
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-3 border-t border-[#1C2330]/10 text-xs font-semibold">
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-3 border-t border-[#0B0B0D]/10 text-xs font-semibold">
                 {activeArticle.related.map((rel) => (
                   <Link
                     key={rel.label}
                     href={rel.href}
-                    className="text-[#1C2330] hover:text-[#C8281E] transition-[color] duration-150"
+                    className="text-[#0B0B0D] hover:text-[#FF1E00] transition-[color] duration-150"
                   >
                     → {rel.label}
                   </Link>
@@ -266,9 +283,12 @@ export function FinalHeroCarousel({
 
         {/* FLANC DROIT (4/12) : SOUTENIR ARDOISE BLEUE AU-DESSUS + 2 PROCHAINES SLIDES DESSOUS */}
         <div className="xl:col-span-4 space-y-5">
-          {/* Bloc Soutenir Ardoise Bleue (#232B38) chanfreiné avec PressRotaryMark */}
+          {/* Bloc Soutenir Ardoise Bleue (#0B0B0D) chanfreiné avec Le Signe en Marche */}
           <div
-            className="group bg-[#232B38] text-[#FAF9F6] p-5 space-y-4"
+            id="soutenir-une"
+            onMouseEnter={() => setSupportHovered(true)}
+            onMouseLeave={() => setSupportHovered(false)}
+            className="scroll-mt-24 group bg-[#0B0B0D] text-[#FAF9F6] p-5 space-y-4"
             style={{
               clipPath:
                 'polygon(0 0, calc(100% - 20px) 0, 100% 20px, 100% 100%, 0 100%)',
@@ -283,7 +303,18 @@ export function FinalHeroCarousel({
                   Faire vivre les enquêtes sans publicité.
                 </h2>
               </div>
-              <PressRotaryMark onDark />
+              <LassezApostropheWalker
+                size={68}
+                onDark
+                mode={
+                  supportCelebrated
+                    ? 'kick'
+                    : supportHovered
+                      ? 'walk'
+                      : 'idle'
+                }
+                trackPointer={!supportHovered && !supportCelebrated}
+              />
             </div>
 
             <div
@@ -297,10 +328,13 @@ export function FinalHeroCarousel({
                   <button
                     key={tier}
                     type="button"
-                    onClick={() => setSupportTier(tier)}
+                    onClick={() => {
+                      setSupportTier(tier);
+                      triggerCelebrate();
+                    }}
                     className={`py-1.5 text-xs font-bold tabular-nums transition-[background-color,color] duration-150 cursor-pointer ${
                       selected
-                        ? 'bg-[#C8281E] text-white'
+                        ? 'bg-[#FF1E00] text-white'
                         : 'bg-transparent text-white/85 hover:bg-white/10'
                     }`}
                   >
@@ -317,9 +351,10 @@ export function FinalHeroCarousel({
                 onDark
                 icon="arrow"
                 compact
-                onClick={() =>
-                  onSupportSelect?.(`Soutien ${supportTier} € / mois sélectionné`)
-                }
+                onClick={() => {
+                  triggerCelebrate();
+                  onSupportSelect?.(`Soutien ${supportTier} € / mois sélectionné`);
+                }}
               />
               <span className="text-xs text-white/75">Sans engagement</span>
             </div>
@@ -327,9 +362,9 @@ export function FinalHeroCarousel({
 
           {/* 2 Prochaines slides cliquables */}
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between text-xs font-bold text-[#1C2330]">
+            <div className="flex items-center justify-between text-xs font-bold text-[#0B0B0D]">
               <span>À suivre dans la Une</span>
-              <span className="text-[#4C5768] tabular-nums">
+              <span className="text-[#45454B] tabular-nums">
                 {upcomingSlides.length} aperçus
               </span>
             </div>
@@ -340,7 +375,7 @@ export function FinalHeroCarousel({
                   key={preview.num}
                   type="button"
                   onClick={() => goTo(preview.slideIdx)}
-                  className="group relative w-full h-[106px] overflow-hidden bg-[#232B38] text-left text-white cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C8281E]"
+                  className="group relative w-full h-[106px] overflow-hidden bg-[#0B0B0D] text-left text-white cursor-pointer focus-visible:outline-2 focus-visible:outline-[#FF1E00]"
                   style={{
                     clipPath:
                       'polygon(14px 0, 100% 0, 100% 100%, 0 100%)',

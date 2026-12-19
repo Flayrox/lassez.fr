@@ -3,8 +3,8 @@
 # Dev tout-en-un — domaines .test SANS port (via le Caddy local) ou avec ports
 # dédiés jamais utilisés.
 #
-#   http://lassez.test        → Front Next.js (site public)    [port 2500]
-#   http://studio.lassez.test → Studio Vue (pilote le daemon)    [port 4405]
+#   http://lassez.test        → Front Astro 7 (site public)  [port 4321]
+#   http://studio.lassez.test → La Planque Vue (pilote daemon) [port 4405]
 #   Daemon Go : 127.0.0.1:4406
 #
 # Les entrées /etc/hosts sont ajoutées au premier lancement (sudo demandé une
@@ -12,7 +12,7 @@
 # qoe.fi (blocs lassez.test + studio.lassez.test) — un caddy reload est tenté
 # automatiquement. Sans Caddy, les URL avec port fonctionnent quand même.
 #
-# Surcharge : STUDIO_HOST, FRONT_HOST, STUDIO_PORT, DAEMON_PORT, NEXT_PORT,
+# Surcharge : STUDIO_HOST, FRONT_HOST, STUDIO_PORT, DAEMON_PORT, WEB_PORT,
 # CADDY_CONFIG (chemin du Caddyfile.dev à recharger).
 # ─────────────────────────────────────────────────────────────────────────────
 set -euo pipefail
@@ -21,7 +21,7 @@ STUDIO_HOST="${STUDIO_HOST:-studio.lassez.test}"
 FRONT_HOST="${FRONT_HOST:-lassez.test}"
 STUDIO_PORT="${STUDIO_PORT:-4405}"
 DAEMON_PORT="${DAEMON_PORT:-4406}"
-NEXT_PORT="${NEXT_PORT:-2500}"
+WEB_PORT="${WEB_PORT:-4321}"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
@@ -46,9 +46,9 @@ echo "→ Studio (Vue) : http://${STUDIO_HOST}:${STUDIO_PORT}"
 STUDIO_PORT="$STUDIO_PORT" DAEMON_PORT="$DAEMON_PORT" npm --prefix "$ROOT/apps/planque" run dev &
 PIDS+=($!)
 
-# 4) Front Next.js sur :${NEXT_PORT}
-echo "→ Front Next.js : http://${FRONT_HOST}:${NEXT_PORT}"
-(cd "$ROOT" && npm run dev) &
+# 4) Front Astro 7 sur :${WEB_PORT}
+echo "→ Front Astro 7 : http://${FRONT_HOST}:${WEB_PORT}"
+PORT="$WEB_PORT" npm --prefix "$ROOT/apps/web" run dev &
 PIDS+=($!)
 
 # 5) Rechargement du Caddy local (routage sans port) si disponible
@@ -71,7 +71,7 @@ fi
 echo
 echo "  🟢 Studio (studio)  : https://${STUDIO_HOST}      (sans port, via Caddy HTTPS)"
 echo "  🟢 Front site     : https://${FRONT_HOST}       (sans port, via Caddy HTTPS)"
-echo "  🔸 Direct         : http://${STUDIO_HOST}:${STUDIO_PORT} · http://${FRONT_HOST}:${NEXT_PORT}"
+echo "  🔸 Direct         : http://${STUDIO_HOST}:${STUDIO_PORT} · http://${FRONT_HOST}:${WEB_PORT}"
 echo "  🔸 Daemon API     : 127.0.0.1:${DAEMON_PORT}/api"
 echo "  Stop : Ctrl-C"
 wait

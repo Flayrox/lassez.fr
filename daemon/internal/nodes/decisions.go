@@ -176,7 +176,7 @@ func BuildTriageQuestions(taxonomies map[string]string, hasThread bool, inCooldo
 		},
 		"taxonomy": {
 			Type:         "choice",
-			Instructions: "Quel format éditorial convient le mieux ?",
+			Instructions: "Quel format éditorial convient le mieux ? Choisis FLASH pour un fait court, ponctuel ou d'ampleur locale/modérée (score < 70). Réserve ALERTE aux sujets graves, systémiques, nationaux ou bilans multi-sources (score >= 70 ou scandale majeur).",
 			Criteria:     taxonomies,
 		},
 	}

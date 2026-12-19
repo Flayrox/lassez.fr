@@ -33,11 +33,21 @@ type DecisionQuestion struct {
 
 type DecisionAnswer struct {
 	Type          string             `json:"type"`
+	Noul          float64            `json:"noul,omitempty"`
 	Probability   float64            `json:"probability,omitempty"`
 	Choice        string             `json:"choice,omitempty"`
 	Score         float64            `json:"score,omitempty"`
 	Confidence    float64            `json:"confidence,omitempty"`
 	Probabilities map[string]float64 `json:"probabilities,omitempty"`
+}
+
+// noulProb lit le champ officiel "noul" retourné par /v1beta/decisions,
+// avec repli sur "probability" pour compatibilité.
+func (a DecisionAnswer) noulProb() float64 {
+	if a.Noul > 0 {
+		return a.Noul
+	}
+	return a.Probability
 }
 
 type DecisionResponse struct {
@@ -376,13 +386,18 @@ func parseDecisionResponse(resp *DecisionResponse, model string) *TriageDecision
 		score100 = 100
 	}
 
+	fitsProb := fits.noulProb()
+	dupProb := dup.noulProb()
+	brkProb := brk.noulProb()
+	contraProb := contra.noulProb()
+
 	chosenAction := strings.ToUpper(strings.TrimSpace(action.Choice))
 	switch chosenAction {
 	case "DROP", "MERGE_SILENT", "UPDATE_NOW", "PUBLISH_NOW", "QUEUE_SCHEDULE":
 	default:
-		if fits.Probability < 0.5 {
+		if fitsProb < 0.5 {
 			chosenAction = "DROP"
-		} else if dup.Probability >= 0.7 {
+		} else if dupProb >= 0.7 {
 			chosenAction = "MERGE_SILENT"
 		} else if score100 >= 85 {
 			chosenAction = "PUBLISH_NOW"
@@ -401,12 +416,12 @@ func parseDecisionResponse(resp *DecisionResponse, model string) *TriageDecision
 	}
 
 	return &TriageDecision{
-		FitsEditorial:    fits.Probability >= 0.5,
-		FitsProb:         fits.Probability,
-		IsDuplicate:      dup.Probability >= 0.65,
-		DuplicateProb:    dup.Probability,
-		BreaksCooldown:   brk.Probability >= 0.70,
-		HasContradiction: contra.Probability >= 0.65,
+		FitsEditorial:    fitsProb >= 0.5,
+		FitsProb:         fitsProb,
+		IsDuplicate:      dupProb >= 0.65,
+		DuplicateProb:    dupProb,
+		BreaksCooldown:   brkProb >= 0.70,
+		HasContradiction: contraProb >= 0.65,
 		Score:            score100,
 		Confidence:       impact.Confidence,
 		Action:           chosenAction,

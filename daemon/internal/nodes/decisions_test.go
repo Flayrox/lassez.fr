@@ -26,10 +26,10 @@ func TestCallGeminiDecision2Mock(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(DecisionResponse{
 			Answers: map[string]DecisionAnswer{
-				"fits_editorial":    {Type: "noul", Probability: 0.94, Confidence: 0.94},
-				"is_duplicate":      {Type: "noul", Probability: 0.12, Confidence: 0.88},
-				"has_contradiction": {Type: "noul", Probability: 0.78, Confidence: 0.78},
-				"breaks_cooldown":   {Type: "noul", Probability: 0.82, Confidence: 0.82},
+				"fits_editorial":    {Type: "noul", Noul: 0.94, Confidence: 0.94},
+				"is_duplicate":      {Type: "noul", Noul: 0.12, Confidence: 0.88},
+				"has_contradiction": {Type: "noul", Noul: 0.78, Confidence: 0.78},
+				"breaks_cooldown":   {Type: "noul", Noul: 0.82, Confidence: 0.82},
 				"impact_score":      {Type: "score", Score: 3.72, Confidence: 0.89},
 				"action":            {Type: "choice", Choice: "PUBLISH_NOW", Confidence: 0.91},
 				"geo":               {Type: "choice", Choice: "france", Confidence: 0.99},

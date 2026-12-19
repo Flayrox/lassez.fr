@@ -13,6 +13,8 @@ export const GET: APIRoute = async () => {
   const staticPaths = [
     '/',
     '/enquetes',
+    '/elections',
+    '/elections/municipales-2026',
     '/podcasts',
     '/comprendre',
     '/soutenir',

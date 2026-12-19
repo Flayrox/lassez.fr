@@ -45,18 +45,48 @@ type SupportConfig struct {
 	CampaignNote     string `json:"campaignNote,omitempty"`
 }
 
+// HeaderNavItem définit un lien configurable du header public (ordre, libellé, mise à la Une).
+type HeaderNavItem struct {
+	ID          string `json:"id"`
+	Label       string `json:"label"`
+	Href        string `json:"href"`
+	Enabled     bool   `json:"enabled"`
+	Highlighted bool   `json:"highlighted"`
+	Badge       string `json:"badge,omitempty"`
+}
+
+// ElectionsLink représente un raccourci spécial dans le dossier /elections (ex. Municipales 2026).
+type ElectionsLink struct {
+	Label string `json:"label"`
+	Href  string `json:"href"`
+	Badge string `json:"badge,omitempty"`
+}
+
+// ElectionsConfig pilote le dossier public /elections et son rattachement d'articles.
+type ElectionsConfig struct {
+	Enabled       bool            `json:"enabled"`
+	Title         string          `json:"title"`
+	Subtitle      string          `json:"subtitle"`
+	Keywords      []string        `json:"keywords"`
+	PinnedSlugs   []string        `json:"pinnedSlugs"`
+	FeaturedLinks []ElectionsLink `json:"featuredLinks"`
+}
+
 // SiteSettings pilote la disponibilité du front public Astro (apps/web).
 type SiteSettings struct {
-	Mode               string         `json:"mode"` // "normal" | "maintenance" | "incident" | "degrade"
-	Message            string         `json:"message"`
-	WindowLabel        string         `json:"windowLabel"`
-	DisabledServices   []string       `json:"disabledServices"`
-	DisabledCategories []string       `json:"disabledCategories"`
-	FeaturedSlugs      []string       `json:"featuredSlugs"`
-	Banner             *SiteBanner    `json:"banner"`
-	Socials            []SocialLink   `json:"socials"`
-	Support            *SupportConfig `json:"support"`
-	UpdatedAt          string         `json:"updatedAt"`
+	Mode                 string           `json:"mode"` // "normal" | "maintenance" | "incident" | "degrade"
+	Message              string           `json:"message"`
+	WindowLabel          string           `json:"windowLabel"`
+	DisabledServices     []string         `json:"disabledServices"`
+	DisabledCategories   []string         `json:"disabledCategories"`
+	FeaturedSlugs        []string         `json:"featuredSlugs"`
+	FeaturedCategorySlug string           `json:"featuredCategorySlug"`
+	HeaderNav            []HeaderNavItem  `json:"headerNav"`
+	Elections            *ElectionsConfig `json:"elections"`
+	Banner               *SiteBanner      `json:"banner"`
+	Socials              []SocialLink     `json:"socials"`
+	Support              *SupportConfig   `json:"support"`
+	UpdatedAt            string           `json:"updatedAt"`
 }
 
 func defaultSocials() []SocialLink {
@@ -134,18 +164,47 @@ func defaultSupportConfig() *SupportConfig {
 	}
 }
 
+func defaultElectionsConfig() *ElectionsConfig {
+	return &ElectionsConfig{
+		Enabled:  true,
+		Title:    "Élections & Municipales",
+		Subtitle: "Suivi des campagnes, résultats locaux et décryptages électoraux.",
+		Keywords: []string{
+			"municipales",
+			"élection",
+			"élections",
+			"scrutin",
+			"maire",
+			"mairie",
+			"législatives",
+			"présidentielle",
+		},
+		PinnedSlugs: []string{},
+		FeaturedLinks: []ElectionsLink{
+			{
+				Label: "Municipales 2026",
+				Href:  "/elections/municipales-2026",
+				Badge: "Spécial",
+			},
+		},
+	}
+}
+
 func defaultSiteSettings() SiteSettings {
 	return SiteSettings{
-		Mode:               "normal",
-		Message:            "Une opération de maintenance est en cours sur nos serveurs. Le site reviendra rapidement.",
-		WindowLabel:        "Reprise estimée prochainement",
-		DisabledServices:   []string{},
-		DisabledCategories: []string{},
-		FeaturedSlugs:      []string{},
-		Banner:             nil,
-		Socials:            defaultSocials(),
-		Support:            defaultSupportConfig(),
-		UpdatedAt:          time.Now().UTC().Format(time.RFC3339),
+		Mode:                 "normal",
+		Message:              "Une opération de maintenance est en cours sur nos serveurs. Le site reviendra rapidement.",
+		WindowLabel:          "Reprise estimée prochainement",
+		DisabledServices:     []string{},
+		DisabledCategories:   []string{},
+		FeaturedSlugs:        []string{},
+		FeaturedCategorySlug: "",
+		HeaderNav:            []HeaderNavItem{},
+		Elections:            defaultElectionsConfig(),
+		Banner:               nil,
+		Socials:              defaultSocials(),
+		Support:              defaultSupportConfig(),
+		UpdatedAt:            time.Now().UTC().Format(time.RFC3339),
 	}
 }
 
@@ -173,6 +232,22 @@ func (srv *Server) readSiteSettings() SiteSettings {
 	}
 	if out.FeaturedSlugs == nil {
 		out.FeaturedSlugs = []string{}
+	}
+	if out.HeaderNav == nil {
+		out.HeaderNav = []HeaderNavItem{}
+	}
+	if out.Elections == nil {
+		out.Elections = defaultElectionsConfig()
+	} else {
+		if out.Elections.Keywords == nil {
+			out.Elections.Keywords = []string{}
+		}
+		if out.Elections.PinnedSlugs == nil {
+			out.Elections.PinnedSlugs = []string{}
+		}
+		if out.Elections.FeaturedLinks == nil {
+			out.Elections.FeaturedLinks = []ElectionsLink{}
+		}
 	}
 	if out.Socials == nil {
 		out.Socials = defaultSocials()
@@ -228,6 +303,18 @@ func isSafeHTTPURL(u string) bool {
 	return strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://")
 }
 
+func isSafeNavHref(href string) bool {
+	href = strings.TrimSpace(href)
+	if href == "" {
+		return false
+	}
+	if strings.HasPrefix(href, "/") && !strings.HasPrefix(href, "//") {
+		return true
+	}
+	lower := strings.ToLower(href)
+	return strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://")
+}
+
 func normalizeSlugList(in []string) []string {
 	out := make([]string, 0, len(in))
 	seen := make(map[string]struct{}, len(in))
@@ -255,16 +342,19 @@ func (srv *Server) getSiteSettings(w http.ResponseWriter, r *http.Request) {
 // PATCH /api/site/settings — mise à jour atomique pilotée par La Régie.
 func (srv *Server) patchSiteSettings(w http.ResponseWriter, r *http.Request) {
 	var patch struct {
-		Mode               *string        `json:"mode"`
-		Message            *string        `json:"message"`
-		WindowLabel        *string        `json:"windowLabel"`
-		DisabledServices   *[]string      `json:"disabledServices"`
-		DisabledCategories *[]string      `json:"disabledCategories"`
-		FeaturedSlugs      *[]string      `json:"featuredSlugs"`
-		Banner             *SiteBanner    `json:"banner"`
-		ClearBanner        bool           `json:"clearBanner"`
-		Socials            *[]SocialLink  `json:"socials"`
-		Support            *SupportConfig `json:"support"`
+		Mode                 *string          `json:"mode"`
+		Message              *string          `json:"message"`
+		WindowLabel          *string          `json:"windowLabel"`
+		DisabledServices     *[]string        `json:"disabledServices"`
+		DisabledCategories   *[]string        `json:"disabledCategories"`
+		FeaturedSlugs        *[]string        `json:"featuredSlugs"`
+		FeaturedCategorySlug *string          `json:"featuredCategorySlug"`
+		HeaderNav            *[]HeaderNavItem `json:"headerNav"`
+		Elections            *ElectionsConfig `json:"elections"`
+		Banner               *SiteBanner      `json:"banner"`
+		ClearBanner          bool             `json:"clearBanner"`
+		Socials              *[]SocialLink    `json:"socials"`
+		Support              *SupportConfig   `json:"support"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&patch); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "JSON invalide : " + err.Error()})
@@ -299,6 +389,63 @@ func (srv *Server) patchSiteSettings(w http.ResponseWriter, r *http.Request) {
 			slugs = slugs[:3]
 		}
 		current.FeaturedSlugs = slugs
+	}
+	if patch.FeaturedCategorySlug != nil {
+		current.FeaturedCategorySlug = strings.ToLower(strings.TrimSpace(*patch.FeaturedCategorySlug))
+	}
+	if patch.HeaderNav != nil {
+		cleaned := make([]HeaderNavItem, 0, len(*patch.HeaderNav))
+		for _, item := range *patch.HeaderNav {
+			label := strings.TrimSpace(item.Label)
+			if label == "" {
+				continue
+			}
+			href := strings.TrimSpace(item.Href)
+			if !isSafeNavHref(href) {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"error": "headerNav.href invalide (/chemin, http:// ou https:// requis)"})
+				return
+			}
+			id := strings.ToLower(strings.TrimSpace(item.ID))
+			if id == "" {
+				id = strings.ToLower(strings.ReplaceAll(label, " ", "-"))
+			}
+			cleaned = append(cleaned, HeaderNavItem{
+				ID:          id,
+				Label:       label,
+				Href:        href,
+				Enabled:     item.Enabled,
+				Highlighted: item.Highlighted,
+				Badge:       strings.TrimSpace(item.Badge),
+			})
+		}
+		current.HeaderNav = cleaned
+	}
+	if patch.Elections != nil {
+		links := make([]ElectionsLink, 0, len(patch.Elections.FeaturedLinks))
+		for _, lnk := range patch.Elections.FeaturedLinks {
+			label := strings.TrimSpace(lnk.Label)
+			if label == "" {
+				continue
+			}
+			href := strings.TrimSpace(lnk.Href)
+			if !isSafeNavHref(href) {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"error": "elections.featuredLinks.href invalide (/chemin, http:// ou https:// requis)"})
+				return
+			}
+			links = append(links, ElectionsLink{
+				Label: label,
+				Href:  href,
+				Badge: strings.TrimSpace(lnk.Badge),
+			})
+		}
+		current.Elections = &ElectionsConfig{
+			Enabled:       patch.Elections.Enabled,
+			Title:         strings.TrimSpace(patch.Elections.Title),
+			Subtitle:      strings.TrimSpace(patch.Elections.Subtitle),
+			Keywords:      normalizeSlugList(patch.Elections.Keywords),
+			PinnedSlugs:   normalizeSlugList(patch.Elections.PinnedSlugs),
+			FeaturedLinks: links,
+		}
 	}
 	if patch.ClearBanner {
 		current.Banner = nil

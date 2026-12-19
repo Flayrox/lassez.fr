@@ -1,5 +1,11 @@
 import { getEnv } from './env';
-import type { SiteSettings, SocialLink, SupportConfig } from './types';
+import type {
+  ElectionsConfig,
+  HeaderNavItem,
+  SiteSettings,
+  SocialLink,
+  SupportConfig,
+} from './types';
 
 export const DEFAULT_SOCIALS: SocialLink[] = [
   {
@@ -49,9 +55,40 @@ export const DEFAULT_SUPPORT_CONFIG: SupportConfig = {
   showFaq: true,
 };
 
+export const DEFAULT_ELECTIONS_CONFIG: ElectionsConfig = {
+  enabled: true,
+  title: 'Élections & Municipales',
+  subtitle: 'Suivi des campagnes, résultats locaux et décryptages électoraux.',
+  keywords: [
+    'municipales',
+    'élection',
+    'élections',
+    'scrutin',
+    'maire',
+    'mairie',
+    'législatives',
+    'présidentielle',
+  ],
+  pinnedSlugs: [],
+  featuredLinks: [
+    {
+      label: 'Municipales 2026',
+      href: '/elections/municipales-2026',
+      badge: 'Spécial',
+    },
+  ],
+};
+
 function isSafeHttpUrl(raw: string): boolean {
   const clean = raw.trim().toLowerCase();
   return clean.startsWith('https://') || clean.startsWith('http://');
+}
+
+function isSafeNavHref(raw: string): boolean {
+  const clean = raw.trim();
+  if (!clean) return false;
+  if (clean.startsWith('/') && !clean.startsWith('//')) return true;
+  return isSafeHttpUrl(clean);
 }
 
 const DEFAULT_SETTINGS: SiteSettings = {
@@ -62,6 +99,9 @@ const DEFAULT_SETTINGS: SiteSettings = {
   disabledServices: [],
   disabledCategories: [],
   featuredSlugs: [],
+  featuredCategorySlug: '',
+  headerNav: [],
+  elections: DEFAULT_ELECTIONS_CONFIG,
   banner: null,
   socials: DEFAULT_SOCIALS,
   support: DEFAULT_SUPPORT_CONFIG,
@@ -125,6 +165,49 @@ export async function getSiteSettings(): Promise<SiteSettings> {
       featuredSlugs: Array.isArray(data.featuredSlugs)
         ? data.featuredSlugs.map((s) => String(s).trim()).filter(Boolean).slice(0, 3)
         : [],
+      featuredCategorySlug: data.featuredCategorySlug
+        ? String(data.featuredCategorySlug).trim().toLowerCase()
+        : '',
+      headerNav: Array.isArray(data.headerNav)
+        ? data.headerNav
+            .filter((item) => item && typeof item.label === 'string' && item.label.trim() !== '')
+            .map((item): HeaderNavItem => {
+              const rawHref = String(item.href ?? '').trim();
+              return {
+                id: String(item.id || item.label).toLowerCase().trim(),
+                label: String(item.label).trim(),
+                href: isSafeNavHref(rawHref) ? rawHref : '/',
+                enabled: item.enabled !== false,
+                highlighted: Boolean(item.highlighted),
+                badge: item.badge ? String(item.badge).trim() : '',
+              };
+            })
+        : [],
+      elections:
+        data.elections && typeof data.elections === 'object'
+          ? {
+              enabled: data.elections.enabled !== false,
+              title: String(data.elections.title || DEFAULT_ELECTIONS_CONFIG.title).trim(),
+              subtitle: String(
+                data.elections.subtitle || DEFAULT_ELECTIONS_CONFIG.subtitle
+              ).trim(),
+              keywords: Array.isArray(data.elections.keywords)
+                ? data.elections.keywords.map((k) => String(k).trim().toLowerCase()).filter(Boolean)
+                : DEFAULT_ELECTIONS_CONFIG.keywords,
+              pinnedSlugs: Array.isArray(data.elections.pinnedSlugs)
+                ? data.elections.pinnedSlugs.map((s) => String(s).trim().toLowerCase()).filter(Boolean)
+                : [],
+              featuredLinks: Array.isArray(data.elections.featuredLinks)
+                ? data.elections.featuredLinks
+                    .filter((l) => l && typeof l.label === 'string' && l.label.trim() !== '')
+                    .map((l) => ({
+                      label: String(l.label).trim(),
+                      href: isSafeNavHref(String(l.href ?? '')) ? String(l.href).trim() : '/elections',
+                      badge: l.badge ? String(l.badge).trim() : '',
+                    }))
+                : DEFAULT_ELECTIONS_CONFIG.featuredLinks,
+            }
+          : DEFAULT_ELECTIONS_CONFIG,
       banner: data.banner ?? null,
       socials: Array.isArray(data.socials)
         ? data.socials

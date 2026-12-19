@@ -112,7 +112,7 @@
             <p class="text-sm font-medium">{{ editorPipeline.name }} — planning</p>
             <Select
               :model-value="sched(editorPipeline)?.mode"
-              @update:model-value="(v: string) => setMode(editorPipeline, v)"
+              @update:model-value="(v) => { if (editorPipeline) setMode(editorPipeline, String(v ?? 'hybrid')) }"
             >
               <SelectTrigger size="sm" class="w-64">
                 <SelectValue placeholder="Mode de planification" />
@@ -134,7 +134,7 @@
                 max="480"
                 class="h-7 w-16"
                 :model-value="sched(editorPipeline)?.intervalleMinutes"
-                @update:model-value="(v) => setInterval(editorPipeline, Number(v))"
+                @update:model-value="(v) => { if (editorPipeline) setInterval(editorPipeline, Number(v)) }"
               />
               <span class="text-muted-foreground text-xs">min</span>
             </div>
@@ -151,12 +151,12 @@
               max="1440"
               class="h-7 w-16"
               :model-value="sched(editorPipeline)?.publishOffsetMinutes"
-              @update:model-value="(v) => setPublishOffset(editorPipeline, Number(v))"
+              @update:model-value="(v) => { if (editorPipeline) setPublishOffset(editorPipeline, Number(v)) }"
             />
             <span class="text-muted-foreground text-xs">· pipeline active du</span>
-            <Input type="date" class="h-7 w-36" :model-value="sched(editorPipeline)?.activeFrom" @update:model-value="(v) => setActive(editorPipeline, 'activeFrom', String(v))" />
+            <Input type="date" class="h-7 w-36" :model-value="sched(editorPipeline)?.activeFrom" @update:model-value="(v) => { if (editorPipeline) setActive(editorPipeline, 'activeFrom', String(v)) }" />
             <span class="text-muted-foreground text-xs">au</span>
-            <Input type="date" class="h-7 w-36" :model-value="sched(editorPipeline)?.activeUntil" @update:model-value="(v) => setActive(editorPipeline, 'activeUntil', String(v))" />
+            <Input type="date" class="h-7 w-36" :model-value="sched(editorPipeline)?.activeUntil" @update:model-value="(v) => { if (editorPipeline) setActive(editorPipeline, 'activeUntil', String(v)) }" />
             <Button variant="ghost" size="sm" class="text-destructive h-6 text-[10px] hover:text-destructive" @click="clearActive(editorPipeline)">↺ Infini</Button>
           </div>
         </Card>
@@ -623,7 +623,7 @@ const dialogEditEvent = ref<any>(null)
 const visible = ref<Set<string>>(new Set())
 const editorId = ref<string | null>(null)
 const tab = ref('calendrier')
-let refreshTimer: ReturnType<typeof setInterval> | null = null
+let refreshTimer: number | null = null
 
 const pipelines = computed(() => cfg.pipelines.filter(p => p.enabled !== false))
 const editorPipeline = computed(() => pipelines.value.find(p => p.id === editorId.value) ?? null)
@@ -1263,9 +1263,9 @@ onMounted(async () => {
   if (cfg.pipelines.length === 0) await cfg.loadPipelines()
   visible.value = new Set(pipelines.value.map(p => p.id))
   await refreshAll()
-  refreshTimer = setInterval(refreshAll, 60_000)
+  refreshTimer = window.setInterval(refreshAll, 60_000)
 })
-onUnmounted(() => { if (refreshTimer) clearInterval(refreshTimer) })
+onUnmounted(() => { if (refreshTimer) window.clearInterval(refreshTimer) })
 </script>
 
 <style>

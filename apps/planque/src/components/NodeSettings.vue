@@ -40,7 +40,7 @@
             :min="f.min"
             :max="f.max"
             :step="f.step ?? 1"
-            @update:model-value="(v: number[]) => update(f, v[0])"
+            @update:model-value="(v) => { if (v && v.length) update(f, v[0]) }"
           />
           <p v-if="f.help" class="text-muted-foreground text-[11px]">{{ f.help }}</p>
         </div>
@@ -48,7 +48,7 @@
         <!-- Select -->
         <div v-else-if="f.type === 'select'" class="space-y-1.5">
           <p class="text-[13px] font-medium">{{ f.label }}</p>
-          <Select :model-value="String(f.value)" @update:model-value="(v: string) => update(f, v)">
+          <Select :model-value="String(f.value)" @update:model-value="(v) => update(f, String(v ?? ''))">
             <SelectTrigger size="sm" class="h-7 w-full">
               <SelectValue />
             </SelectTrigger>

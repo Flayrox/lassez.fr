@@ -1,0 +1,165 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { getPublicPosts } from '@/lib/qoe';
+import { getArticleUrl } from '@/lib/getArticleUrl';
+import { DEFAULT_ELECTIONS_CONFIG } from '@/lib/settings';
+import {
+  formatCategoryLabel,
+  formatFrenchDate,
+  getPostImageUrl,
+  getPrimaryCategory,
+  stripHtml,
+} from '@/lib/site-helpers';
+
+const electionsCfg = Astro.locals.settings?.elections ?? DEFAULT_ELECTIONS_CONFIG;
+const postsRes = await getPublicPosts({ limit: 80 });
+
+const pinnedSet = new Set(electionsCfg.pinnedSlugs.map((s) => s.toLowerCase()));
+const pinnedRank = new Map(
+  electionsCfg.pinnedSlugs.map((s, i) => [s.toLowerCase(), i])
+);
+const keywords = electionsCfg.keywords.map((k) => k.toLowerCase()).filter(Boolean);
+
+const matchedPosts = postsRes.docs
+  .filter((post) => {
+    const slugLower = post.slug.toLowerCase();
+    if (pinnedSet.has(slugLower)) return true;
+    const catHit = post.categories.some((c) => {
+      const s = c.slug.toLowerCase();
+      return s === 'elections' || s.startsWith('municipales');
+    });
+    if (catHit) return true;
+    if (keywords.length === 0) return false;
+    const haystack = `${post.title} ${stripHtml(post.excerpt)}`.toLowerCase();
+    return keywords.some((kw) => haystack.includes(kw));
+  })
+  .sort((a, b) => {
+    const ra = pinnedRank.get(a.slug.toLowerCase());
+    const rb = pinnedRank.get(b.slug.toLowerCase());
+    if (ra !== undefined && rb !== undefined) return ra - rb;
+    if (ra !== undefined) return -1;
+    if (rb !== undefined) return 1;
+    return 0;
+  });
+
+const collectionLd = {
+  '@context': 'https://schema.org',
+  '@type': 'CollectionPage',
+  name: `${electionsCfg.title} | L'Assez`,
+  url: 'https://lassez.fr/elections',
+  inLanguage: 'fr-FR',
+};
+---
+
+<BaseLayout
+  title={`${electionsCfg.title} | L'Assez`}
+  description={electionsCfg.subtitle}
+  articleSection="Élections"
+  extraJsonLd={[collectionLd]}
+>
+  <div class="max-w-[1180px] mx-auto px-5 sm:px-8 pt-10 pb-24 space-y-12">
+    <section
+      class="bg-[#0B0B0D] text-[#FAF9F6] p-7 sm:p-11 lg:p-14 space-y-5"
+      style="clip-path: polygon(0 0, calc(100% - 26px) 0, 100% 26px, 100% 100%, 0 100%);"
+    >
+      <span class="inline-block bg-[#FF1E00] text-[#FAF9F6] px-3 py-1 text-xs font-bold uppercase tracking-[0.08em]">
+        Dossier spécial
+      </span>
+      <h1 class="font-display font-black text-4xl sm:text-5xl lg:text-[54px] leading-[1.0] tracking-[-0.03em]">
+        {electionsCfg.title}
+      </h1>
+      <p class="text-base sm:text-lg leading-relaxed text-white/80 max-w-[60ch]">
+        {electionsCfg.subtitle}
+      </p>
+
+      {electionsCfg.featuredLinks.length > 0 && (
+        <div class="flex flex-wrap gap-3 pt-2">
+          {electionsCfg.featuredLinks.map((lnk) => (
+            <a
+              href={lnk.href}
+              class="inline-flex items-center gap-2 bg-[#FAF9F6] hover:bg-[#FF1E00] text-[#0B0B0D] hover:text-[#FAF9F6] px-5 py-2.5 text-sm font-bold transition-[background-color,color] duration-150"
+              style="clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);"
+            >
+              <span>{lnk.label}</span>
+              {lnk.badge && (
+                <span class="text-[10px] uppercase tracking-[0.08em] px-1.5 py-0.5 bg-[#FF1E00] text-[#FAF9F6]">
+                  {lnk.badge}
+                </span>
+              )}
+            </a>
+          ))}
+        </div>
+      )}
+    </section>
+
+    <section aria-label="Articles liés aux élections" class="space-y-6">
+      <div class="flex flex-wrap items-baseline justify-between gap-2 border-b-2 border-[#0B0B0D] pb-3">
+        <h2 class="font-display font-black text-2xl sm:text-3xl tracking-[-0.025em] text-[#0B0B0D]">
+          Articles &amp; décryptages ({matchedPosts.length})
+        </h2>
+        <span class="text-xs text-[#45454B]">
+          Filtré par rubrique, épinglages et mots-clés depuis La Planque
+        </span>
+      </div>
+
+      {matchedPosts.length > 0 ? (
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
+          {matchedPosts.map((post, idx) => {
+            const cat = getPrimaryCategory(post);
+            const href = getArticleUrl(post);
+            const excerpt = post.excerpt ? stripHtml(post.excerpt) : '';
+            const image = getPostImageUrl(post);
+            return (
+              <a href={href} class="group block space-y-3">
+                <div
+                  class="aspect-[16/10] w-full overflow-hidden bg-[#0B0B0D]"
+                  style="clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);"
+                >
+                  <img
+                    src={image}
+                    alt={post.title}
+                    width={640}
+                    height={400}
+                    loading={idx < 3 ? 'eager' : 'lazy'}
+                    class="w-full h-full object-cover object-center transition-[transform] duration-500 ease-out group-hover:scale-[1.03]"
+                  />
+                </div>
+                <div class="space-y-1.5">
+                  <p class="text-xs font-bold text-[#FF1E00]">
+                    {cat ? formatCategoryLabel(cat.slug, cat.name) : 'Élections'}
+                  </p>
+                  <h3 class="font-display font-bold text-xl leading-snug tracking-[-0.02em] text-[#0B0B0D] group-hover:text-[#FF1E00] transition-[color] duration-150">
+                    {post.title}
+                  </h3>
+                  {excerpt && (
+                    <p class="text-sm leading-relaxed text-[#45454B] line-clamp-3">
+                      {excerpt}
+                    </p>
+                  )}
+                  <p class="text-xs font-medium text-[#45454B] tabular-nums pt-0.5">
+                    {formatFrenchDate(post.publishedAt || post.createdAt)}
+                  </p>
+                </div>
+              </a>
+            );
+          })}
+        </div>
+      ) : (
+        <div class="bg-[#E9E9E5] p-8 space-y-3">
+          <p class="text-base font-bold text-[#0B0B0D]">
+            Aucun article rattaché au dossier Élections pour le moment.
+          </p>
+          <p class="text-sm text-[#45454B] max-w-2xl">
+            Dès qu’un article porte la catégorie <code class="font-mono">elections</code>, correspond aux mots-clés configurés dans La Planque ou est épinglé manuellement, il apparaîtra ici automatiquement.
+          </p>
+          <a
+            href="/enquetes"
+            class="inline-flex items-center text-xs font-bold text-[#FF1E00] hover:underline underline-offset-4"
+          >
+            Voir toutes les enquêtes →
+          </a>
+        </div>
+      )}
+    </section>
+  </div>
+</BaseLayout>

@@ -39,7 +39,7 @@
               <Field label="Rédiger en parallèle" help="Combien d'articles à la fois">
                 <Select
                   :model-value="String(store.ecriture.tachesEnMemeTempsRedaction)"
-                  @update:model-value="(v: string) => { store.ecriture.tachesEnMemeTempsRedaction = Number(v); store.markDirty() }"
+                  @update:model-value="(v) => { store.ecriture.tachesEnMemeTempsRedaction = Number(v); store.markDirty() }"
                 >
                   <SelectTrigger size="sm" class="h-7 w-full"><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -73,7 +73,7 @@
               <div class="ml-auto flex items-center gap-2">
                 <Select
                   :model-value="String(store.ecriture.memoireJours)"
-                  @update:model-value="(v: string) => { store.ecriture.memoireJours = Number(v); store.markDirty() }"
+                  @update:model-value="(v) => { store.ecriture.memoireJours = Number(v); store.markDirty() }"
                 >
                   <SelectTrigger size="sm" class="h-7 w-32"><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -186,12 +186,12 @@
           <div v-if="editingFormat" class="flex max-h-[75vh] flex-col gap-4 overflow-y-auto pr-1">
             <div class="space-y-1">
               <p class="text-muted-foreground text-[10px] font-medium tracking-wider uppercase">Description — aide le robot à reconnaître quand utiliser ce format</p>
-              <Input :model-value="editingFormat.description" placeholder="Quand utiliser ce format…" class="h-7 text-xs" @update:model-value="(v) => { editingFormat.description = String(v); store.markDirty() }" />
+              <Input :model-value="editingFormat.description" placeholder="Quand utiliser ce format…" class="h-7 text-xs" @update:model-value="(v) => { if (editingFormat) { editingFormat.description = String(v); store.markDirty() } }" />
             </div>
 
             <div class="space-y-1">
               <p class="text-muted-foreground text-[10px] font-medium tracking-wider uppercase">Instructions de format — envoyées à l'IA de rédaction</p>
-              <Textarea :model-value="editingFormat.consigne" :rows="5" class="text-xs" placeholder="La structure exacte du post : lignes, MAJUSCULES, tacles…" @update:model-value="(v) => { editingFormat.consigne = String(v); store.markDirty() }" />
+              <Textarea :model-value="editingFormat.consigne" :rows="5" class="text-xs" placeholder="La structure exacte du post : lignes, MAJUSCULES, tacles…" @update:model-value="(v) => { if (editingFormat) { editingFormat.consigne = String(v); store.markDirty() } }" />
             </div>
 
             <div class="space-y-2">
@@ -201,7 +201,7 @@
               </div>
               <div v-for="(ex, i) in editingFormat.exemples" :key="i" class="relative">
                 <span class="text-muted-foreground absolute top-2 left-2.5 text-[9px] font-bold uppercase">#{{ i + 1 }}</span>
-                <Textarea :model-value="ex" :rows="2" class="pl-9 pr-8 text-xs" placeholder="Un post d'exemple complet…" @update:model-value="(v) => { editingFormat.exemples[i] = String(v); store.markDirty() }" />
+                <Textarea :model-value="ex" :rows="2" class="pl-9 pr-8 text-xs" placeholder="Un post d'exemple complet…" @update:model-value="(v) => { if (editingFormat) { editingFormat.exemples[i] = String(v); store.markDirty() } }" />
                 <Button variant="ghost" size="icon-xs" class="text-muted-foreground absolute top-1 right-1" title="Retirer" @click="removeExample(editingFormat, i)"><XIcon /></Button>
               </div>
               <p v-if="!editingFormat.exemples.length" class="text-muted-foreground text-[11px] italic">Aucun exemple — l'IA se reposera uniquement sur les instructions.</p>
@@ -213,14 +213,14 @@
                 <span v-if="!isValidJson(editingFormat.schema)" class="text-warning text-[10px]">JSON invalide</span>
                 <span v-else class="text-accent text-[10px]">JSON valide ✓</span>
               </div>
-              <Textarea :model-value="editingFormat.schema" :rows="7" class="font-mono text-[10px]" placeholder='{ "taxonomie": "…", "geo": …, "tags": […], "headline": …, "body": …, "image_search_queries": […], "metadata": {…} }' @update:model-value="(v) => { editingFormat.schema = String(v); store.markDirty() }" />
+              <Textarea :model-value="editingFormat.schema" :rows="7" class="font-mono text-[10px]" placeholder='{ "taxonomie": "…", "geo": …, "tags": […], "headline": …, "body": …, "image_search_queries": […], "metadata": {…} }' @update:model-value="(v) => { if (editingFormat) { editingFormat.schema = String(v); store.markDirty() } }" />
             </div>
 
             <!-- Diffusion : où ce format part (matrice publisher) -->
             <div class="flex flex-wrap items-center gap-x-5 gap-y-2 border-t pt-3">
               <p class="text-muted-foreground text-[10px] font-medium tracking-wider uppercase">Publié sur</p>
               <label v-for="p in PLATFORMS" :key="p.key" class="flex cursor-pointer items-center gap-1.5 text-xs" @click.stop>
-                <Switch :model-value="matrixOf(editingFormat.id, p.key)" @update:model-value="(v: boolean) => setMatrix(editingFormat.id, p.key, v)" />
+                <Switch :model-value="matrixOf(editingFormat.id, p.key)" @update:model-value="(v: boolean) => { if (editingFormat) setMatrix(editingFormat.id, p.key, v) }" />
                 <span class="text-muted-foreground">{{ p.label }}</span>
               </label>
             </div>

@@ -14,7 +14,7 @@
         v-for="p in platforms"
         :key="p.key"
         class="gap-3 py-4"
-        :class="store.partage[p.key] ? 'border-accent/40' : ''"
+        :class="partageBag[p.key] ? 'border-accent/40' : ''"
       >
         <div class="flex items-start justify-between gap-2 px-4">
           <div class="flex min-w-0 items-center gap-2.5">
@@ -24,11 +24,11 @@
               <p class="text-muted-foreground line-clamp-1 text-xs">{{ p.desc }}</p>
             </div>
           </div>
-          <Switch :model-value="store.partage[p.key]" @update:model-value="(v: boolean) => { store.partage[p.key] = v; store.markDirty() }" />
+          <Switch :model-value="Boolean(partageBag[p.key])" @update:model-value="(v: boolean) => { partageBag[p.key] = v; store.markDirty() }" />
         </div>
         <div class="border-t px-4 pt-3">
           <div class="flex items-center justify-between gap-2">
-            <span class="text-muted-foreground text-[11px]" :class="store.partage[p.key] ? '' : 'italic'">{{ modeLabel(p) }}</span>
+            <span class="text-muted-foreground text-[11px]" :class="partageBag[p.key] ? '' : 'italic'">{{ modeLabel(p) }}</span>
             <Button variant="outline" size="sm" @click="openSettings(p.key)"><SettingsIcon data-icon="inline-start" /> Réglages</Button>
           </div>
         </div>
@@ -102,7 +102,7 @@
     <Dialog v-model:open="settingsOpen">
       <DialogContent class="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Réglages — {{ labelOf(settingsFor) }}</DialogTitle>
+          <DialogTitle>Réglages — {{ settingsFor ? labelOf(settingsFor) : '' }}</DialogTitle>
         </DialogHeader>
         <div v-if="settingsFor" class="space-y-5">
           <div>
@@ -130,7 +130,7 @@
             <p class="text-sm font-medium">{{ f.label }}</p>
             <Input
               :type="f.type ?? 'text'"
-              :model-value="sec[f.key]?.value ?? ''"
+              :model-value="String(sec[f.key]?.value ?? '')"
               :placeholder="f.placeholder"
               @update:model-value="(v) => setField(f.key, String(v))"
             />
@@ -168,15 +168,16 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 import { useConfigStore } from '../stores/config'
 
 const store = useConfigStore()
+const partageBag = store.partage as unknown as Record<string, any>
 
 // Champs secrets → store.secrets + sauvegarde (PATCH /api/secrets).
 const SEC_KEYS = ['discordWebhookUrl', 'xApiKey', 'xApiSecret', 'xAccessToken', 'xAccessSecret',
   'blueskyIdentifier', 'blueskyAppPassword', 'mastodonInstanceUrl', 'mastodonAccessToken',
   'qoeApiKey', 'qoePublicationId'] as const
-const sec: Record<string, ReturnType<typeof computed>> = {}
+const sec: Record<string, ReturnType<typeof computed<string>>> = {}
 for (const k of SEC_KEYS) {
-  sec[k] = computed({
-    get: () => (store.secrets as any)[k] ?? '',
+  sec[k] = computed<string>({
+    get: () => String((store.secrets as any)[k] ?? ''),
     set: (v: string) => { (store.secrets as any)[k] = v; store.markDirty() },
   })
 }
@@ -195,13 +196,13 @@ const settingsFor = ref<string | null>(null)
 function openSettings(key: string) { settingsFor.value = key; settingsOpen.value = true }
 function labelOf(key: string) { return platforms.find(p => p.key === key)?.label ?? key }
 function modeKeyOf(key: string) { return platforms.find(p => p.key === key)?.modeKey ?? key + 'Mode' }
-function modeOf(key: string) { return store.partage[modeKeyOf(key)] }
+function modeOf(key: string) { return partageBag[modeKeyOf(key)] }
 function modeLabel(p: { key: string; modeKey: string }) {
-  if (!store.partage[p.key]) return 'Désactivée'
-  return store.partage[p.modeKey] === 'DIRECT' ? 'Tout de suite' : 'Petit à petit'
+  if (!partageBag[p.key]) return 'Désactivée'
+  return partageBag[p.modeKey] === 'DIRECT' ? 'Tout de suite' : 'Petit à petit'
 }
 function setMode(modeKey: string, mode: 'DIRECT' | 'SCHEDULED') {
-  store.partage[modeKey] = mode
+  partageBag[modeKey] = mode
   store.markDirty()
 }
 

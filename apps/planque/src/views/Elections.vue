@@ -77,7 +77,7 @@
           <Input
             placeholder="presidentielles-2027"
             :model-value="newSlug"
-            @update:model-value="newSlug = $event.toLowerCase().replace(/[^a-z0-9-]/g, '')"
+            @update:model-value="newSlug = String($event).toLowerCase().replace(/[^a-z0-9-]/g, '')"
           />
           <p class="text-muted-foreground text-[11px]">Lettres, chiffres et tirets — il devient l'URL /elections/{slug}</p>
         </div>
@@ -196,7 +196,7 @@ async function remove(e: Election) {
   const y = await res.json().catch(() => ({}))
   if (!res.ok) {
     error.value = y?.error || `HTTP ${res.status}`
-    toast.error(error.value)
+    toast.error(error.value ?? 'Erreur inconnue')
     return
   }
   await refresh()

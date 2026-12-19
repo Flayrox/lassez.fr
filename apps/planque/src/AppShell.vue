@@ -11,8 +11,12 @@
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" as-child>
               <router-link to="/">
-                <div class="bg-primary text-primary-foreground flex aspect-square size-8 items-center justify-center rounded-lg">
-                  <span class="text-sm font-bold">L</span>
+                <div class="flex aspect-square size-8 items-center justify-center rounded-lg bg-[#0B0B0D] ring-1 ring-border">
+                  <svg viewBox="0 0 32 32" class="size-6" aria-hidden="true">
+                    <path d="M9 5h14v11h-6.5l-4.5 9.5V16H9V5z" fill="#FF1E00" />
+                    <path d="M13 8.5l8 2.2-1.2 4.3-6.8-.9V8.5z" fill="#FAF9F6" />
+                    <circle cx="18.1" cy="12.2" r="1.8" fill="#0B0B0D" />
+                  </svg>
                 </div>
                 <div class="grid flex-1 text-left text-sm leading-tight">
                   <span class="truncate font-semibold">La Planque</span>
@@ -98,8 +102,14 @@
         <Separator orientation="vertical" class="mr-1 data-[orientation=vertical]:h-4" />
 
         <div class="flex items-center gap-2 select-none">
-          <div class="bg-primary text-primary-foreground flex h-5 w-5 items-center justify-center rounded text-[10px] font-bold">L</div>
-          <span class="text-sm font-semibold tracking-tight">Studio</span>
+          <div class="flex h-5 w-5 items-center justify-center rounded bg-[#0B0B0D] ring-1 ring-border">
+            <svg viewBox="0 0 32 32" class="size-3.5" aria-hidden="true">
+              <path d="M9 5h14v11h-6.5l-4.5 9.5V16H9V5z" fill="#FF1E00" />
+              <path d="M13 8.5l8 2.2-1.2 4.3-6.8-.9V8.5z" fill="#FAF9F6" />
+              <circle cx="18.1" cy="12.2" r="1.8" fill="#0B0B0D" />
+            </svg>
+          </div>
+          <span class="text-sm font-semibold tracking-tight">La Planque</span>
           <template v-if="pageLabel">
             <span class="text-muted-foreground mx-0.5 text-xs">/</span>
             <span class="text-muted-foreground text-xs">{{ pageLabel }}</span>
@@ -218,7 +228,7 @@ import type { Component } from 'vue'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  RadioTowerIcon, VoteIcon, ClapperboardIcon, SettingsIcon,
+  RadioTowerIcon, VoteIcon, ClapperboardIcon, SettingsIcon, GlobeIcon, FolderKanbanIcon,
   CalendarDaysIcon, WavesIcon, RssIcon, WorkflowIcon, PenLineIcon, SendIcon, CpuIcon,
   PlayIcon, SearchIcon, LogOutIcon, ShieldCheckIcon,
 } from '@lucide/vue'
@@ -263,11 +273,13 @@ const products: Product[] = [
     icon: RadioTowerIcon,
     pages: [
       { to: '/', label: 'Dépêches & Direct', icon: WavesIcon, badge: () => system.counts.PENDING ?? 0 },
+      { to: '/dossiers', label: 'Dossiers', icon: FolderKanbanIcon },
       { to: '/agenda', label: 'Agenda & Tâches', icon: CalendarDaysIcon },
       { to: '/sources', label: 'Sources', icon: RssIcon },
       { to: '/diffusion', label: 'Diffusion', icon: SendIcon },
     ],
   },
+  { id: 'site', label: 'Site public', icon: GlobeIcon, pages: [{ to: '/site', label: 'Site public', icon: GlobeIcon }] },
   { id: 'elections', label: 'Élections', icon: VoteIcon, pages: [{ to: '/elections', label: 'Élections', icon: VoteIcon }] },
   { id: 'slide', label: 'Slide', icon: ClapperboardIcon, hint: 'bientôt', pages: [{ to: '/slide', label: 'Slide', icon: ClapperboardIcon }] },
   { id: 'settings', label: 'Paramètres', icon: SettingsIcon, pages: [{ to: '/settings', label: 'Système', icon: CpuIcon }] },

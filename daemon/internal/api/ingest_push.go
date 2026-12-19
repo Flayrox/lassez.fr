@@ -84,20 +84,28 @@ func (srv *Server) listThreads(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"data": threads})
 }
 
-// POST /api/threads/mute — mute un dossier vivant pendant N heures (défaut 24h).
+// POST /api/threads/mute — mute (défaut 24h) ou réactive (unmute: true) un dossier vivant.
 func (srv *Server) muteThread(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		ID    int64 `json:"id"`
-		Hours int   `json:"hours"`
+		ID     int64 `json:"id"`
+		Hours  int   `json:"hours"`
+		Unmute bool  `json:"unmute"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.ID <= 0 {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "id de dossier valide requis"})
 		return
 	}
-	if body.Hours <= 0 {
-		body.Hours = 24
+	var until time.Time
+	reason := "muté depuis La Planque"
+	if body.Unmute {
+		until = time.Now().UTC().Add(-time.Minute)
+		reason = "réactivé depuis La Planque"
+	} else {
+		if body.Hours <= 0 {
+			body.Hours = 24
+		}
+		until = time.Now().UTC().Add(time.Duration(body.Hours) * time.Hour)
 	}
-	until := time.Now().UTC().Add(time.Duration(body.Hours) * time.Hour)
 	if err := srv.Client.MuteStoryThread(body.ID, until); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
@@ -106,12 +114,13 @@ func (srv *Server) muteThread(w http.ResponseWriter, r *http.Request) {
 		srv.Events.Publish(nodes.TriageEvent{
 			Type:     "thread_muted",
 			ThreadID: body.ID,
-			Reason:   "muté depuis La Planque",
+			Reason:   reason,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":             true,
 		"id":             body.ID,
+		"unmuted":        body.Unmute,
 		"cooldown_until": until.Format(time.RFC3339),
 	})
 }

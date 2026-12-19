@@ -170,7 +170,13 @@ function MoreArticleRow({ post, index }: { post: Post; index: number }) {
   );
 }
 
-export function SiteHomeIsland({ posts }: { posts: Post[] }) {
+export function SiteHomeIsland({
+  posts,
+  featuredCategory = null,
+}: {
+  posts: Post[];
+  featuredCategory?: { name: string; slug: string } | null;
+}) {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const notify = (msg: string) => {
@@ -222,6 +228,24 @@ export function SiteHomeIsland({ posts }: { posts: Post[] }) {
   return (
     <HoverCoverProvider>
       <div className="max-w-[1400px] mx-auto px-5 sm:px-8 pt-6 pb-20 space-y-14">
+        {featuredCategory && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#0B0B0D]/15 pb-3">
+            <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.08em] text-[#0B0B0D]">
+              <span
+                aria-hidden="true"
+                className="inline-block w-2 h-2 bg-[#FF1E00]"
+              />
+              <span>Dossier à la une : {featuredCategory.name}</span>
+            </span>
+            <a
+              href={`/${featuredCategory.slug}`}
+              className="inline-flex items-center gap-1 text-xs font-bold text-[#FF1E00] hover:underline underline-offset-4"
+            >
+              <span>Voir toute la rubrique</span>
+              <IconArrowRight size={13} />
+            </a>
+          </div>
+        )}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
           <div className="order-2 lg:order-1 lg:col-span-3 space-y-4">
             <div className="flex items-center justify-between pb-2.5 border-b-2 border-[#0B0B0D]">

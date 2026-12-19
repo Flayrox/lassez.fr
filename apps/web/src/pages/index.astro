@@ -6,8 +6,9 @@ import { getArticleUrl } from '@/lib/getArticleUrl';
 
 const postsRes = await getPublicPosts({ limit: 16 });
 const featuredSlugs = Astro.locals.settings?.featuredSlugs ?? [];
+const featuredCategorySlug = (Astro.locals.settings?.featuredCategorySlug ?? '').trim().toLowerCase();
 const orderedDocs = [...postsRes.docs];
-if (featuredSlugs.length > 0) {
+if (featuredSlugs.length > 0 || featuredCategorySlug) {
   const rank = new Map(featuredSlugs.map((s, i) => [s.toLowerCase(), i]));
   orderedDocs.sort((a, b) => {
     const ra = rank.get(a.slug.toLowerCase());
@@ -15,9 +16,21 @@ if (featuredSlugs.length > 0) {
     if (ra !== undefined && rb !== undefined) return ra - rb;
     if (ra !== undefined) return -1;
     if (rb !== undefined) return 1;
+    if (featuredCategorySlug) {
+      const ca = a.categories.some((c) => c.slug.toLowerCase() === featuredCategorySlug);
+      const cb = b.categories.some((c) => c.slug.toLowerCase() === featuredCategorySlug);
+      if (ca && !cb) return -1;
+      if (!ca && cb) return 1;
+    }
     return 0;
   });
 }
+
+const featuredCategory = featuredCategorySlug
+  ? orderedDocs
+      .flatMap((p) => p.categories)
+      .find((c) => c.slug.toLowerCase() === featuredCategorySlug) ?? null
+  : null;
 
 const homeLd = {
   '@context': 'https://schema.org',
@@ -38,5 +51,9 @@ const homeLd = {
 ---
 
 <BaseLayout extraJsonLd={[homeLd]}>
-  <SiteHomeIsland client:load posts={orderedDocs} />
+  <SiteHomeIsland
+    client:load
+    posts={orderedDocs}
+    featuredCategory={featuredCategory ? { name: featuredCategory.name, slug: featuredCategory.slug } : null}
+  />
 </BaseLayout>

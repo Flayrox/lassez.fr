@@ -87,7 +87,7 @@
               </template>
             </td>
             <td class="hidden py-2.5 pr-3 lg:table-cell">
-              <Select :model-value="s.bias" @update:model-value="(v: string) => setBias(s.id, v)">
+              <Select :model-value="s.bias" @update:model-value="(v) => setBias(s.id, String(v ?? ''))">
                 <SelectTrigger size="sm" class="max-w-[150px]"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem v-for="b in BIAS_VALUES" :key="b" :value="b">{{ b }}</SelectItem>
@@ -111,7 +111,7 @@
         </tbody>
       </table>
 
-      <div v-if="filtered.length === 0 && !store.loading" class="border-dashed rounded-lg border py-16 text-center">
+      <div v-if="filtered.length === 0" class="border-dashed rounded-lg border py-16 text-center">
         <div class="bg-muted text-muted-foreground mx-auto mb-3 flex size-10 items-center justify-center rounded-full">◎</div>
         <p class="text-sm font-medium">Aucune source</p>
         <p class="text-muted-foreground mt-1 text-xs">Ajoute des flux RSS ou importe une liste d'un coup.</p>

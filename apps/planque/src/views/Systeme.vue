@@ -3,7 +3,7 @@
     <div class="flex items-center justify-between gap-3">
       <div>
         <h1 class="text-lg font-semibold">Système</h1>
-        <p class="text-muted-foreground mt-0.5 text-xs">Le studio en coulisses — simple et lisible</p>
+        <p class="text-muted-foreground mt-0.5 text-xs">La Planque en coulisses — santé du daemon, journaux et connexions</p>
       </div>
       <div class="flex items-center gap-2">
         <Button variant="outline" :disabled="system.loading" @click="refresh">
@@ -17,10 +17,14 @@
       </div>
     </div>
 
-    <!-- Télémétrie temps réel -->
-    <SiteAvailabilityPanel />
+    <Tabs v-model="activeTab" class="space-y-4">
+      <TabsList class="flex h-auto w-full justify-start overflow-x-auto">
+        <TabsTrigger value="health">Santé &amp; journaux</TabsTrigger>
+        <TabsTrigger value="connections">Connexions qoe.fi &amp; IA</TabsTrigger>
+      </TabsList>
 
-    <Card>
+      <TabsContent value="health" class="space-y-4">
+        <Card>
       <CardHeader class="border-b">
         <div>
           <CardTitle>Santé du système</CardTitle>
@@ -62,7 +66,7 @@
       <CardContent class="pt-4">
         <Select
           :model-value="store.systeme.niveauLogs"
-          @update:model-value="(v) => { store.systeme.niveauLogs = v; store.markDirty() }"
+          @update:model-value="(v) => { store.systeme.niveauLogs = String(v ?? 'INFO'); store.markDirty() }"
         >
           <SelectTrigger class="h-8 w-full max-w-xs text-xs">
             <SelectValue />
@@ -107,258 +111,12 @@
       </Card>
     </div>
 
-    <!-- Connexion qoe.fi — réelle -->
-    <Card>
-      <CardHeader class="border-b">
-        <div>
-          <CardTitle>Connexion qoe.fi</CardTitle>
-          <CardDescription>Là où partent les articles publiés</CardDescription>
-        </div>
-      </CardHeader>
-      <CardContent class="pt-4">
-        <div class="mb-4 flex items-center justify-between gap-3">
-          <div class="flex items-center gap-3">
-            <span class="h-2 w-2 rounded-full" :class="qoeMock ? 'bg-warning' : 'bg-emerald-500'"></span>
-            <div>
-              <p class="text-sm font-medium">{{ qoeMock ? 'Mode test' : 'Branché' }}</p>
-              <p class="text-muted-foreground text-[11px]">
-                {{ qoeMock ? 'Sans clé d\'API, les envois sont simulés. Colle ta clé ci-dessous pour publier pour de vrai.' : 'Les articles partent vers ta publication qoe.fi.' }}
-              </p>
-            </div>
-          </div>
-          <Badge :class="qoeMock ? 'border-warning/40 bg-warning/10 text-warning' : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'">
-            {{ qoeMock ? 'mock' : 'en ligne' }}
-          </Badge>
-        </div>
-        <div class="grid gap-3 md:grid-cols-2">
-          <div class="space-y-1.5">
-            <Label class="text-xs">Clé d'API qoe.fi</Label>
-            <Input type="password" :model-value="store.secrets.qoeApiKey"
-              @update:model-value="(v: string) => { store.secrets.qoeApiKey = v; store.markDirty() }" />
-            <p class="text-muted-foreground text-[11px]">Stockée dans .secrets.yaml — jamais dans git</p>
-          </div>
-          <div class="space-y-1.5">
-            <Label class="text-xs">ID de publication</Label>
-            <Input :model-value="store.secrets.qoePublicationId"
-              @update:model-value="(v: string) => { store.secrets.qoePublicationId = v; store.markDirty() }" />
-          </div>
-        </div>
-        <div class="mt-3 space-y-1.5">
-          <Label class="text-xs">Base URL (avancé)</Label>
-          <Input :model-value="store.secrets.qoeBaseUrl"
-            @update:model-value="(v: string) => { store.secrets.qoeBaseUrl = v; store.markDirty() }" />
-          <p class="text-muted-foreground text-[11px]">Par défaut https://api.qoe.fi/v1 — laisse tel quel sauf si tu sais</p>
-        </div>
-      </CardContent>
-    </Card>
-
-    <!-- Vertex AI (source principale) -->
-    <Card>
-      <CardHeader class="border-b">
-        <div>
-          <CardTitle>Vertex AI (source principale)</CardTitle>
-          <CardDescription>Compte de service Google Cloud — SOURCE PRINCIPALE des nœuds IA du pipeline (Tri, Orchestrateur, Rédaction)</CardDescription>
-        </div>
-      </CardHeader>
-      <CardContent class="pt-4">
-        <div class="mb-4 flex items-center justify-between gap-3">
-          <div class="flex items-center gap-3">
-            <span class="h-2 w-2 rounded-full" :class="vertexConfigured ? 'bg-emerald-500' : 'bg-border'"></span>
-            <div>
-              <p class="text-sm font-medium">{{ vertexConfigured ? 'Compte de service configuré' : 'Non configuré' }}</p>
-              <p class="text-muted-foreground text-[11px]">
-                {{ vertexConfigured
-                  ? 'Vertex AI est utilisé en premier pour chaque appel IA — la recherche web continue de fonctionner. AI Studio ne prend le relais que si Vertex échoue.'
-                  : 'Non configuré : le pipeline dépend de la clé AI Studio en repli. Colle le JSON ci-dessous pour faire de Vertex AI ta source principale (fiable, sans crédits AI Studio).' }}
-              </p>
-            </div>
-          </div>
-          <div class="flex items-center gap-2">
-            <Button variant="outline" size="sm" :disabled="vertexTesting || !vertexConfigured" @click="testVertex">
-              {{ vertexTesting ? 'Test…' : 'Tester Vertex AI' }}
-            </Button>
-            <Badge :class="vertexConfigured ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400' : 'border-warning/40 bg-warning/10 text-warning'">
-              {{ vertexConfigured ? 'actif' : 'inactif' }}
-            </Badge>
-          </div>
-        </div>
-        <div class="space-y-3">
-          <div class="space-y-1.5">
-            <Label class="text-xs">JSON du compte de service (le fichier .json téléchargé depuis Google Cloud)</Label>
-            <Textarea
-              :rows="5"
-              class="font-mono text-xs"
-              :model-value="vertexShown ? store.secrets.vertexServiceAccount : (vertexConfigured ? '••••••••  (JSON configuré — clique dans le champ pour le voir ou le remplacer)' : '')"
-              @focus="vertexShown = true" @blur="vertexShown = false"
-              @update:model-value="(v: string) => { store.secrets.vertexServiceAccount = v.trim(); store.markDirty() }"
-              placeholder='{ "type": "service_account", "project_id": "…", … }'
-            />
-            <p class="text-muted-foreground text-[11px]">Google Cloud Console → IAM & Admin → Comptes de service → créer un compte → Clés → Ajouter une clé → JSON. Contient la clé privée — masqué par défaut. Stocké dans .secrets.yaml, jamais dans git.</p>
-          </div>
-          <div class="space-y-1.5">
-            <Label class="text-xs">Région</Label>
-            <Input placeholder="global" :model-value="store.secrets.vertexRegion"
-              @update:model-value="(v: string) => { store.secrets.vertexRegion = v.trim() || 'global'; store.markDirty() }" />
-            <p class="text-muted-foreground text-[11px]">global (recommandé) ou une région : us-central1, europe-west1… (selon où les modèles sont activés).</p>
-          </div>
-          <p v-if="vertexResult" class="text-xs" :class="vertexResult.ok ? 'text-emerald-400' : 'text-destructive'">
-            {{ vertexResult.ok ? '✓ Vertex AI fonctionne' : '✗ ' + vertexResult.error }}
-            <span v-if="vertexResult.ok" class="text-muted-foreground">· {{ vertexResult.latencyMs }} ms · {{ vertexResult.model }} · {{ vertexResult.project }}@{{ vertexResult.region }} · « {{ vertexResult.reply }} »</span>
-          </p>
-        </div>
-      </CardContent>
-    </Card>
-
-    <!-- Clé API Gemini (repli) -->
-    <Card>
-      <CardHeader class="border-b">
-        <div>
-          <CardTitle>Clé API Gemini (repli)</CardTitle>
-          <CardDescription>Repli gratuit si Vertex AI est absent ou échoue (quota, erreur réseau)</CardDescription>
-        </div>
-      </CardHeader>
-      <CardContent class="pt-4">
-        <div class="mb-4 flex items-center justify-between gap-3">
-          <div class="flex items-center gap-3">
-            <span class="h-2 w-2 rounded-full" :class="geminiConfigured ? 'bg-warning' : 'bg-border'"></span>
-            <div>
-              <p class="text-sm font-medium">{{ geminiConfigured ? 'Clé configurée' : 'Aucune clé' }}</p>
-              <p class="text-muted-foreground text-[11px]">
-                {{ geminiConfigured
-                  ? 'Utilisée en repli quand Vertex AI échoue. Sans Vertex configuré, c\'est elle qui fait tourner les nœuds IA.'
-                  : 'Aucune clé de repli. Tant que Vertex AI (ci-dessus) est configuré, le pipeline tourne grâce à lui.' }}
-              </p>
-            </div>
-          </div>
-          <div class="flex items-center gap-2">
-            <Button variant="outline" size="sm" :disabled="geminiTesting || !geminiConfigured" @click="testGeminiKey">
-              {{ geminiTesting ? 'Test…' : 'Tester la clé' }}
-            </Button>
-            <Badge :class="geminiConfigured ? 'border-warning/40 bg-warning/10 text-warning' : 'bg-muted text-muted-foreground border border-border'">
-              {{ geminiConfigured ? 'repli' : 'inactive' }}
-            </Badge>
-          </div>
-        </div>
-        <div class="space-y-3">
-          <div class="space-y-1.5">
-            <Label class="text-xs">Clé API Gemini</Label>
-            <Input type="password" placeholder="AIza…" :model-value="store.secrets.geminiApiKey"
-              @update:model-value="(v: string) => { store.secrets.geminiApiKey = v.trim(); store.markDirty() }" />
-            <p class="text-muted-foreground text-[11px]">Stockée dans .secrets.yaml (jamais dans git). Utilisée seulement si Vertex AI est absent ou échoue.</p>
-          </div>
-          <p v-if="geminiResult" class="text-xs" :class="geminiResult.ok ? 'text-emerald-400' : 'text-destructive'">
-            {{ geminiResult.ok ? '✓ Clé valide' : '✗ ' + geminiResult.error }}
-            <span v-if="geminiResult.ok" class="text-muted-foreground">· {{ geminiResult.latencyMs }} ms · {{ geminiResult.model }} · réponse : « {{ geminiResult.reply }} »</span>
-          </p>
-        </div>
-      </CardContent>
-    </Card>
-
-    <Card>
-      <CardHeader class="border-b">
-        <div>
-          <CardTitle>Recherche d'images (Google officiel)</CardTitle>
-          <CardDescription>Le nœud Média illustre chaque article — avec cette clé il utilise l'API Google Images officielle (100 recherches gratuites/jour), sinon il retombe sur Wikimedia Commons.</CardDescription>
-        </div>
-      </CardHeader>
-      <CardContent class="space-y-3 pt-4">
-        <div class="flex items-center justify-between gap-2">
-          <div>
-            <p class="text-xs font-medium">{{ cseConfigured ? 'Recherche Google configurée' : 'Non configuré' }}</p>
-            <p class="text-muted-foreground text-[11px]">
-              {{ cseConfigured
-                ? "Le nœud Média cherche les illustrations avec l'API officielle, puis Wikimedia en secours."
-                : 'Sans clé, les illustrations viennent de Wikimedia Commons (gratuit, sans clé). Active la Custom Search JSON API pour de vraies images Google.' }}
-            </p>
-          </div>
-          <Badge :class="cseConfigured ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400' : 'border-warning/40 bg-warning/10 text-warning'">
-            {{ cseConfigured ? 'actif' : 'inactif' }}
-          </Badge>
-        </div>
-        <div class="space-y-1.5">
-          <Label class="text-xs">Clé API (Custom Search JSON API)</Label>
-          <Input type="password" placeholder="AIza…" :model-value="store.secrets.googleCseApiKey"
-            @update:model-value="(v: string) => { store.secrets.googleCseApiKey = v.trim(); store.markDirty() }" />
-          <p class="text-muted-foreground text-[11px]">Google Cloud Console → APIs & Services → Custom Search API → Créer des identifiants → Clé API (gratuit, sans carte). Stockée dans .secrets.yaml, jamais dans git.</p>
-        </div>
-        <div class="space-y-1.5">
-          <Label class="text-xs">ID du moteur de recherche (cx)</Label>
-          <Input placeholder="0123456789abcdefg:hijklmnopqrst" :model-value="store.secrets.googleCseId"
-            @update:model-value="(v: string) => { store.secrets.googleCseId = v.trim(); store.markDirty() }" />
-          <p class="text-muted-foreground text-[11px]">programmablesearchengine.google.com → créer un moteur qui cherche TOUT le web → activer « Recherche d'images » → copier l'ID (cx).</p>
-        </div>
-      </CardContent>
-    </Card>
-
-    <Card>
-      <CardHeader class="border-b">
-        <div>
-          <CardTitle>Mode maintenance</CardTitle>
-          <CardDescription>Remplace le site public par un écran « revenons bientôt »</CardDescription>
-        </div>
-      </CardHeader>
-      <CardContent class="space-y-3 pt-4">
-        <div class="flex items-center justify-between gap-2">
-          <p class="text-xs font-medium">Activer la maintenance</p>
-          <Switch :model-value="store.systeme.maintenanceMode" @update:model-value="(v: boolean) => { store.systeme.maintenanceMode = v; store.markDirty() }" />
-        </div>
-        <div v-if="store.systeme.maintenanceMode" class="space-y-1.5">
-          <Label class="text-xs">Message affiché</Label>
-          <Textarea :rows="2" :model-value="store.systeme.maintenanceMessage"
-            @update:model-value="(v: string) => { store.systeme.maintenanceMessage = v; store.markDirty() }" />
-        </div>
-      </CardContent>
-    </Card>
-
-    <Card>
-      <CardHeader class="border-b">
-        <div>
-          <CardTitle>Popup de soutien</CardTitle>
-          <CardDescription>S'affiche une fois par session sur le site public (bandeau don)</CardDescription>
-        </div>
-      </CardHeader>
-      <CardContent class="space-y-3 pt-4">
-        <div class="flex items-center justify-between gap-2">
-          <p class="text-xs font-medium">Activer la popup</p>
-          <Switch :model-value="store.systeme.popupEnabled" @update:model-value="(v: boolean) => { store.systeme.popupEnabled = v; store.markDirty() }" />
-        </div>
-        <template v-if="store.systeme.popupEnabled">
-          <div class="space-y-1.5">
-            <Label class="text-xs">Titre</Label>
-            <Input v-model="popupTitleProxy" />
-          </div>
-          <div class="space-y-1.5">
-            <Label class="text-xs">Texte</Label>
-            <Textarea :rows="2" v-model="popupTextProxy" />
-          </div>
-          <div class="grid grid-cols-2 gap-3">
-            <div class="space-y-1.5">
-              <Label class="text-xs">Libellé du bouton</Label>
-              <Input v-model="popupLinkLabelProxy" />
-            </div>
-            <div class="space-y-1.5">
-              <Label class="text-xs">Lien</Label>
-              <Input v-model="popupLinkUrlProxy" />
-              <p class="text-muted-foreground text-[11px]">Chemin interne ou URL complète</p>
-            </div>
-          </div>
-          <!-- Aperçu -->
-          <div class="bg-muted/30 max-w-xs rounded-lg border border-border p-4">
-            <p class="text-muted-foreground mb-1.5 text-[9px] uppercase tracking-widest">Aperçu</p>
-            <p class="text-sm font-semibold">{{ store.systeme.popupTitle }}</p>
-            <p class="mt-1 text-xs">{{ store.systeme.popupText }}</p>
-            <span class="bg-primary text-primary-foreground mt-3 inline-block rounded px-3 py-1.5 text-xs font-semibold">{{ store.systeme.popupLinkLabel }}</span>
-          </div>
-        </template>
-      </CardContent>
-    </Card>
-
     <!-- Équipe connectée via OAuth qoe.fi -->
     <Card>
       <CardHeader class="border-b flex flex-row items-center justify-between">
         <div>
           <CardTitle>Équipe</CardTitle>
-          <CardDescription>Membres de la rédaction autorisés à piloter le studio (authentifiés via qoe.fi)</CardDescription>
+          <CardDescription>Membres de la rédaction autorisés à piloter La Planque (authentifiés via qoe.fi)</CardDescription>
         </div>
         <Button
           v-if="!auth.isAuthenticated"
@@ -433,12 +191,200 @@
       <CardContent class="pt-4">
         <ul class="text-muted-foreground space-y-1.5 font-mono text-xs">
           <li><span class="text-foreground/50">Config</span> daemon/config/config.yaml</li>
+          <li><span class="text-foreground/50">Site public</span> daemon/config/site-settings.json</li>
           <li><span class="text-foreground/50">Secrets</span> daemon/config/.secrets.yaml (clés API, jamais dans git)</li>
-          <li><span class="text-foreground/50">Données locales</span> data/pipeline.db (signaux, cycles, publications)</li>
+          <li><span class="text-foreground/50">Données locales</span> data/pipeline.db (signaux, dossiers, cycles, publications)</li>
           <li><span class="text-foreground/50">Articles publiés</span> api.qoe.fi (qoe.fi)</li>
         </ul>
       </CardContent>
     </Card>
+      </TabsContent>
+
+      <TabsContent value="connections" class="space-y-4">
+    <!-- Connexion qoe.fi — réelle -->
+    <Card>
+      <CardHeader class="border-b">
+        <div>
+          <CardTitle>Connexion qoe.fi</CardTitle>
+          <CardDescription>Là où partent les articles publiés</CardDescription>
+        </div>
+      </CardHeader>
+      <CardContent class="pt-4">
+        <div class="mb-4 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <span class="h-2 w-2 rounded-full" :class="qoeMock ? 'bg-warning' : 'bg-emerald-500'"></span>
+            <div>
+              <p class="text-sm font-medium">{{ qoeMock ? 'Mode test' : 'Branché' }}</p>
+              <p class="text-muted-foreground text-[11px]">
+                {{ qoeMock ? 'Sans clé d\'API, les envois sont simulés. Colle ta clé ci-dessous pour publier pour de vrai.' : 'Les articles partent vers ta publication qoe.fi.' }}
+              </p>
+            </div>
+          </div>
+          <Badge :class="qoeMock ? 'border-warning/40 bg-warning/10 text-warning' : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'">
+            {{ qoeMock ? 'mock' : 'en ligne' }}
+          </Badge>
+        </div>
+        <div class="grid gap-3 md:grid-cols-2">
+          <div class="space-y-1.5">
+            <Label class="text-xs">Clé d'API qoe.fi</Label>
+            <Input type="password" :model-value="store.secrets.qoeApiKey"
+              @update:model-value="(v) => { store.secrets.qoeApiKey = String(v); store.markDirty() }" />
+            <p class="text-muted-foreground text-[11px]">Stockée dans .secrets.yaml — jamais dans git</p>
+          </div>
+          <div class="space-y-1.5">
+            <Label class="text-xs">ID de publication</Label>
+            <Input :model-value="store.secrets.qoePublicationId"
+              @update:model-value="(v) => { store.secrets.qoePublicationId = String(v); store.markDirty() }" />
+          </div>
+        </div>
+        <div class="mt-3 space-y-1.5">
+          <Label class="text-xs">Base URL (avancé)</Label>
+          <Input :model-value="store.secrets.qoeBaseUrl"
+            @update:model-value="(v) => { store.secrets.qoeBaseUrl = String(v); store.markDirty() }" />
+          <p class="text-muted-foreground text-[11px]">Par défaut https://api.qoe.fi/v1 — laisse tel quel sauf si tu sais</p>
+        </div>
+      </CardContent>
+    </Card>
+
+    <!-- Vertex AI (source principale) -->
+    <Card>
+      <CardHeader class="border-b">
+        <div>
+          <CardTitle>Vertex AI (source principale)</CardTitle>
+          <CardDescription>Compte de service Google Cloud — SOURCE PRINCIPALE des nœuds IA du pipeline (Tri, Orchestrateur, Rédaction)</CardDescription>
+        </div>
+      </CardHeader>
+      <CardContent class="pt-4">
+        <div class="mb-4 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <span class="h-2 w-2 rounded-full" :class="vertexConfigured ? 'bg-emerald-500' : 'bg-border'"></span>
+            <div>
+              <p class="text-sm font-medium">{{ vertexConfigured ? 'Compte de service configuré' : 'Non configuré' }}</p>
+              <p class="text-muted-foreground text-[11px]">
+                {{ vertexConfigured
+                  ? 'Vertex AI est utilisé en premier pour chaque appel IA — la recherche web continue de fonctionner. AI Studio ne prend le relais que si Vertex échoue.'
+                  : 'Non configuré : le pipeline dépend de la clé AI Studio en repli. Colle le JSON ci-dessous pour faire de Vertex AI ta source principale (fiable, sans crédits AI Studio).' }}
+              </p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <Button variant="outline" size="sm" :disabled="vertexTesting || !vertexConfigured" @click="testVertex">
+              {{ vertexTesting ? 'Test…' : 'Tester Vertex AI' }}
+            </Button>
+            <Badge :class="vertexConfigured ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400' : 'border-warning/40 bg-warning/10 text-warning'">
+              {{ vertexConfigured ? 'actif' : 'inactif' }}
+            </Badge>
+          </div>
+        </div>
+        <div class="space-y-3">
+          <div class="space-y-1.5">
+            <Label class="text-xs">JSON du compte de service (le fichier .json téléchargé depuis Google Cloud)</Label>
+            <Textarea
+              :rows="5"
+              class="font-mono text-xs"
+              :model-value="vertexShown ? store.secrets.vertexServiceAccount : (vertexConfigured ? '••••••••  (JSON configuré — clique dans le champ pour le voir ou le remplacer)' : '')"
+              @focus="vertexShown = true" @blur="vertexShown = false"
+              @update:model-value="(v) => { store.secrets.vertexServiceAccount = String(v).trim(); store.markDirty() }"
+              placeholder='{ "type": "service_account", "project_id": "…", … }'
+            />
+            <p class="text-muted-foreground text-[11px]">Google Cloud Console → IAM & Admin → Comptes de service → créer un compte → Clés → Ajouter une clé → JSON. Contient la clé privée — masqué par défaut. Stocké dans .secrets.yaml, jamais dans git.</p>
+          </div>
+          <div class="space-y-1.5">
+            <Label class="text-xs">Région</Label>
+            <Input placeholder="global" :model-value="store.secrets.vertexRegion"
+              @update:model-value="(v) => { store.secrets.vertexRegion = String(v).trim() || 'global'; store.markDirty() }" />
+            <p class="text-muted-foreground text-[11px]">global (recommandé) ou une région : us-central1, europe-west1… (selon où les modèles sont activés).</p>
+          </div>
+          <p v-if="vertexResult" class="text-xs" :class="vertexResult.ok ? 'text-emerald-400' : 'text-destructive'">
+            {{ vertexResult.ok ? '✓ Vertex AI fonctionne' : '✗ ' + vertexResult.error }}
+            <span v-if="vertexResult.ok" class="text-muted-foreground">· {{ vertexResult.latencyMs }} ms · {{ vertexResult.model }} · {{ vertexResult.project }}@{{ vertexResult.region }} · « {{ vertexResult.reply }} »</span>
+          </p>
+        </div>
+      </CardContent>
+    </Card>
+
+    <!-- Clé API Gemini (repli) -->
+    <Card>
+      <CardHeader class="border-b">
+        <div>
+          <CardTitle>Clé API Gemini (repli)</CardTitle>
+          <CardDescription>Repli gratuit si Vertex AI est absent ou échoue (quota, erreur réseau)</CardDescription>
+        </div>
+      </CardHeader>
+      <CardContent class="pt-4">
+        <div class="mb-4 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <span class="h-2 w-2 rounded-full" :class="geminiConfigured ? 'bg-warning' : 'bg-border'"></span>
+            <div>
+              <p class="text-sm font-medium">{{ geminiConfigured ? 'Clé configurée' : 'Aucune clé' }}</p>
+              <p class="text-muted-foreground text-[11px]">
+                {{ geminiConfigured
+                  ? 'Utilisée en repli quand Vertex AI échoue. Sans Vertex configuré, c\'est elle qui fait tourner les nœuds IA.'
+                  : 'Aucune clé de repli. Tant que Vertex AI (ci-dessus) est configuré, le pipeline tourne grâce à lui.' }}
+              </p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <Button variant="outline" size="sm" :disabled="geminiTesting || !geminiConfigured" @click="testGeminiKey">
+              {{ geminiTesting ? 'Test…' : 'Tester la clé' }}
+            </Button>
+            <Badge :class="geminiConfigured ? 'border-warning/40 bg-warning/10 text-warning' : 'bg-muted text-muted-foreground border border-border'">
+              {{ geminiConfigured ? 'repli' : 'inactive' }}
+            </Badge>
+          </div>
+        </div>
+        <div class="space-y-3">
+          <div class="space-y-1.5">
+            <Label class="text-xs">Clé API Gemini</Label>
+            <Input type="password" placeholder="AIza…" :model-value="store.secrets.geminiApiKey"
+              @update:model-value="(v) => { store.secrets.geminiApiKey = String(v).trim(); store.markDirty() }" />
+            <p class="text-muted-foreground text-[11px]">Stockée dans .secrets.yaml (jamais dans git). Utilisée seulement si Vertex AI est absent ou échoue.</p>
+          </div>
+          <p v-if="geminiResult" class="text-xs" :class="geminiResult.ok ? 'text-emerald-400' : 'text-destructive'">
+            {{ geminiResult.ok ? '✓ Clé valide' : '✗ ' + geminiResult.error }}
+            <span v-if="geminiResult.ok" class="text-muted-foreground">· {{ geminiResult.latencyMs }} ms · {{ geminiResult.model }} · réponse : « {{ geminiResult.reply }} »</span>
+          </p>
+        </div>
+      </CardContent>
+    </Card>
+
+    <Card>
+      <CardHeader class="border-b">
+        <div>
+          <CardTitle>Recherche d'images (Google officiel)</CardTitle>
+          <CardDescription>Le nœud Média illustre chaque article — avec cette clé il utilise l'API Google Images officielle (100 recherches gratuites/jour), sinon il retombe sur Wikimedia Commons.</CardDescription>
+        </div>
+      </CardHeader>
+      <CardContent class="space-y-3 pt-4">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <p class="text-xs font-medium">{{ cseConfigured ? 'Recherche Google configurée' : 'Non configuré' }}</p>
+            <p class="text-muted-foreground text-[11px]">
+              {{ cseConfigured
+                ? "Le nœud Média cherche les illustrations avec l'API officielle, puis Wikimedia en secours."
+                : 'Sans clé, les illustrations viennent de Wikimedia Commons (gratuit, sans clé). Active la Custom Search JSON API pour de vraies images Google.' }}
+            </p>
+          </div>
+          <Badge :class="cseConfigured ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400' : 'border-warning/40 bg-warning/10 text-warning'">
+            {{ cseConfigured ? 'actif' : 'inactif' }}
+          </Badge>
+        </div>
+        <div class="space-y-1.5">
+          <Label class="text-xs">Clé API (Custom Search JSON API)</Label>
+          <Input type="password" placeholder="AIza…" :model-value="store.secrets.googleCseApiKey"
+            @update:model-value="(v) => { store.secrets.googleCseApiKey = String(v).trim(); store.markDirty() }" />
+          <p class="text-muted-foreground text-[11px]">Google Cloud Console → APIs & Services → Custom Search API → Créer des identifiants → Clé API (gratuit, sans carte). Stockée dans .secrets.yaml, jamais dans git.</p>
+        </div>
+        <div class="space-y-1.5">
+          <Label class="text-xs">ID du moteur de recherche (cx)</Label>
+          <Input placeholder="0123456789abcdefg:hijklmnopqrst" :model-value="store.secrets.googleCseId"
+            @update:model-value="(v) => { store.secrets.googleCseId = String(v).trim(); store.markDirty() }" />
+          <p class="text-muted-foreground text-[11px]">programmablesearchengine.google.com → créer un moteur qui cherche TOUT le web → activer « Recherche d'images » → copier l'ID (cx).</p>
+        </div>
+      </CardContent>
+    </Card>
+      </TabsContent>
+    </Tabs>
   </div>
 </template>
 
@@ -449,7 +395,6 @@ import { useConfigStore } from '../stores/config'
 import { useSystemStore } from '../stores/system'
 import { useAuthStore } from '../stores/auth'
 import { api } from '../lib/api'
-import SiteAvailabilityPanel from '../components/SiteAvailabilityPanel.vue'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card'
@@ -458,12 +403,14 @@ import { Label } from '../components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
 import { Switch } from '../components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs'
 import { Textarea } from '../components/ui/textarea'
 import { toast } from 'vue-sonner'
 
 const store = useConfigStore()
 const system = useSystemStore()
 const auth = useAuthStore()
+const activeTab = ref('health')
 
 onMounted(() => system.fetchHealth())
 

@@ -7,6 +7,7 @@ import { useRoute } from 'vue-router'
 // de laisser toute l'application disparaître.
 const route = useRoute()
 const error = ref<Error | null>(null)
+function reloadPage() { window.location.reload() }
 
 onErrorCaptured((e: Error) => {
   console.error('[studio] erreur capturée:', e)
@@ -24,7 +25,7 @@ watch(() => route.fullPath, () => { error.value = null })
     <h2 class="text-sm font-semibold text-text-1">Cette page a rencontré un problème</h2>
     <p class="text-xs text-text-3 max-w-sm break-words font-mono">{{ error.message }}</p>
     <button
-      @click="location.reload()"
+      @click="reloadPage"
       class="mt-2 inline-flex items-center justify-center gap-1.5 rounded px-3 h-8 text-xs font-medium bg-accent text-accent-fg hover:bg-accent-hover transition-colors"
     >
       ↻ Recharger

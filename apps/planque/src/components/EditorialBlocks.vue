@@ -108,7 +108,7 @@ const editBlock = ref<Block | null>(null)
         </DialogHeader>
         <div v-if="editBlock" class="space-y-2">
           <!-- Grande zone d'édition : la textarea prend la place et scrolle en interne -->
-          <Textarea :model-value="editBlock.get()" class="h-[55vh] text-xs" @update:model-value="editBlock.set" />
+          <Textarea :model-value="editBlock.get()" class="h-[55vh] text-xs" @update:model-value="(v) => editBlock?.set(String(v))" />
           <div class="flex items-center justify-between">
             <Button v-if="editBlock.resetTo" variant="ghost" size="sm" class="text-destructive h-6 text-[11px] hover:text-destructive" @click="editBlock.set(editBlock.resetTo)">↺ Remettre par défaut</Button>
             <span class="text-muted-foreground ml-auto font-mono text-[10px]">{{ editBlock.get().length }} caractères</span>

@@ -34,9 +34,12 @@ func TestSiteSettingsGetPatchAndValidation(t *testing.T) {
 	if len(initial.Socials) == 0 {
 		t.Fatalf("expected default socials populated")
 	}
+	if initial.Elections == nil || !initial.Elections.Enabled || len(initial.Elections.FeaturedLinks) == 0 {
+		t.Fatalf("expected default elections config populated, got %+v", initial.Elections)
+	}
 
 	// PATCH valide
-	body := `{"mode":"degrade","message":"Pic de trafic","disabledServices":["Search","search"],"disabledCategories":["Politique"],"banner":{"enabled":true,"text":"Opération prévue à 02h","level":"alerte"},"socials":[{"id":"qoefi","label":"qoe.fi","handle":"assez.qoe.fi","url":"https://assez.qoe.fi","enabled":true},{"id":"instagram","label":"Instagram","handle":"@lassez.fr","url":"https://instagram.com/lassez.fr","enabled":true}],"support":{"mode":"campagne","eyebrow":"Cagnotte","headline":"Aidez-nous","intro":"Texte","showSocials":true,"showNewsletter":true,"showShareBlock":true,"showBudget":false,"showFaq":true,"campaignCtaLabel":"Participer","campaignUrl":"https://helloasso.com/lassez","campaignNote":"Sans frais"}}`
+	body := `{"mode":"degrade","message":"Pic de trafic","disabledServices":["Search","search"],"disabledCategories":["Politique"],"featuredCategorySlug":"Politique","headerNav":[{"id":"home","label":"À la une","href":"/","enabled":true,"highlighted":false},{"id":"elections","label":"Élections","href":"/elections","enabled":true,"highlighted":true,"badge":"2026"}],"elections":{"enabled":true,"title":"Élections","subtitle":"Suivi","keywords":["Municipales","élection"],"pinnedSlugs":["Mon-Article"],"featuredLinks":[{"label":"Municipales 2026","href":"/elections/municipales-2026","badge":"Spécial"}]},"banner":{"enabled":true,"text":"Opération prévue à 02h","level":"alerte"},"socials":[{"id":"qoefi","label":"qoe.fi","handle":"assez.qoe.fi","url":"https://assez.qoe.fi","enabled":true},{"id":"instagram","label":"Instagram","handle":"@lassez.fr","url":"https://instagram.com/lassez.fr","enabled":true}],"support":{"mode":"campagne","eyebrow":"Cagnotte","headline":"Aidez-nous","intro":"Texte","showSocials":true,"showNewsletter":true,"showShareBlock":true,"showBudget":false,"showFaq":true,"campaignCtaLabel":"Participer","campaignUrl":"https://helloasso.com/lassez","campaignNote":"Sans frais"}}`
 	req = httptest.NewRequest(http.MethodPatch, "/api/site/settings", strings.NewReader(body))
 	rec = httptest.NewRecorder()
 	srv.Handler().ServeHTTP(rec, req)
@@ -49,6 +52,15 @@ func TestSiteSettingsGetPatchAndValidation(t *testing.T) {
 	}
 	if updated.Mode != "degrade" || len(updated.DisabledServices) != 1 || updated.DisabledServices[0] != "search" {
 		t.Fatalf("unexpected updated settings: %+v", updated)
+	}
+	if updated.FeaturedCategorySlug != "politique" {
+		t.Fatalf("expected featuredCategorySlug politique, got %q", updated.FeaturedCategorySlug)
+	}
+	if len(updated.HeaderNav) != 2 || !updated.HeaderNav[1].Highlighted || updated.HeaderNav[1].Badge != "2026" {
+		t.Fatalf("unexpected headerNav: %+v", updated.HeaderNav)
+	}
+	if updated.Elections == nil || len(updated.Elections.Keywords) != 2 || updated.Elections.PinnedSlugs[0] != "mon-article" {
+		t.Fatalf("unexpected elections: %+v", updated.Elections)
 	}
 	if updated.Banner == nil || updated.Banner.Level != "alerte" || !updated.Banner.Enabled {
 		t.Fatalf("unexpected banner: %+v", updated.Banner)
@@ -74,6 +86,22 @@ func TestSiteSettingsGetPatchAndValidation(t *testing.T) {
 	srv.Handler().ServeHTTP(rec, badJS)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("javascript URL expected 400, got %d", rec.Code)
+	}
+
+	// PATCH invalide : href dangereux dans headerNav
+	badNav := httptest.NewRequest(http.MethodPatch, "/api/site/settings", bytes.NewBufferString(`{"headerNav":[{"id":"bad","label":"Bad","href":"javascript:alert(1)","enabled":true}]}`))
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, badNav)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("javascript headerNav href expected 400, got %d", rec.Code)
+	}
+
+	// PATCH invalide : href dangereux dans elections.featuredLinks
+	badEl := httptest.NewRequest(http.MethodPatch, "/api/site/settings", bytes.NewBufferString(`{"elections":{"enabled":true,"featuredLinks":[{"label":"Bad","href":"//evil.example"}]}}`))
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, badEl)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("protocol-relative elections href expected 400, got %d", rec.Code)
 	}
 
 	// PATCH invalide : support.mode

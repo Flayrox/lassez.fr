@@ -9,7 +9,7 @@ import {
 import { RedactReveal } from '@/components/lassez/RedactReveal';
 import { LassezMastheadEngine } from '@/components/lassez/LassezMastheadEngine';
 import { LassezStandaloneLogo } from '@/components/lassez/LassezRibbonLogo';
-import type { Category, LatestActuItem } from '@/lib/types';
+import type { Category, HeaderNavItem, LatestActuItem } from '@/lib/types';
 import { filterPublicCategories, formatCategoryLabel } from '@/lib/site-helpers';
 import { SiteSearchOverlay } from './SiteSearchOverlay';
 
@@ -17,6 +17,8 @@ interface NavEntry {
   key: string;
   label: string;
   href: string;
+  highlighted?: boolean;
+  badge?: string;
 }
 
 const DEFAULT_ACTUS: LatestActuItem[] = [
@@ -28,10 +30,12 @@ export function SiteHeader({
   pathname = '/',
   categories = [],
   latestActus = [],
+  headerNav = [],
 }: {
   pathname?: string;
   categories?: Category[];
   latestActus?: LatestActuItem[];
+  headerNav?: HeaderNavItem[];
 }) {
   const prefersReduced = useReducedMotion();
   const ribbonRef = useRef<HTMLDivElement | null>(null);
@@ -56,6 +60,16 @@ export function SiteHeader({
   const activeActu = actus[activeActuIdx] ?? actus[0];
 
   const navEntries = useMemo<NavEntry[]>(() => {
+    const custom = headerNav.filter((item) => item.enabled && item.label && item.href);
+    if (custom.length > 0) {
+      return custom.map((item) => ({
+        key: item.id || item.href,
+        label: item.label,
+        href: item.href,
+        highlighted: item.highlighted,
+        badge: item.badge || '',
+      }));
+    }
     const publicCats = filterPublicCategories(categories).slice(0, 5);
     return [
       { key: 'home', label: 'À la une', href: '/' },
@@ -66,7 +80,7 @@ export function SiteHeader({
       })),
       { key: 'podcasts', label: 'Podcasts', href: '/podcasts' },
     ];
-  }, [categories]);
+  }, [categories, headerNav]);
 
   const isHome = pathname === '/';
   const isSoutenir = pathname === '/soutenir';
@@ -264,7 +278,26 @@ export function SiteHeader({
                           : 'text-[#0B0B0D] hover:text-[#FF1E00]'
                       }`}
                     >
-                      <span>{entry.label}</span>
+                      <span className="inline-flex items-center gap-1.5">
+                        {entry.highlighted && !entry.badge && (
+                          <span
+                            aria-hidden="true"
+                            className="w-1.5 h-1.5 rounded-full bg-[#FF1E00] shrink-0"
+                          />
+                        )}
+                        <span>{entry.label}</span>
+                        {entry.highlighted && entry.badge && (
+                          <span
+                            className="bg-[#FF1E00] text-[#FAF9F6] text-[9px] font-bold uppercase tracking-[0.06em] px-1.5 py-0.5 leading-none"
+                            style={{
+                              clipPath:
+                                'polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%)',
+                            }}
+                          >
+                            {entry.badge}
+                          </span>
+                        )}
+                      </span>
                       {active ? (
                         <motion.span
                           layoutId="astro-zrail-indicator"
@@ -410,11 +443,22 @@ export function SiteHeader({
                   <a
                     key={entry.key}
                     href={entry.href}
-                    className={`py-4 text-left font-display font-black text-2xl tracking-[-0.02em] ${
+                    className={`py-4 flex items-center justify-between gap-3 text-left font-display font-black text-2xl tracking-[-0.02em] ${
                       isNavActive(entry) ? 'text-[#FF1E00]' : 'text-[#0B0B0D]'
                     }`}
                   >
-                    {entry.label}
+                    <span>{entry.label}</span>
+                    {entry.highlighted && (
+                      <span
+                        className="bg-[#FF1E00] text-[#FAF9F6] text-[10px] font-bold uppercase tracking-[0.08em] px-2 py-1 leading-none"
+                        style={{
+                          clipPath:
+                            'polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%)',
+                        }}
+                      >
+                        {entry.badge || 'À la une'}
+                      </span>
+                    )}
                   </a>
                 ))}
               </nav>

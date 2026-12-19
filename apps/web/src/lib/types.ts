@@ -72,6 +72,30 @@ export interface SupportConfig {
   campaignNote?: string;
 }
 
+export interface HeaderNavItem {
+  id: string;
+  label: string;
+  href: string;
+  enabled: boolean;
+  highlighted: boolean;
+  badge?: string;
+}
+
+export interface ElectionsLink {
+  label: string;
+  href: string;
+  badge?: string;
+}
+
+export interface ElectionsConfig {
+  enabled: boolean;
+  title: string;
+  subtitle: string;
+  keywords: string[];
+  pinnedSlugs: string[];
+  featuredLinks: ElectionsLink[];
+}
+
 export interface SiteSettings {
   mode: 'normal' | 'maintenance' | 'incident' | 'degrade';
   message: string;
@@ -79,6 +103,9 @@ export interface SiteSettings {
   disabledServices: string[];
   disabledCategories: string[];
   featuredSlugs?: string[];
+  featuredCategorySlug?: string;
+  headerNav?: HeaderNavItem[];
+  elections?: ElectionsConfig | null;
   banner?: SiteBanner | null;
   socials?: SocialLink[];
   support?: SupportConfig | null;

@@ -109,18 +109,54 @@ var geminiHTTPClient = &http.Client{Timeout: 120 * time.Second}
 // Les deux providers parlent le même protocole, mais avec des noms de champs
 // et des outils différents : AI Studio accepte snake_case + google_search,
 // Vertex exige camelCase + googleSearch.
+// isGemini4Model détecte les modèles Gemini 4.x (ex: gemini-4-hydrogen,
+// gemini-4-neon, gemini-4-carbon) qui exigent thinkingConfig.thinkingLevel
+// et rejettent thinkingConfig.thinkingBudget (HTTP 400).
+func isGemini4Model(model string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(model)), "gemini-4")
+}
+
+// thinkingLevelFromBudget convertit le budget numérique (slider La Planque)
+// vers le palier thinkingLevel supporté par Gemini 4.
+func thinkingLevelFromBudget(model string, budget int32) string {
+	switch {
+	case budget <= 2048:
+		return "low"
+	case budget <= 6144:
+		return "medium"
+	case budget <= 16384:
+		return "high"
+	default:
+		if strings.Contains(strings.ToLower(model), "hydrogen") {
+			return "xhigh"
+		}
+		return "high"
+	}
+}
+
 func buildGeminiBody(p geminiParams, prov geminiProvider) map[string]any {
+	maxTokens := p.maxTokens
+	if isGemini4Model(p.model) && maxTokens < 16384 {
+		// Gemini 4 comptabilise thinking + sortie dans maxOutputTokens.
+		maxTokens = 16384
+	}
 	gc := map[string]any{
 		"temperature":     p.temperature,
 		"topP":            p.topP,
-		"maxOutputTokens": p.maxTokens,
+		"maxOutputTokens": maxTokens,
 		"candidateCount":  1,
 	}
 	if p.thinkingBudget > 0 {
-		// reasoning de la réponse (thinkingConfig.thinkingBudget = nombre de
-		// tokens de réflexion). 0 = réponse directe. Les deux fournisseurs
-		// acceptent le même champ camelCase.
-		gc["thinkingConfig"] = map[string]any{"thinkingBudget": p.thinkingBudget}
+		if isGemini4Model(p.model) {
+			gc["thinkingConfig"] = map[string]any{
+				"thinkingLevel": thinkingLevelFromBudget(p.model, p.thinkingBudget),
+			}
+		} else {
+			// reasoning de la réponse (thinkingConfig.thinkingBudget = nombre de
+			// tokens de réflexion). 0 = réponse directe. Les deux fournisseurs
+			// acceptent le même champ camelCase.
+			gc["thinkingConfig"] = map[string]any{"thinkingBudget": p.thinkingBudget}
+		}
 	}
 	if p.responseSchema != nil {
 		gc["responseMimeType"] = "application/json"
@@ -547,7 +583,7 @@ func schemaOrchestrator() map[string]any {
 // CallGeminiDirect — appel direct pour l'Assistant IA conversationnel (Vertex AI en priorité, repli AI Studio)
 func CallGeminiDirect(ctx context.Context, resolver *config.Resolver, prompt string, modelName string) (string, error) {
 	if modelName == "" {
-		modelName = "gemini-3.8-flash"
+		modelName = "gemini-4-hydrogen"
 	}
 	apiKey := GeminiAPIKey(resolver, "assistant")
 	vc := VertexAIConfig(resolver)

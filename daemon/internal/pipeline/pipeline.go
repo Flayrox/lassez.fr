@@ -174,6 +174,7 @@ func RunCycleWithOptions(client *store.Client, resolver *config.Resolver, log *l
 			dropped, merged := 0, 0
 			for _, art := range articles {
 				res, err := nodes.ProcessIncomingArticle(ctx, client, resolver, art, nodes.TriageOptions{
+					DecisionModel:  modelFlash,
 					PublishTrigger: opts.PublishTrigger,
 					Emit:           opts.Emit,
 					InitialStatus:  initialStatus,

@@ -124,11 +124,7 @@ func BuildTriageQuestions(taxonomies map[string]string, hasThread bool, inCooldo
 	q := map[string]DecisionQuestion{
 		"fits_editorial": {
 			Type:         "noul",
-			Instructions: "Ce sujet correspond-il à la ligne éditoriale de L'Assez (politique française, social, travail, pouvoir d'achat, écologie, scandales de pouvoir, médias, international majeur) ?",
-			Criteria: map[string]string{
-				"true_description":  "Sujet majeur d'intérêt public touchant la France, les classes populaires, le pouvoir, ou événement mondial majeur.",
-				"false_description": "Fait divers isolé, people, sport, tech gadget, micro-polémique sans enjeu de pouvoir ou international anecdotique.",
-			},
+			Instructions: "Ce sujet correspond-il à la ligne éditoriale de L'Assez (politique française, social, travail, pouvoir d'achat, écologie, scandales de pouvoir, médias, international majeur) ? OUI si sujet majeur d'intérêt public touchant la France, les classes populaires, le pouvoir, ou événement mondial majeur. NON si fait divers isolé, people, sport, tech gadget, micro-polémique sans enjeu de pouvoir ou international anecdotique.",
 		},
 		"is_duplicate": {
 			Type:         "noul",
@@ -186,15 +182,21 @@ func BuildTriageQuestions(taxonomies map[string]string, hasThread bool, inCooldo
 }
 
 // EvaluateArticleWithDecision2 transforme une réponse Decision 2 en TriageDecision.
-// Si l'endpoint Decisions API échoue (non activé sur la clé ou indisponible),
-// bascule automatiquement sur gemini-3.5-flash-lite en JSON strict.
+// Si un modèle génératif est explicitement sélectionné (ex: gemini-3.5-flash-lite
+// ou gemini-3.8-flash), on appelle directement generateContent en JSON strict.
+// Sinon (gemini-decision-2), on appelle d'abord /v1beta/decisions, puis repli
+// automatique sur gemini-3.5-flash-lite en cas d'indisponibilité.
 func EvaluateArticleWithDecision2(ctx context.Context, apiKey, model, input string, taxonomies map[string]string, hasThread, inCooldown bool) (*TriageDecision, error) {
-	questions := BuildTriageQuestions(taxonomies, hasThread, inCooldown)
-	resp, err := CallGeminiDecision2(ctx, apiKey, model, input, questions)
-	if err == nil {
-		return parseDecisionResponse(resp, model), nil
+	trimmed := strings.TrimSpace(model)
+	if trimmed != "" && !strings.HasPrefix(strings.ToLower(trimmed), "gemini-decision") {
+		return callTriageJSONWithModel(ctx, apiKey, trimmed, input, taxonomies, hasThread, inCooldown, false)
 	}
-	fallback, fbErr := callFlashLiteTriageFallback(ctx, apiKey, input, taxonomies, hasThread, inCooldown)
+	questions := BuildTriageQuestions(taxonomies, hasThread, inCooldown)
+	resp, err := CallGeminiDecision2(ctx, apiKey, trimmed, input, questions)
+	if err == nil {
+		return parseDecisionResponse(resp, trimmed), nil
+	}
+	fallback, fbErr := callTriageJSONWithModel(ctx, apiKey, "gemini-3.5-flash-lite", input, taxonomies, hasThread, inCooldown, true)
 	if fbErr == nil {
 		return fallback, nil
 	}
@@ -202,8 +204,15 @@ func EvaluateArticleWithDecision2(ctx context.Context, apiKey, model, input stri
 }
 
 func callFlashLiteTriageFallback(ctx context.Context, apiKey, input string, taxonomies map[string]string, hasThread, inCooldown bool) (*TriageDecision, error) {
+	return callTriageJSONWithModel(ctx, apiKey, "gemini-3.5-flash-lite", input, taxonomies, hasThread, inCooldown, true)
+}
+
+func callTriageJSONWithModel(ctx context.Context, apiKey, modelName, input string, taxonomies map[string]string, hasThread, inCooldown, isFallback bool) (*TriageDecision, error) {
 	if strings.TrimSpace(apiKey) == "" {
 		return nil, fmt.Errorf("clé API Gemini manquante")
+	}
+	if strings.TrimSpace(modelName) == "" {
+		modelName = "gemini-3.5-flash-lite"
 	}
 	taxKeys := make([]string, 0, len(taxonomies))
 	for k := range taxonomies {
@@ -229,20 +238,25 @@ Contexte dossier existant: %v | Cooldown actif: %v
 
 %s`, strings.Join(taxKeys, `" | "`), hasThread, inCooldown, truncateRunes(input, 9000))
 
+	genCfg := map[string]any{
+		"temperature":      0.1,
+		"responseMimeType": "application/json",
+	}
+	if isGemini4Model(modelName) {
+		genCfg["thinkingConfig"] = map[string]any{"thinkingLevel": "low"}
+		genCfg["maxOutputTokens"] = int32(4096)
+	}
 	reqBody := map[string]any{
 		"contents": []map[string]any{
 			{"parts": []map[string]any{{"text": prompt}}},
 		},
-		"generationConfig": map[string]any{
-			"temperature":      0.1,
-			"responseMimeType": "application/json",
-		},
+		"generationConfig": genCfg,
 	}
 	raw, err := json.Marshal(reqBody)
 	if err != nil {
 		return nil, err
 	}
-	endpoint := strings.TrimRight(geminiRESTBase, "/") + "/models/gemini-3.5-flash-lite:generateContent"
+	endpoint := strings.TrimRight(geminiRESTBase, "/") + "/models/" + modelName + ":generateContent"
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(raw))
 	if err != nil {
 		return nil, err
@@ -323,6 +337,10 @@ Contexte dossier existant: %v | Cooldown actif: %v
 	if tax == "" {
 		tax = taxKeys[0]
 	}
+	modelLabel := modelName
+	if isFallback {
+		modelLabel = modelName + " (fallback)"
+	}
 	return &TriageDecision{
 		FitsEditorial:    out.FitsEditorial,
 		FitsProb:         map[bool]float64{true: 0.85, false: 0.15}[out.FitsEditorial],
@@ -335,7 +353,7 @@ Contexte dossier existant: %v | Cooldown actif: %v
 		Action:           action,
 		Geo:              geo,
 		Taxonomy:         tax,
-		ModelUsed:        "gemini-3.5-flash-lite (fallback)",
+		ModelUsed:        modelLabel,
 	}, nil
 }
 

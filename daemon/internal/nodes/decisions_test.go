@@ -68,3 +68,12 @@ func TestCallGeminiDecision2Mock(t *testing.T) {
 		t.Fatalf("MUST auto-publish with score >= 88 and >= 2 sources")
 	}
 }
+
+func TestBuildTriageQuestionsNoulHasNoCriteria(t *testing.T) {
+	questions := BuildTriageQuestions(map[string]string{"FLASH": "Actu chaude"}, true, true)
+	for key, q := range questions {
+		if q.Type == "noul" && q.Criteria != nil {
+			t.Fatalf("noul question %q must NOT include criteria (v1beta/decisions contract), got %#v", key, q.Criteria)
+		}
+	}
+}

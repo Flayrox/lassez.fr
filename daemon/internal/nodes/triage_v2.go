@@ -178,8 +178,43 @@ func ProcessIncomingArticle(
 	memEntries, _ := client.GetMemoryWithEmbeddings(90, 2000)
 	topMem := RankTopMemory(queryVec, queryText, memEntries, 5)
 
+	decisionModel := strings.TrimSpace(opts.DecisionModel)
+	if decisionModel == "" && resolver != nil {
+		if v := resolver.GetEffectiveParam("research", "aiModelFlash", defaultDecisionModel); v != nil {
+			if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
+				decisionModel = strings.TrimSpace(s)
+			}
+		}
+	}
+	if decisionModel == "" {
+		decisionModel = defaultDecisionModel
+	}
+	scoreThreshold := 50.0
+	if resolver != nil {
+		if v := resolver.GetEffectiveParam("research", "scoreThreshold", float64(50)); v != nil {
+			scoreThreshold = toFloat64(v, 50)
+		}
+	}
+	var editorialFilter, rejectCriteria string
+	if resolver != nil {
+		if settings, err := resolver.Settings(); err == nil && settings != nil {
+			if s, ok := settings["researcherSystemPrompt"].(string); ok {
+				editorialFilter = strings.TrimSpace(s)
+			}
+			if s, ok := settings["researcherRejectCriteria"].(string); ok {
+				rejectCriteria = strings.TrimSpace(s)
+			}
+		}
+	}
+
 	// Construction du contexte enrichi pour Gemini Decision 2.
 	var ctxBuf strings.Builder
+	if editorialFilter != "" {
+		fmt.Fprintf(&ctxBuf, "LIGNE ÉDITORIALE :\n%s\n\n", truncateRunes(editorialFilter, 1800))
+	}
+	if rejectCriteria != "" {
+		fmt.Fprintf(&ctxBuf, "CRITÈRES DE REJET :\n%s\n\n", truncateRunes(rejectCriteria, 1000))
+	}
 	fmt.Fprintf(&ctxBuf, "DÉPÊCHE ENTRANTE\nTitre : %s\nSource : %s (trust %d/10, biais: %s)\nContenu : %s\n",
 		article.Title, article.SourceName, article.TrustScore, article.SourceBias, truncateRunes(article.Content, 1600))
 	if hasThread {
@@ -208,7 +243,7 @@ func ProcessIncomingArticle(
 	if opts.EvaluateFn != nil {
 		decision, err = opts.EvaluateFn(ctx, ctxBuf.String(), taxMap, hasThread, inCooldown)
 	} else if apiKey != "" {
-		decision, err = EvaluateArticleWithDecision2(ctx, apiKey, opts.DecisionModel, ctxBuf.String(), taxMap, hasThread, inCooldown)
+		decision, err = EvaluateArticleWithDecision2(ctx, apiKey, decisionModel, ctxBuf.String(), taxMap, hasThread, inCooldown)
 	} else {
 		// Mode dégradé local sans clé API : rattachement + mise en attente manuelle.
 		decision = &TriageDecision{
@@ -239,8 +274,14 @@ func ProcessIncomingArticle(
 		sourceCount = 1
 	}
 
-	// Rejet ou fusion silencieuse.
-	if !decision.FitsEditorial || decision.Action == "DROP" {
+	// Rejet (hors ligne, action DROP ou score sous le seuil configuré sauf rebondissement cassant le cooldown).
+	urgentBreak := inCooldown && decision.BreaksCooldown && (decision.Action == "PUBLISH_NOW" || decision.Action == "UPDATE_NOW")
+	belowThreshold := scoreThreshold > 0 && decision.Score < scoreThreshold && !urgentBreak
+	if !decision.FitsEditorial || decision.Action == "DROP" || belowThreshold {
+		reason := "hors ligne éditoriale"
+		if belowThreshold && decision.FitsEditorial && decision.Action != "DROP" {
+			reason = fmt.Sprintf("score %.0f < seuil %.0f", decision.Score, scoreThreshold)
+		}
 		emitEvent(opts.Emit, TriageEvent{
 			Type:        "signal_dropped",
 			Title:       article.Title,
@@ -248,7 +289,7 @@ func ProcessIncomingArticle(
 			SourceCount: sourceCount,
 			Action:      "DROP",
 			Score:       decision.Score,
-			Reason:      "hors ligne éditoriale",
+			Reason:      reason,
 		})
 		return &TriageResult{
 			Action:      "DROP",
@@ -256,7 +297,7 @@ func ProcessIncomingArticle(
 			SourceCount: sourceCount,
 			Score:       decision.Score,
 			ModelUsed:   decision.ModelUsed,
-			Reason:      "rejeté par Decision 2",
+			Reason:      reason,
 		}, nil
 	}
 

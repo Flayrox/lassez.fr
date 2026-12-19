@@ -71,7 +71,7 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 		return nil
 	}
 
-	modelName := "gemini-3.8-flash"
+	modelName := "gemini-4-hydrogen"
 	if v := resolver.GetEffectiveParam("editor", "aiModelPro", modelName); v != nil {
 		if s, ok := v.(string); ok && s != "" {
 			modelName = s

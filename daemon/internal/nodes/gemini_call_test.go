@@ -248,3 +248,35 @@ func TestBuildGeminiBodyPresets(t *testing.T) {
 		t.Errorf("Rédaction doit pouvoir produire de longs brouillons : %v tokens", editorTokens)
 	}
 }
+
+func TestBuildGeminiBodyGemini4ThinkingLevel(t *testing.T) {
+	body := buildGeminiBody(geminiParams{
+		apiKey: "K", model: "gemini-4-hydrogen", system: "S", user: "U",
+		maxTokens: 8192, thinkingBudget: 8192,
+	}, providerStudio)
+	gc := body["generationConfig"].(map[string]any)
+	th, ok := gc["thinkingConfig"].(map[string]any)
+	if !ok {
+		t.Fatalf("thinkingConfig attendu pour gemini-4-hydrogen : %v", gc)
+	}
+	if th["thinkingLevel"] != "high" {
+		t.Errorf("thinkingLevel attendu high, obtenu %v", th["thinkingLevel"])
+	}
+	if _, hasBudget := th["thinkingBudget"]; hasBudget {
+		t.Errorf("thinkingBudget ne doit PAS être envoyé à Gemini 4 : %v", th)
+	}
+	if gc["maxOutputTokens"].(int32) < 16384 {
+		t.Errorf("maxOutputTokens attendu >= 16384 pour Gemini 4, obtenu %v", gc["maxOutputTokens"])
+	}
+
+	// Gemini 3.x conserve thinkingBudget.
+	body3 := buildGeminiBody(geminiParams{
+		apiKey: "K", model: "gemini-3.8-flash", system: "S", user: "U",
+		maxTokens: 8192, thinkingBudget: 8192,
+	}, providerStudio)
+	gc3 := body3["generationConfig"].(map[string]any)
+	th3 := gc3["thinkingConfig"].(map[string]any)
+	if th3["thinkingBudget"] != int32(8192) {
+		t.Errorf("thinkingBudget attendu 8192 pour gemini-3.8-flash, obtenu %v", th3["thinkingBudget"])
+	}
+}

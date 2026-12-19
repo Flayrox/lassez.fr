@@ -36,13 +36,21 @@ type AssistantEngine struct {
 }
 
 func NewAssistantEngine(client *store.Client, resolver *config.Resolver, cfgPath string, pipelines []config.PipelineMeta) *AssistantEngine {
+	model := "gemini-4-hydrogen"
+	if resolver != nil {
+		if v := resolver.GetEffectiveParam("orchestrator", "aiModel", model); v != nil {
+			if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
+				model = strings.TrimSpace(s)
+			}
+		}
+	}
 	return &AssistantEngine{
 		history:   make(map[string][]ChatMessage),
 		client:    client,
 		resolver:  resolver,
 		cfgPath:   cfgPath,
 		pipelines: pipelines,
-		model:     "gemini-3.8-flash",
+		model:     model,
 	}
 }
 

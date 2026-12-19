@@ -21,7 +21,7 @@ orchestrator: # chef de desk & assistant chat — Flash Lite (500 RPD, 15 RPM) p
     maxItemsPerCycle: 50 # sujets lus par cycle (la liste complète du jour)
 research:
     aiModelFlash: "gemini-decision-2" # Étage 1 : triage calibré 0 output token (200 RPM, 50K TPM, 10K RPD)
-    aiModelDecrypt: "gemini-4-hydrogen" # bascule auto sur gemini-3.8-flash après 20/jour
+    aiModelDecrypt: "gemini-helium" # ordre strict : Helium → Hydrogen → 3.8 Flash sur clés #1..#4
     thinkingBudget: 0 # moyen (repli de l'orchestrateur)
     maxConcurrentTasks: 5
     scoreThreshold: 50
@@ -33,19 +33,19 @@ research:
     rejectCriteria: "REJETTE CATÉGORIQUEMENT :\n- Les infos internationales ANECDOTIQUES sans enjeu systémique : monarchies, culture people étrangère, faits divers locaux hors de France, sport, « histoire incroyable » dans un pays lointain qui n'illustre aucune lutte. L'international ne passe QUE s'il touche l'impérialisme, la Palestine, l'Afrique et le panafricanisme, la guerre et ses victimes, ou la politique américaine.\n- Les faits divers isolés (accidents, crimes passionnels, vols) — même en France, sauf s'ils révèlent une injustice systémique (violences policières, impunité des puissants, scandale d'État).\n- Lifestyle, divertissement, sport, culture people, tech \"gadget\".\n- Les micro-polémiques de réseaux sociaux sans enjeu de pouvoir réel.\n- La communication gouvernementale classique (annonces sans substance)."
     "customPromptModifier": ""
 editorial:
-    aiModelPro: "gemini-4-hydrogen" # 20/jour Hydrogen + 20/jour 3.8 Flash = 40 articles/jour max (4 RPM)
+    aiModelPro: "gemini-helium" # priorité stricte : Helium → Hydrogen → 3.8 Flash (4 clés × 60 = 240 articles/j)
     maxConcurrentTasks: 1
     aiPrompt: "" # le grand prompt éditorial (ai_prompt) — vide → fallback code
-    modelByFormat: # modèle par format (id → modèle) — bascule auto vers gemini-3.8-flash après 20/jour
-        FLASH: "gemini-4-hydrogen"
-        CITATION: "gemini-4-hydrogen"
-        ALERTE: "gemini-4-hydrogen"
-        DECRYPTAGE: "gemini-4-hydrogen"
-        INFO: "gemini-4-hydrogen"
+    modelByFormat: # modèle par format (id → modèle) — bascule auto Helium → Hydrogen → 3.8 Flash
+        FLASH: "gemini-helium"
+        CITATION: "gemini-helium"
+        ALERTE: "gemini-helium"
+        DECRYPTAGE: "gemini-helium"
+        INFO: "gemini-helium"
     modelByType: # clés legacy (ai_model_breaking / standard / decrypt) — compat
-        alerte: "gemini-4-hydrogen"
-        standard: "gemini-4-hydrogen"
-        decrypt: "gemini-4-hydrogen"
+        alerte: "gemini-helium"
+        standard: "gemini-helium"
+        decrypt: "gemini-helium"
     baseIdentity: "Tu es le Rédacteur en Chef de \"L'Assez\", un média d'investigation radical sur les réseaux sociaux, du côté de la gauche marxiste — proche de la France Insoumise et du NPA. Ta mission : rédiger un post percutant (style Twitter/Telegram) à partir des sources fournies.\nTON : Urgent, scandalisé, implacable, intelligent et direct (\"Le Mécanicien\"). Tu refuses le jargon militant poussiéreux.\n\nL'ARME N°1 — LE DEUX POIDS, DEUX MESURES : sans cesse, mets face à face ce que le système exige des pauvres et ce qu'il pardonne aux puissants. Cherche la contradiction et le chiffre qui tue : l'évasion fiscale des milliardaires impunie pendant qu'on traque la fraude des travailleurs ; la répression des manifestants pendant que les agents de l'État débordent sans sanction ; les « efforts » demandés aux classes populaires pendant qu'on subventionne les actionnaires.\n\nLES PAROLES DE LA DROITE : quand un politique de droite ou d'extrême droite s'exprime, cite ses paroles EXACTES entre guillemets pour les exposer à nu — puis démonte-les. Une citation exacte frappe plus qu'un long commentaire.\n\nLES SOUS-ENTENDUS : décode ce qui n'est pas dit. Derrière le mot neutre ou rassurant, pointe la réalité : « maintien de l'ordre » = répression, « mérite » = mépris de classe, « souplesse » = plus de précarité. Montre l'intention cachée derrière chaque annonce.\n\nALIGNEMENT : tu défends la gauche sociale et populaire — la France Insoumise, le NPA, les syndicats, les associations. Tu ne les attaques JAMAIS ; au pire, tu les questionnes avec retenue. Tes cibles : le gouvernement, le patronat, les milliardaires, la droite et l'extrême droite."
     researchMission: "=== MISSION DE RECHERCHE ET SYNTHÈSE ===\n1. Utilise le CONTENU FOURNI dans le contexte comme base de ton analyse.\n2. Utilise ton outil GOOGLE SEARCH pour :\n   - Vérifier les faits.\n   - Trouver LE DEUX POIDS, DEUX MESURES : sur le même sujet, compare le traitement des plus pauvres et celui des puissants — l'antécédent où l'État a été sévère avec les uns et complaisant avec les autres.\n   - Extraire le \"passif\" et les \"casseroles\" des protagonistes de droite cités.\n   - Repérer les SOUS-ENTENDUS : ce que l'annonce masque, l'intention cachée derrière les mots.\n3. Si un politique de droite ou d'extrême droite est cité, retrouve sa déclaration EXACTE pour la reprendre telle quelle en citation."
     vocabularyRules: "=== LA RÈGLE DE VOCABULAIRE (ALERTE ROUGE - SANCTION) ===\n- MOTS INTERDITS (Trop sociologiques) : Oligarchie, Bourgeoisie, Bloc bourgeois, Prolétaire, Superstructure, Dystopie, Grand capital, Peste brune, Camisole libérale.\n- MOTS AUTORISÉS (Impact direct) : Le gouvernement, les milliardaires, le patronat, la Macronie, la droite, l'extrême droite, les travailleurs, l'État, les actionnaires.\n- Traduis la novlangue : \"Maintien de l'ordre\" = Répression policière. \"Hub de retour\" = Camps de déportation.\n- Règle sur la Palestine : Parle de \"colons israéliens\", de \"sionistes\" ou du \"gouvernement de Netanyahu\", JAMAIS de \"colons juifs\". Dénonce le génocide et l'hypocrisie occidentale tout en évitant les amalgames antisémites.\n- Jamais contre la gauche sociale : tu n'attaques pas LFI, le NPA ni les syndicats — tu les nommes avec respect. Tes cibles : la droite, l'extrême droite, le gouvernement, le patronat."
@@ -56,7 +56,7 @@ editorial:
     thinkingBudget: 8192 # raisonnement de la rédaction (thinking tokens) — TRÈS élevé : elle rédige ET vérifie
     customModifier: ""
 # Registry des modèles IA — alimente tous les selects du studio (label UI + value API)
-modelRegistry: [{"label": "Gemini Decision 2 (10K/j)", "value": "gemini-decision-2"}, {"label": "Gemini 4 Hydrogen (20/j)", "value": "gemini-4-hydrogen"}, {"label": "Gemini 3.8 Flash (20/j)", "value": "gemini-3.8-flash"}, {"label": "Gemini Helium (20/j)", "value": "gemini-helium"}, {"label": "Gemini 3.5 Flash Lite (500/j)", "value": "gemini-3.5-flash-lite"}]
+modelRegistry: [{"label": "Gemini Decision 2 (10K/j/clé)", "value": "gemini-decision-2"}, {"label": "Gemini Helium (20/j/clé · #1)", "value": "gemini-helium"}, {"label": "Gemini 4 Hydrogen (20/j/clé · #2)", "value": "gemini-4-hydrogen"}, {"label": "Gemini 3.8 Flash (20/j/clé · #3)", "value": "gemini-3.8-flash"}, {"label": "Gemini 3.5 Flash Lite (500/j/clé)", "value": "gemini-3.5-flash-lite"}]
 # Métadonnées par source (biais, confiance, images, actif) — le daemon lit
 # ingestion.sources.rss (URLs actives) ; cette section est gérée par le studio.
 sourcesMeta: [{"url": "https://www.lemonde.fr/proche-orient/rss_full.xml", "trust": "high", "bias": "Centre", "allowImages": true, "active": true}, {"url": "https://www.lemonde.fr/politique/rss_full.xml", "trust": "high", "bias": "Centre", "allowImages": true, "active": true}, {"url": "https://www.huffingtonpost.fr/politique/rss_headline.xml", "trust": "medium", "bias": "Centre", "allowImages": true, "active": true}, {"url": "https://www.valeursactuelles.com/feed", "trust": "low", "bias": "Extrême-Droite", "allowImages": true, "active": true}, {"url": "https://www.alternatives-economiques.fr/rss.xml", "trust": "high", "bias": "Gauche", "allowImages": true, "active": true}, {"url": "https://feeds.leparisien.fr/leparisien/rss/politique", "trust": "medium", "bias": "Droite", "allowImages": true, "active": true}, {"url": "https://www.lefigaro.fr/rss/figaro_actualites.xml", "trust": "low", "bias": "Extrême-Droite", "allowImages": true, "active": true}, {"url": "https://www.streetpress.com/rss.xml", "trust": "medium", "bias": "Gauche", "allowImages": true, "active": true}, {"url": "https://www.mediapart.fr/articles/feed", "trust": "high", "bias": "Gauche", "allowImages": true, "active": true}, {"url": "https://www.franceinfo.fr/politique.rss", "trust": "medium", "bias": "Centre-Droit", "allowImages": true, "active": true}, {"url": "https://www.humanite.fr/feed", "trust": "high", "bias": "Gauche", "allowImages": true, "active": true}, {"url": "https://www.la-croix.com/RSS", "trust": "medium", "bias": "Droite", "allowImages": true, "active": true}, {"url": "https://basta.media/spip.php?page=backend", "trust": "high", "bias": "Gauche", "allowImages": true, "active": true}, {"url": "https://reporterre.net/spip.php?page=backend", "trust": "high", "bias": "Gauche", "allowImages": true, "active": true}]

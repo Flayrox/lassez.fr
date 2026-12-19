@@ -2,45 +2,68 @@ package nodes
 
 import "testing"
 
-func TestQuotaTracker40DailyEditorialPool(t *testing.T) {
+func TestQuotaPool4KeysHeliumHydrogenFlashOrder(t *testing.T) {
+	keys := []NamedAPIKey{
+		{Index: 1, Key: "k1"},
+		{Index: 2, Key: "k2"},
+		{Index: 3, Key: "k3"},
+		{Index: 4, Key: "k4"},
+	}
+	if got := dailyEditorialCapacity(keys); got != 240 {
+		t.Fatalf("capacité attendue 240, obtenu %d", got)
+	}
+
 	qt := &quotaTracker{
 		day:      utcDayNow(),
 		counts:   map[string]int{},
 		limiters: map[string]*geminiRateLimiter{},
 	}
 
-	// 20 premiers articles -> gemini-4-hydrogen (repli gemini-3.8-flash)
-	for i := 0; i < 20; i++ {
-		p, fb := qt.pickEditorialModel("gemini-4-hydrogen")
-		if p != "gemini-4-hydrogen" || fb != "gemini-3.8-flash" {
-			t.Fatalf("slot %d: attendu hydrogen/3.8-flash, obtenu %q/%q", i+1, p, fb)
+	// 80 premiers slots -> gemini-helium (clés 1..4 × 20)
+	for i := 0; i < 80; i++ {
+		slot, ok := qt.pickEditorialSlot(keys, "gemini-helium")
+		if !ok || slot.Model != "gemini-helium" {
+			t.Fatalf("slot %d: attendu gemini-helium, obtenu %+v (ok=%v)", i+1, slot, ok)
 		}
-		qt.consume(p)
-	}
-
-	// 20 articles suivants -> bascule auto sur gemini-3.8-flash
-	for i := 0; i < 20; i++ {
-		p, fb := qt.pickEditorialModel("gemini-4-hydrogen")
-		if p != "gemini-3.8-flash" || fb != "" {
-			t.Fatalf("slot %d: attendu 3.8-flash/'', obtenu %q/%q", i+21, p, fb)
+		wantKey := (i / 20) + 1
+		if slot.Key.Index != wantKey {
+			t.Fatalf("slot %d: attendu clé #%d, obtenu clé #%d", i+1, wantKey, slot.Key.Index)
 		}
-		qt.consume(p)
+		qt.consumeKey(slot.Key.Index, slot.Model)
 	}
 
-	// 41e article -> plafond atteint, pause propre
-	if p, _ := qt.pickEditorialModel("gemini-4-hydrogen"); p != "" {
-		t.Fatalf("41e article: attendu vide (plafond 40/j), obtenu %q", p)
+	// 80 slots suivants -> gemini-4-hydrogen
+	for i := 0; i < 80; i++ {
+		slot, ok := qt.pickEditorialSlot(keys, "gemini-helium")
+		if !ok || slot.Model != "gemini-4-hydrogen" {
+			t.Fatalf("slot %d: attendu gemini-4-hydrogen, obtenu %+v (ok=%v)", i+81, slot, ok)
+		}
+		qt.consumeKey(slot.Key.Index, slot.Model)
 	}
 
-	// Bascule immédiate si markExhausted sur le modèle principal
+	// 80 derniers slots -> gemini-3.8-flash
+	for i := 0; i < 80; i++ {
+		slot, ok := qt.pickEditorialSlot(keys, "gemini-helium")
+		if !ok || slot.Model != "gemini-3.8-flash" {
+			t.Fatalf("slot %d: attendu gemini-3.8-flash, obtenu %+v (ok=%v)", i+161, slot, ok)
+		}
+		qt.consumeKey(slot.Key.Index, slot.Model)
+	}
+
+	// 241e slot -> épuisé proprement
+	if _, ok := qt.pickEditorialSlot(keys, "gemini-helium"); ok {
+		t.Fatalf("241e slot devrait être refusé (pool épuisé)")
+	}
+
+	// Bascule clé #1 -> clé #2 sur Helium si 429
 	qt2 := &quotaTracker{
 		day:      utcDayNow(),
 		counts:   map[string]int{},
 		limiters: map[string]*geminiRateLimiter{},
 	}
-	qt2.markExhausted("gemini-4-hydrogen")
-	p, _ := qt2.pickEditorialModel("gemini-4-hydrogen")
-	if p != "gemini-3.8-flash" {
-		t.Fatalf("après markExhausted(hydrogen), attendu 3.8-flash, obtenu %q", p)
+	qt2.markExhaustedKey(1, "gemini-helium")
+	slot, ok := qt2.pickEditorialSlot(keys, "gemini-helium")
+	if !ok || slot.Model != "gemini-helium" || slot.Key.Index != 2 {
+		t.Fatalf("après markExhaustedKey(1, helium), attendu clé #2 · helium, obtenu %+v", slot)
 	}
 }

@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -12,35 +13,39 @@ type modelQuota struct {
 	RPD int
 }
 
-// Plafonds prudents basés sur le palier gratuit AI Studio de L'Assez :
-//   - gemini-4-hydrogen     : 5 RPM / 250K TPM / 20 RPD
-//   - gemini-3.8-flash      : 5 RPM / 250K TPM / 20 RPD
-//   - gemini-helium         : 5 RPM / 250K TPM / 20 RPD
-//   - gemini-3.5-flash-lite : 15 RPM / 250K TPM / 500 RPD
-//   - gemini-decision-2     : 200 RPM / 50K TPM / 10K RPD
-//   - gemini-embedding-001  : 100 RPM / 30K TPM / 1K RPD
+// Plafonds prudents par clé API sur le palier gratuit AI Studio :
+//   - gemini-helium         : 5 RPM / 250K TPM / 20 RPD  (meilleur modèle, priorité #1)
+//   - gemini-4-hydrogen     : 5 RPM / 250K TPM / 20 RPD  (priorité #2)
+//   - gemini-3.8-flash      : 5 RPM / 250K TPM / 20 RPD  (priorité #3)
+//   - gemini-3.5-flash-lite : 15 RPM / 250K TPM / 500 RPD (assistant / tâches annexes)
+//   - gemini-decision-2     : 200 RPM / 50K TPM / 10K RPD (triage Étage 1)
+//   - gemini-embedding-001  : 100 RPM / 30K TPM / 1K RPD  (dédup vectoriel)
 var defaultModelQuotas = map[string]modelQuota{
+	"gemini-helium":         {RPM: 4, RPD: 20},
 	"gemini-4-hydrogen":     {RPM: 4, RPD: 20},
 	"gemini-3.8-flash":      {RPM: 4, RPD: 20},
-	"gemini-helium":         {RPM: 4, RPD: 20},
 	"gemini-3.5-flash-lite": {RPM: 12, RPD: 480},
 	"gemini-decision-2":     {RPM: 180, RPD: 9500},
 	"gemini-embedding-001":  {RPM: 80, RPD: 950},
 }
 
-// editorialPoolOrder : 20 Hydrogen + 20 Flash = 40 articles / jour.
-// Gemini Helium (20 RPD) reste réservé aux urgences/tests manuels.
+// editorialPoolOrder fixe la hiérarchie stricte de qualité :
+// les news les plus importantes passent d'abord sur Helium, puis Hydrogen, puis 3.8 Flash.
 var editorialPoolOrder = []string{
+	"gemini-helium",
 	"gemini-4-hydrogen",
 	"gemini-3.8-flash",
 }
 
-const maxDailyEditorialDrafts = 40
+type quotaSlot struct {
+	Key   NamedAPIKey
+	Model string
+}
 
 type quotaTracker struct {
 	mu       sync.Mutex
 	day      string
-	counts   map[string]int
+	counts   map[string]int // "keyIdx:model" -> nb d'appels du jour (UTC)
 	limiters map[string]*geminiRateLimiter
 }
 
@@ -51,6 +56,10 @@ var globalQuota = &quotaTracker{
 
 func utcDayNow() string {
 	return time.Now().UTC().Format("2006-01-02")
+}
+
+func slotKey(keyIndex int, model string) string {
+	return fmt.Sprintf("%d:%s", keyIndex, strings.ToLower(strings.TrimSpace(model)))
 }
 
 func (q *quotaTracker) resetIfNewDayLocked() {
@@ -68,76 +77,73 @@ func (q *quotaTracker) quotaFor(model string) modelQuota {
 	return modelQuota{RPM: 4, RPD: 20}
 }
 
-func (q *quotaTracker) limiterFor(model string) *geminiRateLimiter {
-	key := strings.ToLower(strings.TrimSpace(model))
+func (q *quotaTracker) limiterForKey(keyIndex int, model string) *geminiRateLimiter {
+	sk := slotKey(keyIndex, model)
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if rl, ok := q.limiters[key]; ok {
+	if rl, ok := q.limiters[sk]; ok {
 		return rl
 	}
-	rl := newGeminiRateLimiter(q.quotaFor(key).RPM)
-	q.limiters[key] = rl
+	rl := newGeminiRateLimiter(q.quotaFor(model).RPM)
+	q.limiters[sk] = rl
 	return rl
 }
 
-func (q *quotaTracker) remainingLocked(model string) int {
+func (q *quotaTracker) remainingLocked(keyIndex int, model string) int {
 	q.resetIfNewDayLocked()
-	key := strings.ToLower(strings.TrimSpace(model))
-	return q.quotaFor(key).RPD - q.counts[key]
+	sk := slotKey(keyIndex, model)
+	return q.quotaFor(model).RPD - q.counts[sk]
 }
 
-func (q *quotaTracker) consume(model string) {
+func (q *quotaTracker) consumeKey(keyIndex int, model string) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.resetIfNewDayLocked()
-	key := strings.ToLower(strings.TrimSpace(model))
-	q.counts[key]++
+	sk := slotKey(keyIndex, model)
+	q.counts[sk]++
 }
 
-func (q *quotaTracker) markExhausted(model string) {
+func (q *quotaTracker) markExhaustedKey(keyIndex int, model string) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.resetIfNewDayLocked()
-	key := strings.ToLower(strings.TrimSpace(model))
-	q.counts[key] = q.quotaFor(key).RPD
+	sk := slotKey(keyIndex, model)
+	q.counts[sk] = q.quotaFor(model).RPD
 }
 
-func (q *quotaTracker) editorialTotalTodayLocked() int {
-	q.resetIfNewDayLocked()
-	total := 0
-	for _, m := range editorialPoolOrder {
-		total += q.counts[m]
+// pickEditorialSlot choisit le meilleur couple (clé #i, modèle) disponible :
+//   - Modèles dans l'ordre strict : gemini-helium → gemini-4-hydrogen → gemini-3.8-flash
+//   - Clés numérotées dans l'ordre : #1, #2, #3, #4...
+// Retourne (zero, false) quand toutes les clés et tous les modèles sont épuisés.
+func (q *quotaTracker) pickEditorialSlot(keys []NamedAPIKey, preferred string) (quotaSlot, bool) {
+	if len(keys) == 0 {
+		return quotaSlot{}, false
 	}
-	return total
-}
-
-// pickEditorialModel choisit le modèle de rédaction disponible en respectant
-// le plafond de 40 news/jour (20 gemini-4-hydrogen + 20 gemini-3.8-flash).
-// Retourne ("", "") quand le quota quotidien est atteint.
-func (q *quotaTracker) pickEditorialModel(preferred string) (primary string, fallback string) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if q.editorialTotalTodayLocked() >= maxDailyEditorialDrafts {
-		return "", ""
-	}
-	candidates := make([]string, 0, len(editorialPoolOrder)+1)
+
+	models := make([]string, 0, len(editorialPoolOrder)+1)
 	pref := strings.ToLower(strings.TrimSpace(preferred))
 	if pref != "" {
-		candidates = append(candidates, pref)
+		models = append(models, pref)
 	}
 	for _, m := range editorialPoolOrder {
 		if m != pref {
-			candidates = append(candidates, m)
+			models = append(models, m)
 		}
 	}
-	for _, m := range candidates {
-		if q.remainingLocked(m) > 0 {
-			if primary == "" {
-				primary = m
-			} else if fallback == "" {
-				fallback = m
+
+	for _, m := range models {
+		for _, k := range keys {
+			if q.remainingLocked(k.Index, m) > 0 {
+				return quotaSlot{Key: k, Model: m}, true
 			}
 		}
 	}
-	return primary, fallback
+	return quotaSlot{}, false
+}
+
+// dailyCapacity retourne la capacité totale rédaction (nb clés × 3 modèles × 20 RPD).
+func dailyEditorialCapacity(keys []NamedAPIKey) int {
+	return len(keys) * len(editorialPoolOrder) * 20
 }

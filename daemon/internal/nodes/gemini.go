@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"strings"
 	"sync"
@@ -9,6 +10,35 @@ import (
 
 	"github.com/Flayrox/lassez.fr/daemon/internal/config"
 )
+
+// NamedAPIKey associe une clé Gemini à son numéro (1, 2, 3, 4...).
+type NamedAPIKey struct {
+	Index int
+	Key   string
+}
+
+// GeminiAPIKeyPool retourne toutes les clés numérotées GEMINI_API_KEY_1..20
+// dans l'ordre, dédupliquées. En l'absence de pool numéroté, retombe sur
+// GeminiAPIKey comme clé #1.
+func GeminiAPIKeyPool(resolver *config.Resolver, nodeType string) []NamedAPIKey {
+	seen := map[string]bool{}
+	pool := make([]NamedAPIKey, 0, 4)
+	for i := 1; i <= 20; i++ {
+		k := strings.TrimSpace(os.Getenv(fmt.Sprintf("GEMINI_API_KEY_%d", i)))
+		if k == "" || seen[k] {
+			continue
+		}
+		seen[k] = true
+		pool = append(pool, NamedAPIKey{Index: i, Key: k})
+	}
+	if len(pool) > 0 {
+		return pool
+	}
+	if single := strings.TrimSpace(GeminiAPIKey(resolver, nodeType)); single != "" {
+		return []NamedAPIKey{{Index: 1, Key: single}}
+	}
+	return nil
+}
 
 // GeminiAPIKey résout la clé API Gemini pour un nœud du pipeline, dans cet
 // ordre :

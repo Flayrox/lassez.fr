@@ -109,11 +109,12 @@ var geminiHTTPClient = &http.Client{Timeout: 120 * time.Second}
 // Les deux providers parlent le même protocole, mais avec des noms de champs
 // et des outils différents : AI Studio accepte snake_case + google_search,
 // Vertex exige camelCase + googleSearch.
-// isGemini4Model détecte les modèles Gemini 4.x (ex: gemini-4-hydrogen,
-// gemini-4-neon, gemini-4-carbon) qui exigent thinkingConfig.thinkingLevel
+// isGemini4Model détecte les modèles récents (gemini-4-hydrogen, gemini-4-neon,
+// gemini-4-carbon, gemini-helium) qui exigent thinkingConfig.thinkingLevel
 // et rejettent thinkingConfig.thinkingBudget (HTTP 400).
 func isGemini4Model(model string) bool {
-	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(model)), "gemini-4")
+	m := strings.ToLower(strings.TrimSpace(model))
+	return strings.HasPrefix(m, "gemini-4") || strings.HasPrefix(m, "gemini-helium")
 }
 
 // thinkingLevelFromBudget convertit le budget numérique (slider La Planque)

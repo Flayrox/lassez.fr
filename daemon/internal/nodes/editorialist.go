@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -64,14 +65,21 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 	}
 	log.Printf("[Node 4] 📝 %d sujets à rédiger (limite de cycle).", len(topics))
 
-	// Clé Gemini depuis la config (config.yaml / .secrets.yaml, gérés par le Studio), fallback .env.
-	apiKey := GeminiAPIKey(resolver, "editor")
-	if apiKey == "" {
-		log.Printf("[Node 4] ⚠️ Clé Gemini absente (geminiApiKey / GEMINI_DAEMON_API_KEY). Étape ignorée.")
+	// Pool de clés numérotées (GEMINI_API_KEY_1..N) — fallback sur GeminiAPIKey (#1).
+	keyPool := GeminiAPIKeyPool(resolver, "editor")
+	if len(keyPool) == 0 {
+		log.Printf("[Node 4] ⚠️ Clé Gemini absente (GEMINI_API_KEY_1 / geminiApiKey). Étape ignorée.")
 		return nil
 	}
 
-	modelName := "gemini-4-hydrogen"
+	// Priorité stricte : les news les plus importantes (Score décroissant)
+	// passent d'abord sur gemini-helium, puis gemini-4-hydrogen, puis gemini-3.8-flash.
+	sort.SliceStable(topics, func(i, j int) bool {
+		return topics[i].TriageScore > topics[j].TriageScore
+	})
+	log.Printf("[Node 4] 🔑 Pool actif : %d clé(s) · capacité rédaction %d articles/jour (Helium → Hydrogen → 3.8 Flash).", len(keyPool), dailyEditorialCapacity(keyPool))
+
+	modelName := "gemini-helium"
 	if v := resolver.GetEffectiveParam("editor", "aiModelPro", modelName); v != nil {
 		if s, ok := v.(string); ok && s != "" {
 			modelName = s
@@ -249,44 +257,58 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 			)
 
 			// Modèle par format : modelByFormat (id du format → modèle) prime sur
-			// le modèle de rédaction global — chaque rubrique a son IA.
+			// le modèle de rédaction global — puis repli auto Helium → Hydrogen → 3.8 Flash
+			// sur toutes les clés numérotées (#1 → #2 → #3 → #4...).
 			prefModel := modelName
 			if m := modelForFormat(resolver, taxonomy); m != "" {
 				prefModel = m
 			}
-			effModel, fbModel := globalQuota.pickEditorialModel(prefModel)
-			if effModel == "" {
-				log.Printf("[Node 4] ⏸️ Quota quotidien atteint (%d articles/jour : 20 Hydrogen + 20 Flash). « %s » reporté.", maxDailyEditorialDrafts, topic.ID)
-				return
-			}
 
-			// Timeout par appel : une API qui pend ne doit pas bloquer le nœud.
-			// Le raisonnement + recherche peut être long → 240 s.
-			callCtx, cancel := context.WithTimeout(context.Background(), 240*time.Second)
-			defer cancel()
-			globalQuota.limiterFor(effModel).Wait()
-			globalQuota.consume(effModel)
-			text, err := callGemini(callCtx, geminiParams{
-				apiKey:          apiKey,
-				model:           effModel,
-				modelFallback:   fbModel,
-				system:          sb.String(),
-				user:            userPrompt,
-				temperature:     editorTemp,
-				topP:            editorTopP,
-				maxTokens:       editorTokens,
-				thinkingBudget:  thinkingBudget,
-				search:          searchWeb,
-				responseSchema:  schemaEditorialist(),
-				vertex:          VertexAIConfig(resolver),
-			})
-			if err != nil {
-				if isQuotaError(err) {
-					globalQuota.markExhausted(effModel)
-					log.Printf("[Node 4] ⏸️ Quota Gemini atteint sur %s (%s) : modèle mis en pause jusqu'à demain.", effModel, topic.ID)
+			var text string
+			var err error
+			maxAttempts := len(keyPool)*len(editorialPoolOrder) + 1
+			if maxAttempts < 1 {
+				maxAttempts = 1
+			}
+			for attempt := 0; attempt < maxAttempts; attempt++ {
+				slot, ok := globalQuota.pickEditorialSlot(keyPool, prefModel)
+				if !ok {
+					log.Printf("[Node 4] ⏸️ Quotas épuisés sur les %d clé(s) (%d articles/jour). « %s » reporté.", len(keyPool), dailyEditorialCapacity(keyPool), topic.ID)
 					return
 				}
-				log.Printf("[Node 4] ❌ Erreur rédaction %s: %v", topic.ID, err)
+
+				// Timeout par appel : le raisonnement + recherche peut être long → 240 s.
+				callCtx, cancel := context.WithTimeout(context.Background(), 240*time.Second)
+				globalQuota.limiterForKey(slot.Key.Index, slot.Model).Wait()
+				globalQuota.consumeKey(slot.Key.Index, slot.Model)
+				log.Printf("[Node 4] 🎯 « %s » (score %.0f) → clé #%d · %s", topic.ID, topic.TriageScore, slot.Key.Index, slot.Model)
+				text, err = callGemini(callCtx, geminiParams{
+					apiKey:         slot.Key.Key,
+					model:          slot.Model,
+					system:         sb.String(),
+					user:           userPrompt,
+					temperature:    editorTemp,
+					topP:           editorTopP,
+					maxTokens:      editorTokens,
+					thinkingBudget: thinkingBudget,
+					search:         searchWeb,
+					responseSchema: schemaEditorialist(),
+					vertex:         VertexAIConfig(resolver),
+				})
+				cancel()
+				if err == nil {
+					break
+				}
+				if isQuotaError(err) || strings.Contains(err.Error(), "503") || strings.Contains(err.Error(), "UNAVAILABLE") {
+					globalQuota.markExhaustedKey(slot.Key.Index, slot.Model)
+					log.Printf("[Node 4] ↪️ Clé #%d · %s indisponible/quota (%v) — bascule sur le slot suivant.", slot.Key.Index, slot.Model, err)
+					continue
+				}
+				log.Printf("[Node 4] ❌ Erreur rédaction %s (clé #%d · %s): %v", topic.ID, slot.Key.Index, slot.Model, err)
+				return
+			}
+			if err != nil {
+				log.Printf("[Node 4] ❌ Tous les slots ont échoué pour %s: %v", topic.ID, err)
 				return
 			}
 

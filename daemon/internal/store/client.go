@@ -50,6 +50,7 @@ type Signal struct {
 	ImageURL       string          `json:"image_url"`
 	ParentSignalID *int64          `json:"parent_signal_id,omitempty"`
 	IsUpdate       bool            `json:"is_update"`
+	TriageScore    float64         `json:"triage_score,omitempty"`
 	CreatedAt      string          `json:"created_at"`
 }
 
@@ -697,7 +698,7 @@ func (c *Client) PurgeSeenURLs(before time.Time) error {
 
 // ── Signaux ─────────────────────────────────────────────────────────────────
 
-const signalCols = `id, raw_data, final_draft, tags, status, taxonomy, geo, image_url, parent_signal_id, is_update, created_at`
+const signalCols = `id, raw_data, final_draft, tags, status, taxonomy, geo, image_url, parent_signal_id, is_update, COALESCE(triage_score, 0), created_at`
 
 func scanSignal(row interface{ Scan(...any) error }) (Signal, error) {
 	var sig Signal
@@ -706,7 +707,8 @@ func scanSignal(row interface{ Scan(...any) error }) (Signal, error) {
 	var taxonomy, geo, imageURL sql.NullString
 	var parentID sql.NullInt64
 	var isUpdate sql.NullInt64
-	err := row.Scan(&id, &rawData, &finalDraft, &tags, &sig.Status, &taxonomy, &geo, &imageURL, &parentID, &isUpdate, &createdAt)
+	var triageScore sql.NullFloat64
+	err := row.Scan(&id, &rawData, &finalDraft, &tags, &sig.Status, &taxonomy, &geo, &imageURL, &parentID, &isUpdate, &triageScore, &createdAt)
 	sig.ID = ID(strconv.FormatInt(id, 10))
 	sig.RawData = json.RawMessage(fromNull(rawData))
 	sig.FinalDraft = json.RawMessage(fromNull(finalDraft))
@@ -714,6 +716,9 @@ func scanSignal(row interface{ Scan(...any) error }) (Signal, error) {
 	sig.Taxonomy = fromNull(taxonomy)
 	sig.Geo = fromNull(geo)
 	sig.ImageURL = fromNull(imageURL)
+	if triageScore.Valid {
+		sig.TriageScore = triageScore.Float64
+	}
 	if parentID.Valid {
 		p := parentID.Int64
 		sig.ParentSignalID = &p

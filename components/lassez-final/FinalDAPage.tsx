@@ -286,7 +286,7 @@ export function FinalDAPage() {
             <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
               <div className="lg:col-span-3">
                 <Link
-                  href="/da-preview/final/article"
+                  href="/da-preview/final/podcasts"
                   className="group block bg-[#E9E9E5] p-5 space-y-4 border-l-2 border-[#FF1E00]"
                   style={{
                     clipPath:

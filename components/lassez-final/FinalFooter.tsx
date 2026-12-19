@@ -6,15 +6,15 @@ import { IconArrowRight, IconCheck } from '@tabler/icons-react';
 import { LassezStandaloneLogo } from './LassezRibbonLogo';
 import { LassezApostropheWalker } from './LassezSigneEnMarche';
 
-const FOOTER_RUBRICS = [
-  'À la une',
-  'Politique',
-  'Société',
-  'Écologie',
-  'Économie',
-  'Culture',
-  'Podcasts',
-] as const;
+const FOOTER_RUBRICS: { label: string; href: string }[] = [
+  { label: 'À la une', href: '/da-preview/final' },
+  { label: 'Politique', href: '/da-preview/final/rubrique?cat=politique' },
+  { label: 'Société', href: '/da-preview/final/rubrique?cat=societe' },
+  { label: 'Écologie', href: '/da-preview/final/rubrique?cat=ecologie' },
+  { label: 'Économie', href: '/da-preview/final/rubrique?cat=economie' },
+  { label: 'Culture', href: '/da-preview/final/rubrique?cat=culture' },
+  { label: 'Podcasts', href: '/da-preview/final/podcasts' },
+];
 
 export function FinalFooter() {
   const [email, setEmail] = useState('');
@@ -69,12 +69,12 @@ export function FinalFooter() {
             </h3>
             <ul className="space-y-2.5 text-sm">
               {FOOTER_RUBRICS.map((rubric) => (
-                <li key={rubric}>
+                <li key={rubric.label}>
                   <Link
-                    href="/da-preview/final"
+                    href={rubric.href}
                     className="text-white/80 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
                   >
-                    {rubric}
+                    {rubric.label}
                   </Link>
                 </li>
               ))}
@@ -97,6 +97,22 @@ export function FinalFooter() {
               </li>
               <li>
                 <Link
+                  href="/da-preview/final/comprendre"
+                  className="text-white/80 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
+                >
+                  Comprendre
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/da-preview/soutenir"
+                  className="text-white/80 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
+                >
+                  Soutenir L’Assez
+                </Link>
+              </li>
+              <li>
+                <Link
                   href="/da-preview/charte"
                   className="text-white/80 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
                 >
@@ -105,10 +121,18 @@ export function FinalFooter() {
               </li>
               <li>
                 <Link
-                  href="/da-preview/final#soutenir-une"
+                  href="/da-preview/final/maintenance"
                   className="text-white/80 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
                 >
-                  Soutenir L’Assez
+                  Disponibilité & Maintenance
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/da-preview/final/404"
+                  className="text-white/80 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
+                >
+                  Page 404
                 </Link>
               </li>
             </ul>
@@ -170,6 +194,9 @@ export function FinalFooter() {
         {/* Colophon */}
         <div className="pt-6 border-t border-white/15 flex flex-wrap items-center justify-between gap-3 text-xs text-white/60">
           <span>© 2026 L’Assez · Média indépendant</span>
+          <span className="font-display font-bold tracking-[0.04em] uppercase text-[#FAF9F6]/90">
+            L’avenir est antifasciste.
+          </span>
           <span>Paris</span>
         </div>
       </div>

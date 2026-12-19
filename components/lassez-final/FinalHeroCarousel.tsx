@@ -186,7 +186,7 @@ export function FinalHeroCarousel({
                     <FinalActionButton
                       family={buttonFamily}
                       label="Explorer Comprendre"
-                      href="/da-preview/sans-cadre/rubrique"
+                      href="/da-preview/final/comprendre"
                       variant="primary"
                       icon="arrow"
                       compact
@@ -350,6 +350,7 @@ export function FinalHeroCarousel({
                 label={`Soutenir · ${supportTier} €`}
                 onDark
                 icon="arrow"
+                href="/da-preview/soutenir"
                 compact
                 onClick={() => {
                   triggerCelebrate();

@@ -569,6 +569,7 @@ export function FinalArticlePage() {
                         label={`Soutenir · ${supportTier} €`}
                         onDark
                         icon="arrow"
+                        href="/da-preview/soutenir"
                         compact
                         onClick={() =>
                           notify(`Soutien ${supportTier} € / mois sélectionné`)

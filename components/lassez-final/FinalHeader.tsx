@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
@@ -11,6 +11,7 @@ import {
 } from '@tabler/icons-react';
 import { RedactReveal } from '@/components/uibrik/redact-reveal/redact-reveal';
 import { ButtonFamily } from './FinalButtons';
+import { FinalSearchOverlay } from './FinalSearchOverlay';
 import { LassezMastheadEngine } from './LassezMastheadEngine';
 import { LassezStandaloneLogo } from './LassezRibbonLogo';
 
@@ -24,29 +25,30 @@ const FINAL_RUBRICS = [
   'Podcasts',
 ] as const;
 
+function getRubricHref(rubric: (typeof FINAL_RUBRICS)[number]): string {
+  switch (rubric) {
+    case 'À la une':
+      return '/da-preview/final';
+    case 'Politique':
+      return '/da-preview/final/rubrique?cat=politique';
+    case 'Société':
+      return '/da-preview/final/rubrique?cat=societe';
+    case 'Écologie':
+      return '/da-preview/final/rubrique?cat=ecologie';
+    case 'Économie':
+      return '/da-preview/final/rubrique?cat=economie';
+    case 'Culture':
+      return '/da-preview/final/rubrique?cat=culture';
+    case 'Podcasts':
+      return '/da-preview/final/podcasts';
+  }
+}
+
 const DERNIERES_ACTUS = [
   'Tarifs bleus : baisse de 6 % dès février',
   'Trains de nuit : 38 % du coût en péages',
   'Santé : douze centres municipaux ouverts',
   'Loyers : contrôles doublés dans six villes',
-];
-
-const SEARCH_ENTRIES = [
-  {
-    rubric: 'Mobilité · Écologie',
-    title: 'Trains de nuit: pourquoi les péages ferroviaires bloquent les nouvelles lignes',
-    href: '/da-preview/final/article',
-  },
-  {
-    rubric: 'Économie · Villes',
-    title: 'Loyers commerciaux: comment l’indexation chasse les librairies des centres',
-    href: '/da-preview/final/article',
-  },
-  {
-    rubric: 'Studio Audio',
-    title: 'Le rail sous tension: entretien avec Camille Laurent et Jean-Marc Viala',
-    href: '/da-preview/final/article',
-  },
 ];
 
 export function FinalHeader({
@@ -75,7 +77,6 @@ export function FinalHeader({
   const [isMobile, setIsMobile] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [query, setQuery] = useState('');
 
   useEffect(() => {
     try {
@@ -132,16 +133,6 @@ export function FinalHeader({
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const filteredSearch = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return SEARCH_ENTRIES;
-    return SEARCH_ENTRIES.filter(
-      (item) =>
-        item.title.toLowerCase().includes(q) ||
-        item.rubric.toLowerCase().includes(q)
-    );
-  }, [query]);
-
   const activeActuNum = (redactPlay % DERNIERES_ACTUS.length) + 1;
   const showDropTab = alwaysShowSoutenirTab || isScrolled;
 
@@ -154,13 +145,21 @@ export function FinalHeader({
         Aller au contenu
       </a>
 
-      {/* RUBAN "DERNIÈRES ACTUS" ALIGNÉ PILE SUR LA MARGE GAUCHE & LE FÛT DU `l` (x = 52px desktop / 20px mobile) */}
+      {/* RUBAN "DERNIÈRES ACTUS" — biseau oblique signature aligné sur le fût du `l` */}
       <div ref={ribbonRef} className="relative z-30 w-full bg-transparent">
-        <div className="ml-5 sm:ml-[calc(max(0px,(100vw-1400px)/2)+32px)] bg-[#0B0B0D] text-[#FAF9F6]">
-          <div className="pl-3.5 sm:pl-5 pr-4 sm:pr-[calc(max(0px,(100vw-1400px)/2)+32px)] py-2 flex items-center justify-between gap-2 sm:gap-3">
+        <div
+          className="ml-5 sm:ml-[calc(max(0px,(100vw-1400px)/2)+32px)] bg-[#0B0B0D] text-[#FAF9F6]"
+          style={{
+            clipPath: 'polygon(18px 0, 100% 0, 100% 100%, 0 100%)',
+          }}
+        >
+          <div className="pl-7 sm:pl-9 pr-4 sm:pr-[calc(max(0px,(100vw-1400px)/2)+32px)] py-2 flex items-center justify-between gap-2 sm:gap-3">
             <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
-              <span className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold text-white shrink-0">
-                <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 bg-[#FF7B6B] shrink-0" />
+              <span className="inline-flex items-center gap-1.5 sm:gap-2 font-display text-[11px] sm:text-xs font-bold text-[#FAF9F6] shrink-0 tracking-[-0.01em]">
+                <span
+                  aria-hidden="true"
+                  className="inline-block w-1.5 h-3 bg-[#FF1E00] -skew-x-[18deg] shrink-0"
+                />
                 <span className="sm:hidden">Actus</span>
                 <span className="hidden sm:inline">Dernières actus</span>
               </span>
@@ -176,7 +175,11 @@ export function FinalHeader({
                 <button
                   type="button"
                   onClick={() => setRedactPlay((p) => p + 1)}
-                  className="min-h-[26px] sm:min-h-[28px] px-2 sm:px-2.5 bg-white/15 hover:bg-[#FF1E00] text-white text-[11px] sm:text-xs font-semibold transition-[background-color] duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
+                  className="min-h-[26px] sm:min-h-[28px] px-3 bg-white/15 hover:bg-[#FF1E00] text-white text-[11px] sm:text-xs font-bold transition-[background-color] duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
+                  style={{
+                    clipPath:
+                      'polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%)',
+                  }}
                 >
                   Suivante
                 </button>
@@ -217,7 +220,7 @@ export function FinalHeader({
           />
 
           <div className="relative z-10 w-full flex items-start">
-            {/* MARGE GAUCHE PURE (aucun bouton devant le nom du média : `l` s'aligne pile sur "En continu") */}
+            {/* MARGE GAUCHE PURE (aucun élément devant le nom du média : `l` s'aligne pile sur "En continu") */}
             <div
               ref={alcoveRef}
               aria-hidden="true"
@@ -247,9 +250,9 @@ export function FinalHeader({
                 {FINAL_RUBRICS.map((r) => {
                   const active = activeRubric === r;
                   return (
-                    <button
+                    <Link
                       key={r}
-                      type="button"
+                      href={getRubricHref(r)}
                       onClick={() => onSelectRubric(r)}
                       className={`group relative h-full inline-flex items-center px-0.5 font-semibold tracking-[-0.01em] snap-settle-type cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#FF1E00] ${
                         isScrolled
@@ -279,7 +282,7 @@ export function FinalHeader({
                           className="absolute inset-x-0 bottom-0 h-[3px] bg-[#FF1E00]/40 scale-x-0 group-hover:scale-x-100 origin-left transition-[transform] duration-200"
                         />
                       )}
-                    </button>
+                    </Link>
                   );
                 })}
               </nav>
@@ -326,8 +329,8 @@ export function FinalHeader({
           >
             <div ref={signetPhysicsRef}>
               <Link
-                href="/da-preview/final#soutenir-une"
-                aria-label="Soutenir L'Assez — média indépendant sans publicité"
+                href="/da-preview/soutenir"
+                aria-label="Soutenir L'Assez, média indépendant sans publicité"
                 tabIndex={showDropTab ? 0 : -1}
                 className={`group relative inline-flex items-center gap-2 overflow-hidden bg-[#FF1E00] text-[#FAF9F6] h-[30px] md:h-[34px] px-3.5 md:px-4 text-xs md:text-[13px] font-bold tracking-[-0.01em] focus-visible:outline-2 focus-visible:outline-[#0B0B0D] transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                   showDropTab
@@ -407,9 +410,9 @@ export function FinalHeader({
 
               <nav className="flex flex-col divide-y divide-[#0B0B0D]/10">
                 {FINAL_RUBRICS.map((r) => (
-                  <button
+                  <Link
                     key={r}
-                    type="button"
+                    href={getRubricHref(r)}
                     onClick={() => {
                       onSelectRubric(r);
                       setMobileMenuOpen(false);
@@ -419,7 +422,7 @@ export function FinalHeader({
                     }`}
                   >
                     {r}
-                  </button>
+                  </Link>
                 ))}
               </nav>
             </div>
@@ -435,67 +438,11 @@ export function FinalHeader({
         )}
       </AnimatePresence>
 
-      {/* OVERLAY RECHERCHE PLEIN CADRE */}
-      <AnimatePresence>
-        {searchOpen && (
-          <motion.div
-            initial={prefersReduced ? { opacity: 1 } : { opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-[#FAF9F6] text-[#0B0B0D] px-5 sm:px-10 py-14 overflow-y-auto"
-          >
-            <div className="max-w-3xl mx-auto space-y-10">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-bold text-[#FF1E00]">
-                  Rechercher dans L’Assez
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setSearchOpen(false)}
-                  aria-label="Fermer la recherche"
-                  className="inline-flex items-center gap-2 text-sm font-semibold text-[#45454B] hover:text-[#0B0B0D] cursor-pointer"
-                >
-                  <span>Fermer</span>
-                  <IconX size={18} />
-                </button>
-              </div>
-
-              <input
-                type="text"
-                autoFocus
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Taper un sujet, une ville, un auteur..."
-                className="w-full bg-transparent border-b border-[#0B0B0D]/25 focus:border-[#FF1E00] pb-4 font-display font-black text-3xl sm:text-5xl tracking-[-0.03em] focus:outline-none"
-              />
-
-              <div className="divide-y divide-[#0B0B0D]/10">
-                {filteredSearch.map((item) => (
-                  <Link
-                    key={item.title}
-                    href={item.href}
-                    onClick={() => setSearchOpen(false)}
-                    className="py-5 flex items-baseline justify-between gap-4 group"
-                  >
-                    <div className="space-y-1">
-                      <div className="text-xs font-bold text-[#FF1E00]">
-                        {item.rubric}
-                      </div>
-                      <div className="font-display font-black text-xl sm:text-2xl group-hover:text-[#FF1E00] transition-[color] duration-150">
-                        {item.title}
-                      </div>
-                    </div>
-                    <IconArrowRight
-                      size={18}
-                      className="text-[#45454B] shrink-0"
-                    />
-                  </Link>
-                ))}
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* OVERLAY RECHERCHE ÉDITORIAL */}
+      <FinalSearchOverlay
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+      />
     </>
   );
 }

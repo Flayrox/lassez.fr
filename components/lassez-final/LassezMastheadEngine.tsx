@@ -15,9 +15,9 @@ import {
 const DESKTOP_OPEN_H = 64;
 const DESKTOP_SNAP_H = 46;
 const MOBILE_OPEN_H = 42;
-const MOBILE_SNAP_H = 34;
+const MOBILE_SNAP_H = 38;
 const STEM_OPEN_PX = 10;
-const STEM_SNAP_PX = 8;
+const STEM_SNAP_PX = 0;
 
 // Grain papier presse pré-cuit (64×64 monochrome) : zéro re-rastérisation <feTurbulence> par frame
 const STATIC_NEWSPRINT_GRAIN_URI =
@@ -235,7 +235,7 @@ export function LassezMastheadEngine({
     const openLogoWidthPx = LOGO_VIEW_W * openScale;
     const openNavH = STEM_OPEN_PX + Z_BOTTOM_TOP_Y * openScale;
     const openOpticalPadTop = st.isMobile
-      ? 6
+      ? 10
       : Math.round(STEM_OPEN_PX + X_HEIGHT_TOP_Y * openScale * 0.62);
 
     st.openScale = openScale;

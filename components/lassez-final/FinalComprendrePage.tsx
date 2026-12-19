@@ -95,24 +95,21 @@ const DOSSIERS: ExplainerDossier[] = [
   },
 ];
 
-export function FinalComprendrePage() {
+export function FinalComprendrePage({
+  embedded = false,
+  defaultArticleHref = '/da-preview/final/article',
+}: {
+  embedded?: boolean;
+  defaultArticleHref?: string;
+} = {}) {
   const [theme, setTheme] = useState<ComprendreTheme>('Tous');
   const [openNum, setOpenNum] = useState<string | null>('01');
 
   const visible =
     theme === 'Tous' ? DOSSIERS : DOSSIERS.filter((d) => d.theme === theme);
 
-  return (
-    <div className="min-h-screen flex flex-col bg-[#FAF9F6] text-[#0B0B0D] font-body antialiased">
-      <FinalHeader
-        buttonFamily="cesure"
-        activeRubric="À la une"
-        onSelectRubric={() => {}}
-        alwaysShowSoutenirTab
-      />
-
-      <main id="contenu-principal" className="flex-1 w-full">
-        <div className="max-w-[1400px] mx-auto px-5 sm:px-8 pt-8 pb-20 space-y-10">
+  const content = (
+    <div className="max-w-[1400px] mx-auto px-5 sm:px-8 pt-8 pb-20 space-y-10">
           <header className="space-y-4 border-b border-[#0B0B0D]/15 pb-8 max-w-3xl">
             <p className="text-xs font-bold uppercase tracking-[0.08em] text-[#FF1E00]">
               Comprendre
@@ -216,7 +213,7 @@ export function FinalComprendrePage() {
 
                     <div className="pt-2">
                       <Link
-                        href={dossier.href}
+                        href={embedded ? defaultArticleHref : dossier.href}
                         className="inline-flex items-center gap-2 text-sm font-bold text-[#FF1E00] hover:underline underline-offset-4"
                       >
                         <span>Lire l’enquête complète</span>
@@ -228,9 +225,22 @@ export function FinalComprendrePage() {
               );
             })}
           </section>
-        </div>
-      </main>
+    </div>
+  );
 
+  if (embedded) return content;
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#FAF9F6] text-[#0B0B0D] font-body antialiased">
+      <FinalHeader
+        buttonFamily="cesure"
+        activeRubric="À la une"
+        onSelectRubric={() => {}}
+        alwaysShowSoutenirTab
+      />
+      <main id="contenu-principal" className="flex-1 w-full">
+        {content}
+      </main>
       <FinalFooter />
     </div>
   );

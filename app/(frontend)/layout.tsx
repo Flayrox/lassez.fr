@@ -37,7 +37,7 @@ const organizationJsonLd = {
         'https://twitter.com/lasse_media',
         'https://www.linkedin.com/company/lassez/',
     ],
-    description: "Journalisme d'investigation indépendant en lutte pour la vérité.",
+    description: "Média indépendant : enquêtes, récits documentés et décryptages. 0 % milliardaire, 0 % publicité, 100 % lecteurs.",
 };
 
 const websiteJsonLd = {
@@ -57,22 +57,22 @@ const websiteJsonLd = {
 export const metadata: Metadata = {
     metadataBase: new URL('https://lassez.fr'),
     title: {
-        default: "L'Assez | Journalisme d'investigation indépendant",
+        default: "L'Assez | Média indépendant : Enquêtes, Récit, Réel",
         template: "%s | L'Assez",
     },
-    description: "L'Assez publie des enquêtes, des révélations et des analyses pour comprendre le monde sans filtre.",
+    description: "Journalisme d'enquête, récits documentés et décryptages indépendants. 0 % milliardaire, 0 % publicité, 100 % lecteurs.",
     keywords: [
         "L'Assez",
         "l'Assez media",
-        "journalisme d'investigation",
-        "révélations",
+        "journalisme d'enquête",
+        "média indépendant",
         "enquêtes",
         "actualité politique",
         "analyse sociale",
     ],
     icons: {
-        icon: '/logo_lassez_white.svg',
-        apple: '/logo_lassez_white.svg',
+        icon: [{ url: '/favicon-mascot.svg', type: 'image/svg+xml' }],
+        apple: '/android-chrome-512x512.png',
     },
     manifest: '/manifest.webmanifest',
     alternates: {
@@ -104,6 +104,10 @@ export const metadata: Metadata = {
 import { NavProvider } from '@/components/NavProvider';
 import CommunicationLayer from '@/components/CommunicationLayer';
 import { HeaderWrapper, FooterWrapper } from '@/components/LayoutWrappers';
+import { HoverCoverProvider } from '@/components/lassez-final/HoverCoverPreview';
+import { getContentClient } from '@/lib/provider';
+import { getArticleUrl } from '@/lib/getArticleUrl';
+import type { Category, Post } from '@/lib/types';
 
 export default async function RootLayout({
     children,
@@ -112,6 +116,29 @@ export default async function RootLayout({
 }) {
     const navItems = await getNavItems();
     const settings = await getSettings();
+
+    let categories: Category[] = [];
+    let latestActus: { title: string; href: string }[] = [];
+    try {
+        const content = await getContentClient();
+        const [catsRes, postsRes] = await Promise.all([
+            content.find({ collection: 'categories', limit: 20 }),
+            content.find({
+                collection: 'posts',
+                where: { _status: { equals: 'published' } },
+                limit: 4,
+                sort: '-publishedAt',
+            }),
+        ]);
+        categories = (catsRes.docs || []) as Category[];
+        latestActus = ((postsRes.docs || []) as Post[]).map((post) => ({
+            title: post.title,
+            href: getArticleUrl(post),
+        }));
+    } catch {
+        categories = [];
+        latestActus = [];
+    }
 
     const socialSameAs = [
         settings.socialLinks?.twitter,
@@ -128,7 +155,7 @@ export default async function RootLayout({
         sameAs: socialSameAs.length > 0 ? socialSameAs : organizationJsonLd.sameAs,
     };
 
-    const bodyClassName = 'public-plane bg-paper text-ink bg-noise overflow-x-hidden paper-texture';
+    const bodyClassName = 'public-plane bg-[#FAF9F6] text-[#0B0B0D] font-body antialiased overflow-x-clip';
 
     return (
         <html lang="fr" className={`${inter.variable} ${playfair.variable}`}>
@@ -165,15 +192,17 @@ export default async function RootLayout({
                         <CommunicationLayer />
                         <NavProvider initialNavItems={navItems as any}>
                             <UIProvider>
-                                <div id="root" className="min-h-screen flex flex-col">
-                                    <Suspense fallback={null}>
-                                        <HeaderWrapper />
-                                    </Suspense>
-                                    {children}
-                                    <Suspense fallback={null}>
-                                        <FooterWrapper />
-                                    </Suspense>
-                                </div>
+                                <HoverCoverProvider>
+                                    <div id="root" className="min-h-screen flex flex-col bg-[#FAF9F6] text-[#0B0B0D]">
+                                        <Suspense fallback={null}>
+                                            <HeaderWrapper categories={categories} latestActus={latestActus} />
+                                        </Suspense>
+                                        {children}
+                                        <Suspense fallback={null}>
+                                            <FooterWrapper categories={categories} />
+                                        </Suspense>
+                                    </div>
+                                </HoverCoverProvider>
                             </UIProvider>
                         </NavProvider>
                     </SettingsProvider>

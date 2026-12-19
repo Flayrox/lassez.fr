@@ -29,10 +29,14 @@ export function FinalHeroCarousel({
   articles,
   buttonFamily,
   onSupportSelect,
+  comprendreHref = '/da-preview/final/comprendre',
+  soutenirHref = '/da-preview/soutenir',
 }: {
   articles: FinalHeroArticle[];
   buttonFamily: ButtonFamily;
   onSupportSelect?: (msg: string) => void;
+  comprendreHref?: string;
+  soutenirHref?: string;
 }) {
   const prefersReduced = useReducedMotion();
   const totalSlides = articles.length + 1;
@@ -186,7 +190,7 @@ export function FinalHeroCarousel({
                     <FinalActionButton
                       family={buttonFamily}
                       label="Explorer Comprendre"
-                      href="/da-preview/final/comprendre"
+                      href={comprendreHref}
                       variant="primary"
                       icon="arrow"
                       compact
@@ -350,7 +354,7 @@ export function FinalHeroCarousel({
                 label={`Soutenir · ${supportTier} €`}
                 onDark
                 icon="arrow"
-                href="/da-preview/soutenir"
+                href={soutenirHref}
                 compact
                 onClick={() => {
                   triggerCelebrate();

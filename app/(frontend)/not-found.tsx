@@ -1,31 +1,53 @@
 import React from 'react';
-import Link from 'next/link';
+import type { Metadata } from 'next';
 import Layout from '@/components/Layout';
-import { Metadata } from 'next';
+import { CesureButton } from '@/components/lassez-final/FinalButtons';
+import { LassezApostropheWalker } from '@/components/lassez-final/LassezSigneEnMarche';
 
 export const metadata: Metadata = {
-    title: "Page introuvable | L'Assez",
-    description: "Le dossier que vous cherchez a été classifié ou n'existe plus.",
+  title: "Page introuvable (404) | L'Assez",
+  description: "Cette page n'existe pas ou a été déplacée sur L'Assez.",
 };
 
 export default function NotFound() {
-    return (
-        <Layout>
-            <div className="flex flex-col items-center justify-center min-h-[60vh] px-4 text-center mt-12 bg-paper-bright border-4 border-lassez-border p-8 shadow-hard">
-                <div className="w-16 h-16 bg-ink text-paper rounded-full flex items-center justify-center mb-6 shadow-hard-sm">
-                    <span className="font-mono font-black text-xs">x_x</span>
-                </div>
-                <h2 className="text-8xl md:text-9xl font-black text-lassez-red mb-2 tracking-tighter">404</h2>
-                <h3 className="text-2xl md:text-3xl font-bold font-serif text-ink mb-6 uppercase tracking-tight">DOSSIER CLASSIFIÉ OU INTRoUVABLE</h3>
+  return (
+    <Layout>
+      <div className="max-w-[1100px] mx-auto w-full px-5 sm:px-8 py-16 sm:py-24">
+        <div className="space-y-6 max-w-xl">
+          <div className="flex items-center gap-5">
+            <p
+              aria-label="Erreur 404"
+              className="font-display font-black text-[5.5rem] sm:text-[8.5rem] leading-[0.88] tracking-[-0.04em] text-[#0B0B0D] tabular-nums"
+            >
+              404
+            </p>
+            <LassezApostropheWalker size={112} mode="squint" trackPointer />
+          </div>
 
-                <p className="text-ink/80 max-w-md mx-auto mb-10 font-mono text-sm leading-relaxed border-l-4 border-lassez-red pl-4 text-left">
-                    L'URL demandée n'existe pas ou l'article a été retiré de nos bases de données. Vous essayez d'accéder à un secteur restreint ou l'information a été modifiée. L'investigation se poursuit.
-                </p>
+          <h1 className="font-display font-black text-3xl sm:text-4xl leading-[1.06] tracking-[-0.03em] text-[#0B0B0D]">
+            Cette page n’existe pas ou a été déplacée.
+          </h1>
 
-                <Link href="/" className="group flex items-center gap-2 bg-ink text-paper px-8 py-4 font-black uppercase tracking-widest text-xs hover:bg-lassez-red hover:text-ink transition-all shadow-hard-sm active:scale-95">
-                    <span>RETOURNER AU POSTE DE COMMANDEMENT</span>
-                </Link>
-            </div>
-        </Layout>
-    );
+          <p className="text-base leading-relaxed text-[#45454B]">
+            L’adresse demandée ne correspond à aucun article ni dossier publié sur L’Assez.
+          </p>
+
+          <div className="flex flex-wrap items-center gap-3 pt-2">
+            <CesureButton
+              label="Retour à la Une"
+              href="/"
+              variant="primary"
+              icon="arrow"
+            />
+            <CesureButton
+              label="Toutes les enquêtes"
+              href="/enquetes"
+              variant="editorial"
+              icon="arrow"
+            />
+          </div>
+        </div>
+      </div>
+    </Layout>
+  );
 }

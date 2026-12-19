@@ -46,7 +46,13 @@ const FAQ_ITEMS = [
   },
 ];
 
-export function FinalSoutenirPage() {
+export function FinalSoutenirPage({
+  embedded = false,
+  homeHref = '/da-preview/final',
+}: {
+  embedded?: boolean;
+  homeHref?: string;
+} = {}) {
   const [activeRubric, setActiveRubric] = useState<string>('À la une');
   const [frequency, setFrequency] = useState<'monthly' | 'once'>('monthly');
   const [selectedPreset, setSelectedPreset] = useState<number | 'custom'>(10);
@@ -68,20 +74,12 @@ export function FinalSoutenirPage() {
     setConfirmed(true);
   };
 
-  return (
-    <div className="min-h-screen flex flex-col bg-[#FAF9F6] text-[#0B0B0D] font-body antialiased selection:bg-[#FF1E00] selection:text-white overflow-x-clip">
-      <FinalHeader
-        buttonFamily="cesure"
-        activeRubric={activeRubric}
-        onSelectRubric={setActiveRubric}
-      />
-
-      <main id="contenu-principal" className="flex-1 pb-24">
-        <div className="max-w-[1180px] mx-auto px-5 sm:px-8 pt-8 sm:pt-10 space-y-14">
+  const content = (
+    <div className="max-w-[1180px] mx-auto px-5 sm:px-8 pt-8 sm:pt-10 pb-24 space-y-14">
           {/* Retour discret */}
           <div>
             <Link
-              href="/da-preview/final"
+              href={homeHref}
               className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0B0B0D] hover:text-[#FF1E00] transition-[color] duration-150"
             >
               <IconArrowLeft size={14} />
@@ -437,9 +435,21 @@ export function FinalSoutenirPage() {
               ))}
             </div>
           </section>
-        </div>
-      </main>
+    </div>
+  );
 
+  if (embedded) return content;
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#FAF9F6] text-[#0B0B0D] font-body antialiased selection:bg-[#FF1E00] selection:text-white overflow-x-clip">
+      <FinalHeader
+        buttonFamily="cesure"
+        activeRubric={activeRubric}
+        onSelectRubric={setActiveRubric}
+      />
+      <main id="contenu-principal" className="flex-1">
+        {content}
+      </main>
       <FinalFooter />
     </div>
   );

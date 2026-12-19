@@ -2,8 +2,8 @@ import { Metadata, ResolvingMetadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getContentClient } from '@/lib/provider';
 import { getPreviewContext } from '@/lib/wp-preview';
-import { getApiOrigin, getPublicSiteOrigin } from '@/lib/host-urls';
-import ArticleClient from '@/components/ArticleClient';
+import { getPublicSiteOrigin } from '@/lib/host-urls';
+import { SiteArticleView } from '@/components/site/SiteArticleView';
 import Layout from '@/components/Layout';
 import PreviewShell from '@/components/PreviewShell';
 import JsonLd from '@/components/JsonLd';
@@ -46,16 +46,14 @@ async function fetchRelated(post: Post) {
         const res = await content.find({
             collection: 'posts',
             where: {
-                and: [
-                    { id:         { not_equals: post.id } },
-                    { categories: { in: catIds } },
-                    { _status:    { equals: 'published' } },
-                ],
+                _status: { equals: 'published' },
+                categories: { equals: catIds[0] },
             },
-            limit: 3,
+            limit: 4,
             depth: 1,
+            sort: '-publishedAt',
         });
-        return res.docs as Post[];
+        return (res.docs as Post[]).filter((p) => String(p.id) !== String(post.id)).slice(0, 3);
     } catch {
         return [];
     }
@@ -104,7 +102,6 @@ export default async function CentralizedArticlePage({ params, searchParams }: P
     const title      = post.meta?.title ?? post.title ?? slug;
     const relatedRaw = await fetchRelated(post);
     const publishedHref = `${getPublicSiteOrigin()}/${category}/${slug}`;
-    const livePreviewServerURL = getApiOrigin();
     const isPreview = !!previewContext;
 
     // ── JSON-LD ──────────────────────────────────────────────────────────────
@@ -143,12 +140,10 @@ export default async function CentralizedArticlePage({ params, searchParams }: P
     };
 
     const article = (
-        <ArticleClient
-            post={post as any}
-            relatedPosts={relatedRaw as any[]}
-            slug={slug}
+        <SiteArticleView
+            post={post as Post}
+            relatedPosts={relatedRaw as Post[]}
             isPreview={isPreview}
-            livePreviewServerURL={livePreviewServerURL}
         />
     );
 

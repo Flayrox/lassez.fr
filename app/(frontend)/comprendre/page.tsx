@@ -1,18 +1,19 @@
-import { Metadata } from 'next';
-import ComprendreClient from '@/components/ComprendreClient';
+import type { Metadata } from 'next';
+import Layout from '@/components/Layout';
+import { FinalComprendrePage } from '@/components/lassez-final/FinalComprendrePage';
 
 export const metadata: Metadata = {
-    title: "Comprendre | L'Assez",
-    description: "Le silo pédagogique de L'Assez pour décoder les mécanismes politiques et sociaux.",
-    alternates: {
-        canonical: 'https://lassez.fr/comprendre',
-    },
+  title: "Comprendre | L'Assez",
+  description: "Des fiches courtes et sourcées pour suivre les mécanismes publics, budgétaires et sociaux.",
+  alternates: {
+    canonical: 'https://lassez.fr/comprendre',
+  },
 };
 
 export default function ComprendrePage() {
-    return (
-        <main>
-            <ComprendreClient />
-        </main>
-    );
+  return (
+    <Layout>
+      <FinalComprendrePage embedded defaultArticleHref="/enquetes" />
+    </Layout>
+  );
 }

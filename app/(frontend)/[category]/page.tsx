@@ -1,65 +1,71 @@
-import { Metadata } from 'next';
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { getContentClient } from '@/lib/provider';
-import CategoryClient from '@/components/CategoryClient';
 import Layout from '@/components/Layout';
+import { SiteCategoryPage } from '@/components/site/SiteCategoryPage';
+import { getContentClient } from '@/lib/provider';
+import { formatCategoryLabel } from '@/lib/site-helpers';
 import type { Category, Post } from '@/lib/types';
 
+export const dynamic = 'force-dynamic';
+
 type Props = {
-    params: Promise<{ category: string }>;
+  params: Promise<{ category: string }>;
 };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-    const { category } = await params;
-    return {
-        title: `${category.charAt(0).toUpperCase() + category.slice(1)} | L'Assez`,
-        description: `Tous les dossiers de la catégorie ${category}.`,
-        alternates: {
-            canonical: `https://lassez.fr/${category}`,
-        },
-    };
+  const { category } = await params;
+  const label = formatCategoryLabel(category);
+  return {
+    title: `${label} | L'Assez`,
+    description: `Tous les articles et dossiers de la rubrique ${label} sur L'Assez.`,
+    alternates: {
+      canonical: `https://lassez.fr/${category}`,
+    },
+  };
 }
 
-/**
- * Page de catégorie (silo) : /[category]
- * Affiche la liste des articles publiés de la catégorie via CategoryClient.
- * Les pages statiques (enquetes, revelations, comprendre…) priment sur ce
- * segment dynamique dans Next.js, donc aucun conflit de routage.
- */
 export default async function CategoryPage({ params }: Props) {
-    const { category } = await params;
-    const content = await getContentClient();
+  const { category } = await params;
+  const content = await getContentClient();
 
-    const catRes = await content.find({
-        collection: 'categories',
-        where: { slug: { equals: category } },
-        limit: 1,
-    });
-    const initialCategory = (catRes.docs[0] as Category) ?? null;
+  const allCatsRes = await content.find({
+    collection: 'categories',
+    limit: 50,
+  });
+  const categories = (allCatsRes.docs || []) as Category[];
+  const initialCategory =
+    categories.find((c) => c.slug.toLowerCase() === category.toLowerCase()) ??
+    null;
 
-    if (!initialCategory) notFound();
+  if (!initialCategory) notFound();
 
-    const postsRes = await content.find({
-        collection: 'posts',
-        where: {
-            and: [
-                { _status: { equals: 'published' } },
-                { categories: { equals: initialCategory.id } },
-            ],
-        },
-        limit: 10,
-        depth: 1,
-        sort: '-publishedAt',
-    });
-    const initialPosts = postsRes.docs as Post[];
+  const postsRes = await content.find({
+    collection: 'posts',
+    where: {
+      _status: { equals: 'published' },
+      categories: { equals: initialCategory.id },
+    },
+    limit: 10,
+    depth: 1,
+    sort: '-publishedAt',
+  });
 
-    return (
-        <Layout>
-            <CategoryClient
-                slug={category}
-                initialCategory={initialCategory as any}
-                initialPosts={initialPosts as any}
-            />
-        </Layout>
-    );
+  const label = formatCategoryLabel(initialCategory.slug, initialCategory.name);
+
+  return (
+    <Layout>
+      <SiteCategoryPage
+        activeSlug={initialCategory.slug}
+        title={label}
+        description={
+          initialCategory.description ||
+          `Enquêtes, reportages et analyses publiés dans la rubrique ${label}.`
+        }
+        categories={categories}
+        initialPosts={(postsRes.docs || []) as Post[]}
+        totalDocs={postsRes.totalDocs || 0}
+        categoryFilterId={initialCategory.id}
+      />
+    </Layout>
+  );
 }

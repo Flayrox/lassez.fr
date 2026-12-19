@@ -110,7 +110,13 @@ function formatTime(sec: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-export function FinalPodcastsPage() {
+export function FinalPodcastsPage({
+  embedded = false,
+  defaultArticleHref = '/da-preview/final/article',
+}: {
+  embedded?: boolean;
+  defaultArticleHref?: string;
+} = {}) {
   const [activeId, setActiveId] = useState<string>(EPISODES[0].id);
   const [isPlaying, setIsPlaying] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(142);
@@ -158,17 +164,8 @@ export function FinalPodcastsPage() {
   const progressPct =
     activeEp.durationSec > 0 ? (elapsedSec / activeEp.durationSec) * 100 : 0;
 
-  return (
-    <div className="min-h-screen flex flex-col bg-[#FAF9F6] text-[#0B0B0D] font-body antialiased">
-      <FinalHeader
-        buttonFamily="cesure"
-        activeRubric="Podcasts"
-        onSelectRubric={() => {}}
-        alwaysShowSoutenirTab
-      />
-
-      <main id="contenu-principal" className="flex-1 w-full">
-        <div className="max-w-[1400px] mx-auto px-5 sm:px-8 pt-8 pb-20 space-y-12">
+  const content = (
+    <div className="max-w-[1400px] mx-auto px-5 sm:px-8 pt-8 pb-20 space-y-12">
           {/* En-tête de section */}
           <header className="space-y-2 max-w-2xl">
             <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.08em] text-[#FF1E00]">
@@ -294,7 +291,7 @@ export function FinalPodcastsPage() {
                 </div>
 
                 <Link
-                  href={activeEp.articleHref}
+                  href={embedded ? defaultArticleHref : activeEp.articleHref}
                   className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#FAF9F6] hover:text-[#FF7B6B] transition-[color] duration-150"
                 >
                   <span>Lire l’enquête associée</span>
@@ -368,7 +365,7 @@ export function FinalPodcastsPage() {
                           </button>
 
                           <Link
-                            href={ep.articleHref}
+                            href={embedded ? defaultArticleHref : ep.articleHref}
                             className="text-xs font-semibold text-[#45454B] hover:text-[#FF1E00] underline underline-offset-4"
                           >
                             Lire l’enquête
@@ -478,9 +475,22 @@ export function FinalPodcastsPage() {
               </button>
             </div>
           </section>
-        </div>
-      </main>
+    </div>
+  );
 
+  if (embedded) return content;
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#FAF9F6] text-[#0B0B0D] font-body antialiased">
+      <FinalHeader
+        buttonFamily="cesure"
+        activeRubric="Podcasts"
+        onSelectRubric={() => {}}
+        alwaysShowSoutenirTab
+      />
+      <main id="contenu-principal" className="flex-1 w-full">
+        {content}
+      </main>
       <FinalFooter />
     </div>
   );

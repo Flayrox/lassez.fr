@@ -2,14 +2,67 @@
 @tailwind components;
 @tailwind utilities;
 
+/* POLICES DA FINALE : CABINET GROTESK (TITRES) + SWITZER (TEXTE & UI) */
+@font-face {
+  font-family: 'Cabinet Grotesk';
+  src: url('/fonts/cabinet-grotesk-700-normal.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Cabinet Grotesk';
+  src: url('/fonts/cabinet-grotesk-800-normal.woff2') format('woff2');
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Cabinet Grotesk';
+  src: url('/fonts/cabinet-grotesk-900-normal.woff2') format('woff2');
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Switzer';
+  src: url('/fonts/switzer-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Switzer';
+  src: url('/fonts/switzer-500-normal.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Switzer';
+  src: url('/fonts/switzer-600-normal.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
 @layer base {
   :root {
-    --paper: #FBF9F4;
+    --ground: #FAF9F6;
+    --paper: #FAF9F6;
     --paper-bright: #FFFFFF;
-    --ink: #111111;
-    --red: #DC2626;
-    --border: #111111;
+    --surface: #E9E9E5;
+    --ink: #0B0B0D;
+    --muted: #45454B;
+    --muted-foreground: #45454B;
+    --line: rgba(11, 11, 13, 0.14);
+    --red: #FF1E00;
+    --accent: #FF1E00;
+    --border: #0B0B0D;
     --shadow: rgba(0, 0, 0, 1);
+    --yellow-mark: #FDE047;
+    --ease-slice: cubic-bezier(0.165, 0.84, 0.44, 1);
+    --ease-settle: cubic-bezier(0.22, 0.61, 0.36, 1);
   }
 
   body.theme-red {
@@ -25,7 +78,143 @@
   body {
     max-width: 100%;
     overflow-x: hidden;
+    background-color: #FAF9F6;
+    color: #0B0B0D;
+    font-family: 'Switzer', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
   }
+}
+
+.font-display {
+  font-family: 'Cabinet Grotesk', system-ui, sans-serif;
+}
+
+.font-body {
+  font-family: 'Switzer', system-ui, sans-serif;
+}
+
+.snap-settle {
+  transition-property: width, height, padding-top, margin-bottom, left, bottom, gap, box-shadow;
+  transition-duration: 220ms;
+  transition-timing-function: var(--ease-settle);
+}
+
+.snap-settle-type {
+  transition-property: font-size, color, opacity;
+  transition-duration: 220ms, 150ms, 150ms;
+  transition-timing-function: var(--ease-settle), ease, ease;
+}
+
+@keyframes kenBurnsSlow {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.045);
+  }
+}
+.hero-ken-burns {
+  animation: kenBurnsSlow 10s ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snap-settle,
+  .snap-settle-type {
+    transition: none !important;
+  }
+  .hero-ken-burns {
+    animation: none;
+    transform: none;
+  }
+}
+
+/* RENDU ÉDITORIAL PROPRE DES ARTICLES HTML QOE.FI */
+.lassez-prose {
+  font-family: 'Switzer', system-ui, sans-serif;
+  color: #0B0B0D;
+  font-size: 1.0625rem;
+  line-height: 1.72;
+}
+.lassez-prose p {
+  margin-bottom: 1.25rem;
+}
+.lassez-prose h2 {
+  font-family: 'Cabinet Grotesk', system-ui, sans-serif;
+  font-weight: 900;
+  font-size: clamp(1.45rem, 2.4vw, 1.95rem);
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  margin-top: 2.5rem;
+  margin-bottom: 1rem;
+  color: #0B0B0D;
+}
+.lassez-prose h3 {
+  font-family: 'Cabinet Grotesk', system-ui, sans-serif;
+  font-weight: 800;
+  font-size: 1.25rem;
+  line-height: 1.22;
+  letter-spacing: -0.02em;
+  margin-top: 2rem;
+  margin-bottom: 0.75rem;
+  color: #0B0B0D;
+}
+.lassez-prose a {
+  color: #FF1E00;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-weight: 500;
+}
+.lassez-prose a:hover {
+  color: #0B0B0D;
+}
+.lassez-prose blockquote {
+  border-left: 3px solid #FF1E00;
+  background-color: #EDEBE4;
+  padding: 1rem 1.25rem;
+  margin: 1.75rem 0;
+  font-size: 1.05rem;
+  font-style: italic;
+  color: #0B0B0D;
+}
+.lassez-prose ul,
+.lassez-prose ol {
+  margin: 1.25rem 0 1.25rem 1.25rem;
+  padding-left: 0.5rem;
+}
+.lassez-prose ul {
+  list-style-type: disc;
+}
+.lassez-prose ol {
+  list-style-type: decimal;
+}
+.lassez-prose li {
+  margin-bottom: 0.5rem;
+}
+.lassez-prose img {
+  width: 100%;
+  height: auto;
+  margin: 1.75rem 0;
+}
+.lassez-prose mark.lassez-qoe-mark {
+  background-color: #FDE047;
+  color: #0B0B0D;
+  padding: 0.08em 0.22em;
+  cursor: pointer;
+  border-radius: 1px;
+  transition: background-color 150ms ease;
+}
+.lassez-prose mark.lassez-qoe-mark[data-active='true'] {
+  background-color: #FACC15;
+  box-shadow: 0 2px 0 #FF1E00;
+}
+.lassez-prose .lassez-note-ref {
+  display: inline-block;
+  margin-left: 2px;
+  font-size: 0.72em;
+  font-weight: 800;
+  color: #FF1E00;
+  vertical-align: super;
+  line-height: 1;
 }
 
 @layer utilities {
@@ -117,38 +306,9 @@
   }
 }
 
-/* Base styles and transitions */
-body.public-plane,
-body.public-plane header,
-body.public-plane nav,
-body.public-plane article,
-body.public-plane div,
-body.public-plane h1,
-body.public-plane h2,
-body.public-plane h3,
-body.public-plane p,
-body.public-plane span,
-body.public-plane figure,
-body.public-plane footer,
-body.public-plane input {
-  transition: background-color 0.4s ease, color 0.4s ease, border-color 0.4s ease, shadow 0.4s ease;
-}
-
-body.public-plane ::-webkit-scrollbar {
-  width: 8px;
-}
-
-body.public-plane ::-webkit-scrollbar-track {
-  background: var(--paper);
-}
-
-body.public-plane ::-webkit-scrollbar-thumb {
-  background: var(--border);
-}
-
 body.public-plane ::selection {
-  background-color: var(--ink);
-  color: var(--paper);
+  background-color: #FF1E00;
+  color: #FFFFFF;
 }
 
 .prose {

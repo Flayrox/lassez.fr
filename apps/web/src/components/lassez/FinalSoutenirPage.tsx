@@ -344,7 +344,15 @@ export function FinalSoutenirPage({
       </div>
 
       {socials.length > 0 ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div
+          className={`grid gap-4 ${
+            socials.length === 1
+              ? 'grid-cols-1 max-w-2xl'
+              : socials.length === 2
+                ? 'grid-cols-1 sm:grid-cols-2'
+                : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
+          }`}
+        >
           {socials.map((item) => (
             <a
               key={item.id}
@@ -400,7 +408,7 @@ export function FinalSoutenirPage({
       <div>
         <a
           href={homeHref}
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0B0B0D] hover:text-[#FF1E00] transition-[color] duration-150"
+          className="inline-flex items-center gap-1.5 py-2 text-xs font-bold text-[#0B0B0D] hover:text-[#FF1E00] transition-[color] duration-150"
         >
           <IconArrowLeft size={14} />
           <span>Retour à la Une</span>

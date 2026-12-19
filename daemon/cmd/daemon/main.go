@@ -117,6 +117,7 @@ type instance struct {
 	log      *logger.Logger
 	trigger        chan struct{}
 	publishTrigger chan struct{}
+	events         *api.EventHub
 }
 
 func newInstance(m config.PipelineMeta, all []config.PipelineMeta, daemonRoot, repoRoot, logDir string, fan *logFan) *instance {
@@ -175,6 +176,7 @@ func newInstance(m config.PipelineMeta, all []config.PipelineMeta, daemonRoot, r
 		srv.PublishTrigger = inst.publishTrigger
 		srv.LogPath = filepath.Join(logDir, "daemon-"+m.ID+".log")
 		srv.Pipelines = all
+		inst.events = srv.Events
 		addr := listenAddr(m.Port)
 		go func() {
 			log.Printf("[Daemon:%s] API studio sur %s (signaux : %s)", m.ID, addr, dbPath)
@@ -260,9 +262,16 @@ func (inst *instance) run() {
 	}()
 }
 
-// runCycle — un passage complet du pipeline de l'instance.
+// runCycle — un passage complet du moteur temps réel v2 de l'instance.
 func (inst *instance) runCycle() error {
-	return pipeline.RunCycle(inst.client, inst.resolver, inst.log)
+	var emitFn func(nodes.TriageEvent)
+	if inst.events != nil {
+		emitFn = inst.events.Publish
+	}
+	return pipeline.RunCycleWithOptions(inst.client, inst.resolver, inst.log, pipeline.CycleOptions{
+		PublishTrigger: inst.publishTrigger,
+		Emit:           emitFn,
+	})
 }
 
 func (inst *instance) close() {

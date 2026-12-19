@@ -28,8 +28,8 @@ func TestSiteSettingsGetPatchAndValidation(t *testing.T) {
 	if initial.Mode != "normal" {
 		t.Fatalf("expected mode normal, got %q", initial.Mode)
 	}
-	if initial.Support == nil || initial.Support.Mode != "communaute" {
-		t.Fatalf("expected default support mode communaute, got %+v", initial.Support)
+	if initial.Support == nil || initial.Support.Mode != "communaute" || !initial.Support.ShowHomeSupportCard {
+		t.Fatalf("expected default support mode communaute with showHomeSupportCard=true, got %+v", initial.Support)
 	}
 	if len(initial.Socials) == 0 {
 		t.Fatalf("expected default socials populated")
@@ -39,7 +39,7 @@ func TestSiteSettingsGetPatchAndValidation(t *testing.T) {
 	}
 
 	// PATCH valide
-	body := `{"mode":"degrade","message":"Pic de trafic","disabledServices":["Search","search"],"disabledCategories":["Politique"],"featuredCategorySlug":"Politique","headerNav":[{"id":"home","label":"À la une","href":"/","enabled":true,"highlighted":false},{"id":"elections","label":"Élections","href":"/elections","enabled":true,"highlighted":true,"badge":"2026"}],"elections":{"enabled":true,"title":"Élections","subtitle":"Suivi","keywords":["Municipales","élection"],"pinnedSlugs":["Mon-Article"],"featuredLinks":[{"label":"Municipales 2026","href":"/elections/municipales-2026","badge":"Spécial"}]},"banner":{"enabled":true,"text":"Opération prévue à 02h","level":"alerte"},"socials":[{"id":"qoefi","label":"qoe.fi","handle":"assez.qoe.fi","url":"https://assez.qoe.fi","enabled":true},{"id":"instagram","label":"Instagram","handle":"@lassez.fr","url":"https://instagram.com/lassez.fr","enabled":true}],"support":{"mode":"campagne","eyebrow":"Cagnotte","headline":"Aidez-nous","intro":"Texte","showSocials":true,"showNewsletter":true,"showShareBlock":true,"showBudget":false,"showFaq":true,"campaignCtaLabel":"Participer","campaignUrl":"https://helloasso.com/lassez","campaignNote":"Sans frais"}}`
+	body := `{"mode":"degrade","message":"Pic de trafic","disabledServices":["Search","search"],"disabledCategories":["Politique"],"featuredCategorySlug":"Politique","headerNav":[{"id":"home","label":"À la une","href":"/","enabled":true,"highlighted":false},{"id":"elections","label":"Élections","href":"/elections","enabled":true,"highlighted":true,"badge":"2026"}],"elections":{"enabled":true,"title":"Élections","subtitle":"Suivi","keywords":["Municipales","élection"],"pinnedSlugs":["Mon-Article"],"featuredLinks":[{"label":"Municipales 2026","href":"/elections/municipales-2026","badge":"Spécial"}]},"banner":{"enabled":true,"text":"Opération prévue à 02h","level":"alerte"},"socials":[{"id":"qoefi","label":"qoe.fi","handle":"assez.qoe.fi","url":"https://assez.qoe.fi","enabled":true},{"id":"instagram","label":"Instagram","handle":"@lassez.fr","url":"https://instagram.com/lassez.fr","enabled":true}],"support":{"mode":"campagne","eyebrow":"Cagnotte","headline":"Aidez-nous","intro":"Texte","showHomeSupportCard":false,"showSocials":true,"showNewsletter":true,"showShareBlock":true,"showBudget":false,"showFaq":true,"campaignCtaLabel":"Participer","campaignUrl":"https://helloasso.com/lassez","campaignNote":"Sans frais"}}`
 	req = httptest.NewRequest(http.MethodPatch, "/api/site/settings", strings.NewReader(body))
 	rec = httptest.NewRecorder()
 	srv.Handler().ServeHTTP(rec, req)
@@ -68,7 +68,7 @@ func TestSiteSettingsGetPatchAndValidation(t *testing.T) {
 	if len(updated.Socials) != 2 || updated.Socials[1].URL != "https://instagram.com/lassez.fr" {
 		t.Fatalf("unexpected socials: %+v", updated.Socials)
 	}
-	if updated.Support == nil || updated.Support.Mode != "campagne" || updated.Support.CampaignUrl != "https://helloasso.com/lassez" {
+	if updated.Support == nil || updated.Support.Mode != "campagne" || updated.Support.CampaignUrl != "https://helloasso.com/lassez" || updated.Support.ShowHomeSupportCard {
 		t.Fatalf("unexpected support: %+v", updated.Support)
 	}
 

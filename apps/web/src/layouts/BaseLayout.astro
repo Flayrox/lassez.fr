@@ -17,6 +17,7 @@ interface Props {
   articleSection?: string;
   noindex?: boolean;
   minimalLayout?: boolean;
+  hideFooterNewsletter?: boolean;
   extraJsonLd?: Record<string, unknown>[];
 }
 
@@ -32,10 +33,14 @@ const {
   articleSection,
   noindex = false,
   minimalLayout = false,
+  hideFooterNewsletter = false,
   extraJsonLd = [],
 } = Astro.props;
 
 const pathname = Astro.url.pathname;
+if (!noindex && !Astro.response.headers.get('Cache-Control')) {
+  Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=300');
+}
 const resolvedCanonical = canonical || `https://lassez.fr${pathname}`;
 const defaultOg = `https://lassez.fr/api/og?title=${encodeURIComponent(
   title.replace(/\s*\|\s*L'Assez$/i, '')
@@ -182,6 +187,7 @@ const websiteJsonLd = {
         client:visible
         categories={categories}
         socials={activeSocials}
+        hideNewsletter={hideFooterNewsletter}
       />
     )}
   </body>

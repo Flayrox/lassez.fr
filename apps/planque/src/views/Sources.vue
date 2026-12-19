@@ -1,25 +1,19 @@
 <template>
-  <div class="space-y-5">
-    <div class="flex items-center justify-between">
-      <div>
-        <h1 class="text-lg font-semibold">Sources</h1>
-        <p class="text-muted-foreground mt-0.5 text-xs">D'où viennent les infos — clique le point de fiabilité pour la changer</p>
-      </div>
-      <div class="flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" @click="importOpen = true"><DownloadIcon data-icon="inline-start" /> Importer</Button>
-        <Button variant="outline" size="sm" :class="editMode ? 'border-accent text-accent' : ''" :title="editMode ? 'Fermer le mode édition' : 'Débloquer les textes pour les modifier directement'" @click="editMode = !editMode">
-          <PencilIcon data-icon="inline-start" /> {{ editMode ? 'Terminer' : 'Éditer' }}
-        </Button>
-        <Button variant="outline" size="sm" :disabled="testingAll" :title="testingAll ? 'Test en cours…' : 'Tester tous les flux — indique lesquels répondent et lesquels échouent (isolé, sans effet sur le pipeline)'" @click="testAllSources">
-          <RadioIcon data-icon="inline-start" /> {{ testingAll ? `Test… (${bulkTest?.done ?? 0}/${bulkTest?.total ?? 0})` : 'Tester les flux' }}
-        </Button>
-        <Button size="sm" @click="startAdd">+ Ajouter</Button>
-      </div>
+  <div :class="props.embedded ? 'space-y-3' : 'space-y-5'">
+    <div class="flex items-center justify-end gap-2 flex-wrap">
+      <Button variant="ghost" size="sm" class="h-7 px-2.5 text-xs" @click="importOpen = true"><DownloadIcon class="size-3.5 mr-1" /> Importer</Button>
+      <Button variant="ghost" size="sm" class="h-7 px-2.5 text-xs" :class="editMode ? 'text-accent' : ''" @click="editMode = !editMode">
+        <PencilIcon class="size-3.5 mr-1" /> {{ editMode ? 'Terminer' : 'Éditer' }}
+      </Button>
+      <Button variant="outline" size="sm" class="h-7 px-2.5 text-xs" :disabled="testingAll" @click="testAllSources">
+        <RadioIcon class="size-3.5 mr-1" /> {{ testingAll ? `${bulkTest?.done ?? 0}/${bulkTest?.total ?? 0}` : 'Tester' }}
+      </Button>
+      <Button size="sm" class="h-7 px-3 text-xs" @click="startAdd">+ Ajouter</Button>
     </div>
 
-    <Card class="gap-0 overflow-hidden py-0">
+    <div class="overflow-hidden rounded-lg border border-border bg-background">
       <!-- Toolbar -->
-      <div class="flex flex-wrap items-center gap-2 px-4 py-3">
+      <div class="flex flex-wrap items-center gap-2" :class="props.embedded ? 'px-3 py-2.5' : 'px-4 py-3'">
         <div class="border-input bg-input/30 flex h-8 max-w-xs flex-1 items-center gap-2 rounded-lg border px-2.5">
           <SearchIcon class="text-muted-foreground size-3.5" />
           <input v-model="search" placeholder="Rechercher une source…" class="placeholder:text-muted-foreground w-full bg-transparent text-xs outline-none" />
@@ -111,13 +105,12 @@
         </tbody>
       </table>
 
-      <div v-if="filtered.length === 0" class="border-dashed rounded-lg border py-16 text-center">
-        <div class="bg-muted text-muted-foreground mx-auto mb-3 flex size-10 items-center justify-center rounded-full">◎</div>
+      <div v-if="filtered.length === 0" class="py-14 text-center">
         <p class="text-sm font-medium">Aucune source</p>
         <p class="text-muted-foreground mt-1 text-xs">Ajoute des flux RSS ou importe une liste d'un coup.</p>
-        <Button class="mt-4" @click="startAdd">+ Ajouter une source</Button>
+        <Button size="sm" class="mt-4" @click="startAdd">+ Ajouter une source</Button>
       </div>
-    </Card>
+    </div>
 
     <!-- Modal résultat du test de flux -->
     <Dialog v-model:open="testModal">
@@ -219,13 +212,14 @@ import { ref, computed, nextTick } from 'vue'
 import { CheckIcon, DownloadIcon, PencilIcon, RadioIcon, SearchIcon, Trash2Icon, XIcon } from '@lucide/vue'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
-import { Card } from '../components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
 import { Switch } from '../components/ui/switch'
 import { Textarea } from '../components/ui/textarea'
 import { useConfigStore, detectTrust, hostOf, BIAS_VALUES } from '../stores/config'
 import { api } from '../lib/api'
+
+const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false })
 
 const store = useConfigStore()
 const search = ref('')

@@ -1394,6 +1394,11 @@ func (c *Client) UpdatePublication(id ID, data map[string]any) error {
 	return err
 }
 
+func (c *Client) DeletePublication(id ID) error {
+	_, err := c.db.Exec(`DELETE FROM daemon_publications WHERE id = ?`, id.Number())
+	return err
+}
+
 func (c *Client) CountPendingPublications(topicID ID) (int, error) {
 	var n int
 	err := c.db.QueryRow(

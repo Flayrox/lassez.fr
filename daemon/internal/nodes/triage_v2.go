@@ -54,6 +54,7 @@ type TriageOptions struct {
 	Emit            func(TriageEvent)
 	Cooldown        time.Duration
 	SkipEmbedding   bool
+	InitialStatus   string
 	EvaluateFn      func(ctx context.Context, input string, taxonomies map[string]string, hasThread, inCooldown bool) (*TriageDecision, error)
 }
 
@@ -282,7 +283,12 @@ func ProcessIncomingArticle(
 	// ── ÉTAGE 2 : Création signal + Garde-fou auto-publication ──
 	autoPublish := ShouldAutoPublish(decision.Action, decision.Score, sourceCount)
 	status := "PENDING"
-	if autoPublish {
+	if strings.TrimSpace(opts.InitialStatus) != "" {
+		// Cycle complet : passe par la rédaction (RESEARCHED → DRAFTED → PENDING)
+		// avant publication.
+		status = strings.TrimSpace(opts.InitialStatus)
+		autoPublish = false
+	} else if autoPublish {
 		status = "QUEUED"
 	}
 

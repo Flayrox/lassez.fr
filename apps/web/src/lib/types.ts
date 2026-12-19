@@ -62,6 +62,7 @@ export interface SupportConfig {
   eyebrow: string;
   headline: string;
   intro: string;
+  showHomeSupportCard?: boolean;
   showSocials: boolean;
   showNewsletter: boolean;
   showShareBlock: boolean;

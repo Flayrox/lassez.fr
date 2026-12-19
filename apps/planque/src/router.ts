@@ -1,29 +1,25 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { defineAsyncComponent } from 'vue'
-import EmploiDuTemps from './views/EmploiDuTemps.vue' // Hub Signaux — calendrier + onglets par composant de la chaîne
-import Signaux from './views/Signaux.vue'
-import Dossiers from './views/Dossiers.vue'
-import SitePublic from './views/SitePublic.vue'
-import Sources from './views/Sources.vue'
-import Diffusion from './views/Diffusion.vue'
-import Elections from './views/Elections.vue'
-// Slide : chunk séparé (Tiptap + export pèsent ~1Mo — pas sur la home).
+import RedactionWorkspace from './views/RedactionWorkspace.vue' // Cockpit unifié (Signaux)
+// Vues secondaires en lazy-load pour garder le démarrage instantané.
+const SitePublic = defineAsyncComponent(() => import('./views/SitePublic.vue'))
+const Elections = defineAsyncComponent(() => import('./views/Elections.vue'))
 const Slide = defineAsyncComponent(() => import('./views/Slide.vue'))
-import Systeme from './views/Systeme.vue' // page « Système » du produit Paramètres
-import AuthCallback from './views/AuthCallback.vue'
+const Systeme = defineAsyncComponent(() => import('./views/Systeme.vue'))
+const AuthCallback = defineAsyncComponent(() => import('./views/AuthCallback.vue'))
 
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
     // ── Authentification OAuth qoe.fi ──
     { path: '/auth/callback', component: AuthCallback },
-    // ── Produit Signaux ──
-    { path: '/', component: Signaux },
+    // ── Cockpit Rédaction unifié (veille temps réel + signaux) ──
+    { path: '/', component: RedactionWorkspace },
     { path: '/signaux', redirect: '/' },
-    { path: '/dossiers', component: Dossiers },
-    { path: '/agenda', component: EmploiDuTemps },
-    { path: '/sources', component: Sources },
-    { path: '/diffusion', component: Diffusion },
+    { path: '/dossiers', component: RedactionWorkspace },
+    { path: '/agenda', redirect: '/' },
+    { path: '/sources', component: RedactionWorkspace },
+    { path: '/diffusion', component: RedactionWorkspace },
     // ── Produit Site public ──
     { path: '/site', component: SitePublic },
     // Pipeline + Écriture sont fusionnés dans le hub (onglets de l'Emploi du temps / agenda)

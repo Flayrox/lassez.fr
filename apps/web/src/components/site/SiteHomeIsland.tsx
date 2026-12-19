@@ -13,7 +13,7 @@ import {
   EditorialBevelDivider,
 } from '@/components/lassez/LassezEditorialAssets';
 import { LassezMicCartouche } from '@/components/lassez/LassezSigneEnMarche';
-import type { Post } from '@/lib/types';
+import type { Post, SupportConfig } from '@/lib/types';
 import { getArticleUrl } from '@/lib/getArticleUrl';
 import {
   formatFrenchDate,
@@ -173,9 +173,11 @@ function MoreArticleRow({ post, index }: { post: Post; index: number }) {
 export function SiteHomeIsland({
   posts,
   featuredCategory = null,
+  support = null,
 }: {
   posts: Post[];
   featuredCategory?: { name: string; slug: string } | null;
+  support?: SupportConfig | null;
 }) {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
@@ -207,22 +209,21 @@ export function SiteHomeIsland({
     };
   });
 
-  const continuousItems = (posts.length > 3 ? posts.slice(3, 8) : posts.slice(0, 5)).map(
-    (p) => {
-      const cat = getPrimaryCategory(p);
-      return {
-        key: String(p.id),
-        category: cat ? cat.name : 'En continu',
-        meta: formatFrenchShortDate(p.publishedAt || p.createdAt),
-        title: p.title,
-        summary: p.excerpt ? stripHtml(p.excerpt).slice(0, 120) : '',
-        href: getArticleUrl(p),
-      };
-    }
-  );
+  const continuousItems = (
+    posts.length > 3 ? posts.slice(3, 8) : posts.slice(1, 5)
+  ).map((p) => {
+    const cat = getPrimaryCategory(p);
+    return {
+      key: String(p.id),
+      category: cat ? cat.name : 'En continu',
+      meta: formatFrenchShortDate(p.publishedAt || p.createdAt),
+      title: p.title,
+      summary: p.excerpt ? stripHtml(p.excerpt).slice(0, 120) : '',
+      href: getArticleUrl(p),
+    };
+  });
 
-  const lowerInvestigations =
-    posts.length >= 6 ? posts.slice(3, 6) : posts.slice(0, 3);
+  const lowerInvestigations = posts.length >= 4 ? posts.slice(3, 6) : [];
   const archiveRows = posts.length > 6 ? posts.slice(6, 14) : [];
 
   return (
@@ -301,6 +302,7 @@ export function SiteHomeIsland({
                 onSupportSelect={notify}
                 comprendreHref="/comprendre"
                 soutenirHref="/soutenir"
+                support={support}
               />
             ) : (
               <div className="bg-[#EDEBE4] p-10 space-y-3 border-l-4 border-[#FF1E00]">
@@ -317,47 +319,47 @@ export function SiteHomeIsland({
 
         <EditorialBevelDivider />
 
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          <div className="lg:col-span-3">
-            <a
-              href="/podcasts"
-              className="group block bg-[#E9E9E5] p-5 space-y-4 border-l-2 border-[#FF1E00]"
-              style={{
-                clipPath:
-                  'polygon(0 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%)',
-              }}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <LassezMicCartouche logoHeight={16} />
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#FF1E00]">
-                  <span>Audio</span>
-                  <IconArrowRight size={14} />
-                </span>
-              </div>
-              <AcousticNeedleRibbon />
-              <h2 className="font-display font-black text-xl leading-tight tracking-[-0.02em] text-[#0B0B0D] group-hover:text-[#FF1E00] transition-[color] duration-150">
-                Podcasts et entretiens sonores de la rédaction
-              </h2>
-              <p className="text-xs font-medium text-[#45454B]">
-                Retrouver tous les épisodes et le flux RSS
-              </p>
-            </a>
-          </div>
-
-          <div className="lg:col-span-9 space-y-6">
-            <div className="flex items-baseline justify-between gap-4">
-              <h2 className="font-display font-black text-2xl sm:text-3xl tracking-[-0.03em]">
-                Enquêtes et dossiers récents
-              </h2>
+        {lowerInvestigations.length > 0 ? (
+          <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div className="lg:col-span-3">
               <a
-                href="/enquetes"
-                className="text-xs font-semibold text-[#FF1E00] hover:underline underline-offset-4"
+                href="/podcasts"
+                className="group block bg-[#E9E9E5] p-5 space-y-4 border-l-2 border-[#FF1E00]"
+                style={{
+                  clipPath:
+                    'polygon(0 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%)',
+                }}
               >
-                Tout voir →
+                <div className="flex items-center justify-between gap-2">
+                  <LassezMicCartouche logoHeight={16} />
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#FF1E00]">
+                    <span>Audio</span>
+                    <IconArrowRight size={14} />
+                  </span>
+                </div>
+                <AcousticNeedleRibbon />
+                <h2 className="font-display font-black text-xl leading-tight tracking-[-0.02em] text-[#0B0B0D] group-hover:text-[#FF1E00] transition-[color] duration-150">
+                  Podcasts et entretiens sonores de la rédaction
+                </h2>
+                <p className="text-xs font-medium text-[#45454B]">
+                  Retrouver tous les épisodes et le flux RSS
+                </p>
               </a>
             </div>
 
-            {lowerInvestigations.length > 0 && (
+            <div className="lg:col-span-9 space-y-6">
+              <div className="flex items-baseline justify-between gap-4">
+                <h2 className="font-display font-black text-2xl sm:text-3xl tracking-[-0.03em]">
+                  Enquêtes et dossiers récents
+                </h2>
+                <a
+                  href="/enquetes"
+                  className="text-xs font-semibold text-[#FF1E00] hover:underline underline-offset-4"
+                >
+                  Tout voir →
+                </a>
+              </div>
+
               <div className="grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-0 md:divide-x md:divide-[#0B0B0D]/15">
                 {lowerInvestigations.map((post, i) => (
                   <InvestigationCard
@@ -370,9 +372,62 @@ export function SiteHomeIsland({
                   />
                 ))}
               </div>
-            )}
-          </div>
-        </section>
+            </div>
+          </section>
+        ) : (
+          <section className="grid grid-cols-1 md:grid-cols-12 gap-6 items-stretch">
+            <a
+              href="/podcasts"
+              className="md:col-span-7 group bg-[#E9E9E5] p-6 sm:p-8 flex flex-col justify-between gap-5 border-l-2 border-[#FF1E00]"
+              style={{
+                clipPath:
+                  'polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%)',
+              }}
+            >
+              <div className="flex items-center justify-between gap-3">
+                <LassezMicCartouche logoHeight={18} />
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#FF1E00]">
+                  <span>Audio</span>
+                  <IconArrowRight size={14} />
+                </span>
+              </div>
+              <AcousticNeedleRibbon />
+              <div className="space-y-1.5">
+                <h2 className="font-display font-black text-2xl sm:text-3xl leading-tight tracking-[-0.025em] text-[#0B0B0D] group-hover:text-[#FF1E00] transition-[color] duration-150">
+                  Podcasts et entretiens sonores
+                </h2>
+                <p className="text-sm text-[#45454B]">
+                  Écouter nos formats longs, reportages audio et retrouver le flux RSS.
+                </p>
+              </div>
+            </a>
+
+            <a
+              href="/comprendre"
+              className="md:col-span-5 group bg-[#0B0B0D] text-[#FAF9F6] p-6 sm:p-8 flex flex-col justify-between gap-5"
+              style={{
+                clipPath:
+                  'polygon(0 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%)',
+              }}
+            >
+              <span className="text-xs font-bold uppercase tracking-[0.08em] text-[#FF7B6B]">
+                Dossiers pédagogiques
+              </span>
+              <div className="space-y-2">
+                <h2 className="font-display font-black text-2xl leading-tight tracking-[-0.025em]">
+                  Comprendre les mécanismes derrière l’actu
+                </h2>
+                <p className="text-sm text-white/75">
+                  Fiches claires, sources publiques et repères pour suivre les grands dossiers.
+                </p>
+              </div>
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#FF7B6B] group-hover:translate-x-1 transition-[transform] duration-150">
+                <span>Explorer Comprendre</span>
+                <IconArrowRight size={14} />
+              </span>
+            </a>
+          </section>
+        )}
 
         {archiveRows.length > 0 && (
           <section className="space-y-4">

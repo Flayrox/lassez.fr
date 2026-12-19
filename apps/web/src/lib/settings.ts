@@ -48,6 +48,7 @@ export const DEFAULT_SUPPORT_CONFIG: SupportConfig = {
   headline: 'Un journal indépendant, ça se porte ensemble.',
   intro:
     'Nos enquêtes sont en accès libre, sans pub ni actionnaire. Avant l’ouverture des abonnements, la meilleure manière de nous aider est de nous suivre, vous inscrire à la dépêche et partager nos articles.',
+  showHomeSupportCard: true,
   showSocials: true,
   showNewsletter: true,
   showShareBlock: true,
@@ -234,6 +235,7 @@ export async function getSiteSettings(): Promise<SiteSettings> {
               eyebrow: String(data.support.eyebrow || DEFAULT_SUPPORT_CONFIG.eyebrow).trim(),
               headline: String(data.support.headline || DEFAULT_SUPPORT_CONFIG.headline).trim(),
               intro: String(data.support.intro || DEFAULT_SUPPORT_CONFIG.intro).trim(),
+              showHomeSupportCard: data.support.showHomeSupportCard !== false,
               showSocials: data.support.showSocials !== false,
               showNewsletter: data.support.showNewsletter !== false,
               showShareBlock: data.support.showShareBlock !== false,

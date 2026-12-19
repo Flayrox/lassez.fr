@@ -186,13 +186,157 @@ func BuildTriageQuestions(taxonomies map[string]string, hasThread bool, inCooldo
 }
 
 // EvaluateArticleWithDecision2 transforme une réponse Decision 2 en TriageDecision.
+// Si l'endpoint Decisions API échoue (non activé sur la clé ou indisponible),
+// bascule automatiquement sur gemini-3.5-flash-lite en JSON strict.
 func EvaluateArticleWithDecision2(ctx context.Context, apiKey, model, input string, taxonomies map[string]string, hasThread, inCooldown bool) (*TriageDecision, error) {
 	questions := BuildTriageQuestions(taxonomies, hasThread, inCooldown)
 	resp, err := CallGeminiDecision2(ctx, apiKey, model, input, questions)
+	if err == nil {
+		return parseDecisionResponse(resp, model), nil
+	}
+	fallback, fbErr := callFlashLiteTriageFallback(ctx, apiKey, input, taxonomies, hasThread, inCooldown)
+	if fbErr == nil {
+		return fallback, nil
+	}
+	return nil, err
+}
+
+func callFlashLiteTriageFallback(ctx context.Context, apiKey, input string, taxonomies map[string]string, hasThread, inCooldown bool) (*TriageDecision, error) {
+	if strings.TrimSpace(apiKey) == "" {
+		return nil, fmt.Errorf("clé API Gemini manquante")
+	}
+	taxKeys := make([]string, 0, len(taxonomies))
+	for k := range taxonomies {
+		taxKeys = append(taxKeys, k)
+	}
+	if len(taxKeys) == 0 {
+		taxKeys = []string{"FLASH", "ALERTE", "INFO", "DECRYPTAGE"}
+	}
+
+	prompt := fmt.Sprintf(`Tu es le trieur éditorial de L'Assez (média indépendant français : politique, social, pouvoir d'achat, écologie, scandales de pouvoir, médias, international majeur).
+Analyse la dépêche ci-dessous et réponds UNIQUEMENT par un objet JSON valide avec ces champs exacts :
+{
+  "fits_editorial": boolean,
+  "is_duplicate": boolean,
+  "has_contradiction": boolean,
+  "breaks_cooldown": boolean,
+  "score": number (0 à 100),
+  "action": "DROP" | "MERGE_SILENT" | "UPDATE_NOW" | "PUBLISH_NOW" | "QUEUE_SCHEDULE",
+  "geo": "france" | "international",
+  "taxonomy": "%s"
+}
+Contexte dossier existant: %v | Cooldown actif: %v
+
+%s`, strings.Join(taxKeys, `" | "`), hasThread, inCooldown, truncateRunes(input, 9000))
+
+	reqBody := map[string]any{
+		"contents": []map[string]any{
+			{"parts": []map[string]any{{"text": prompt}}},
+		},
+		"generationConfig": map[string]any{
+			"temperature":      0.1,
+			"responseMimeType": "application/json",
+		},
+	}
+	raw, err := json.Marshal(reqBody)
 	if err != nil {
 		return nil, err
 	}
-	return parseDecisionResponse(resp, model), nil
+	endpoint := strings.TrimRight(geminiRESTBase, "/") + "/models/gemini-3.5-flash-lite:generateContent"
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(raw))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("x-goog-api-key", apiKey)
+
+	resp, err := decisionsHTTPClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 2*1024*1024))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("flash-lite fallback HTTP %d: %s", resp.StatusCode, truncateRunes(string(body), 200))
+	}
+
+	var envelope struct {
+		Candidates []struct {
+			Content struct {
+				Parts []struct {
+					Text string `json:"text"`
+				} `json:"parts"`
+			} `json:"content"`
+		} `json:"candidates"`
+	}
+	if err := json.Unmarshal(body, &envelope); err != nil || len(envelope.Candidates) == 0 || len(envelope.Candidates[0].Content.Parts) == 0 {
+		return nil, fmt.Errorf("réponse flash-lite illisible")
+	}
+	text := strings.TrimSpace(envelope.Candidates[0].Content.Parts[0].Text)
+	text = strings.TrimPrefix(text, "```json")
+	text = strings.TrimPrefix(text, "```")
+	text = strings.TrimSuffix(text, "```")
+	text = strings.TrimSpace(text)
+
+	var out struct {
+		FitsEditorial    bool    `json:"fits_editorial"`
+		IsDuplicate      bool    `json:"is_duplicate"`
+		HasContradiction bool    `json:"has_contradiction"`
+		BreaksCooldown   bool    `json:"breaks_cooldown"`
+		Score            float64 `json:"score"`
+		Action           string  `json:"action"`
+		Geo              string  `json:"geo"`
+		Taxonomy         string  `json:"taxonomy"`
+	}
+	if err := json.Unmarshal([]byte(text), &out); err != nil {
+		return nil, fmt.Errorf("JSON flash-lite invalide: %w", err)
+	}
+	score := out.Score
+	if score < 0 {
+		score = 0
+	}
+	if score > 100 {
+		score = 100
+	}
+	action := strings.ToUpper(strings.TrimSpace(out.Action))
+	switch action {
+	case "DROP", "MERGE_SILENT", "UPDATE_NOW", "PUBLISH_NOW", "QUEUE_SCHEDULE":
+	default:
+		if !out.FitsEditorial {
+			action = "DROP"
+		} else if out.IsDuplicate {
+			action = "MERGE_SILENT"
+		} else if score >= 85 {
+			action = "PUBLISH_NOW"
+		} else {
+			action = "QUEUE_SCHEDULE"
+		}
+	}
+	geo := strings.ToLower(strings.TrimSpace(out.Geo))
+	if geo != "international" {
+		geo = "france"
+	}
+	tax := strings.ToUpper(strings.TrimSpace(out.Taxonomy))
+	if tax == "" {
+		tax = taxKeys[0]
+	}
+	return &TriageDecision{
+		FitsEditorial:    out.FitsEditorial,
+		FitsProb:         map[bool]float64{true: 0.85, false: 0.15}[out.FitsEditorial],
+		IsDuplicate:      out.IsDuplicate,
+		DuplicateProb:    map[bool]float64{true: 0.85, false: 0.15}[out.IsDuplicate],
+		BreaksCooldown:   out.BreaksCooldown,
+		HasContradiction: out.HasContradiction,
+		Score:            score,
+		Confidence:       0.75,
+		Action:           action,
+		Geo:              geo,
+		Taxonomy:         tax,
+		ModelUsed:        "gemini-3.5-flash-lite (fallback)",
+	}, nil
 }
 
 func parseDecisionResponse(resp *DecisionResponse, model string) *TriageDecision {

@@ -67,6 +67,7 @@ func New(client *store.Client, cfgPath string, resolver *config.Resolver) *Serve
 	srv.Mux.HandleFunc("GET /api/assistant/history", srv.getAssistantHistory)
 	srv.Mux.HandleFunc("DELETE /api/assistant/sessions", srv.deleteAssistantSession)
 	srv.Mux.HandleFunc("POST /api/signals/route", srv.routeSignal)
+	srv.Mux.HandleFunc("POST /api/signals/schedule", srv.scheduleSignal)
 	srv.Mux.HandleFunc("GET /api/media/proxy", srv.mediaProxy)
 	srv.Mux.HandleFunc("GET /api/slide-templates", srv.listSlideTemplates)
 	srv.Mux.HandleFunc("POST /api/slide-templates", srv.upsertSlideTemplate)
@@ -75,6 +76,7 @@ func New(client *store.Client, cfgPath string, resolver *config.Resolver) *Serve
 	srv.Mux.HandleFunc("GET /api/oauth/userinfo", srv.oauthUserInfo)
 	srv.Mux.HandleFunc("GET /api/site/settings", srv.getSiteSettings)
 	srv.Mux.HandleFunc("PATCH /api/site/settings", srv.patchSiteSettings)
+	srv.Mux.HandleFunc("GET /api/qoe/catalog", srv.getQoeCatalog)
 	srv.Mux.HandleFunc("GET /api/events", srv.streamEvents)
 	srv.Mux.HandleFunc("POST /api/ingest/push", srv.ingestPush)
 	srv.Mux.HandleFunc("GET /api/threads", srv.listThreads)
@@ -203,15 +205,24 @@ func (srv *Server) listPublications(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"data": pubs})
 }
 
-// patchPublications — reprogrammer une publication depuis le calendrier :
-// {"id": 12, "scheduled_at": "2026-08-31T09:00:00Z"}.
+// patchPublications — reprogrammer ou annuler une publication :
+// {"id": 12, "scheduled_at": "2026-08-31T09:00:00Z"} ou {"id": 12, "delete": true}.
 func (srv *Server) patchPublications(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		ID         int64  `json:"id"`
-		ScheduledAt string `json:"scheduled_at"`
+		ID          store.ID `json:"id"`
+		ScheduledAt string   `json:"scheduled_at"`
+		Delete      bool     `json:"delete"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.ID == 0 {
-		writeJSON(w, 400, map[string]any{"error": "body invalide : {id, scheduled_at}"})
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.ID == "" {
+		writeJSON(w, 400, map[string]any{"error": "body invalide : {id, scheduled_at?|delete?}"})
+		return
+	}
+	if body.Delete {
+		if err := srv.Client.DeletePublication(body.ID); err != nil {
+			writeJSON(w, 500, map[string]any{"error": err.Error()})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true})
 		return
 	}
 	when, err := time.Parse(time.RFC3339, strings.TrimSpace(body.ScheduledAt))
@@ -219,11 +230,85 @@ func (srv *Server) patchPublications(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]any{"error": "scheduled_at invalide (RFC3339 attendu)"})
 		return
 	}
-	if err := srv.Client.UpdatePublication(store.ID(strconv.FormatInt(body.ID, 10)), map[string]any{"scheduledAt": when}); err != nil {
+	if err := srv.Client.UpdatePublication(body.ID, map[string]any{"scheduledAt": when}); err != nil {
 		writeJSON(w, 500, map[string]any{"error": err.Error()})
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+// scheduleSignal — programmer un signal pour une date/heure précise.
+// {"signal_id": 12, "scheduled_at": "2026-12-20T08:30:00Z", "platforms": ["QOE"]}.
+func (srv *Server) scheduleSignal(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		SignalID    int64    `json:"signal_id"`
+		ScheduledAt string   `json:"scheduled_at"`
+		Platforms   []string `json:"platforms"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.SignalID <= 0 {
+		writeJSON(w, 400, map[string]any{"error": "body invalide : {signal_id, scheduled_at, platforms?}"})
+		return
+	}
+	when, err := time.Parse(time.RFC3339, strings.TrimSpace(body.ScheduledAt))
+	if err != nil {
+		writeJSON(w, 400, map[string]any{"error": "scheduled_at invalide (RFC3339 attendu)"})
+		return
+	}
+
+	var platforms []string
+	for _, p := range body.Platforms {
+		p = strings.ToUpper(strings.TrimSpace(p))
+		if p != "" {
+			platforms = append(platforms, p)
+		}
+	}
+	if len(platforms) == 0 && srv.Resolver != nil {
+		if settings, err := srv.Resolver.Settings(); err == nil {
+			for _, pair := range []struct {
+				key  string
+				name string
+			}{
+				{"enableQoe", "QOE"},
+				{"enableDiscord", "DISCORD"},
+				{"enableX", "X"},
+				{"enableBluesky", "BLUESKY"},
+				{"enableMastodon", "MASTODON"},
+			} {
+				if enabled, ok := settings[pair.key].(bool); ok && enabled {
+					platforms = append(platforms, pair.name)
+				}
+			}
+		}
+	}
+	if len(platforms) == 0 {
+		platforms = []string{"QOE"}
+	}
+
+	topicID := store.ID(strconv.FormatInt(body.SignalID, 10))
+	missions := make([]store.PublicationInput, 0, len(platforms))
+	for _, p := range platforms {
+		missions = append(missions, store.PublicationInput{
+			TopicID:     topicID,
+			Platform:    p,
+			Status:      "PENDING",
+			ScheduledAt: when.UTC(),
+		})
+	}
+	if err := srv.Client.CreatePublications(missions); err != nil {
+		writeJSON(w, 500, map[string]any{"error": err.Error()})
+		return
+	}
+	if err := srv.Client.UpdateManySignals([]store.ID{topicID}, map[string]any{"status": "QUEUED"}); err != nil {
+		writeJSON(w, 500, map[string]any{"error": err.Error()})
+		return
+	}
+	if srv.Events != nil {
+		srv.Events.Publish(nodes.TriageEvent{
+			Type:   "signal_scheduled",
+			Reason: when.UTC().Format(time.RFC3339),
+		})
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "scheduled": len(missions)})
 }
 
 // listOrchestration — l'Agenda du jour : les dernières décisions de
@@ -439,15 +524,16 @@ func (srv *Server) listSignals(w http.ResponseWriter, r *http.Request) {
 }
 
 // patchSignals — actions de modération du studio sur daemon_signals :
-// {ids, status} (PENDING→QUEUED, →REJECTED…) ou {ids, delete:true}.
+// {ids, status?, taxonomy?} (PENDING→QUEUED, →REJECTED, changement de format…) ou {ids, delete:true}.
 func (srv *Server) patchSignals(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		IDs    []int64 `json:"ids"`
-		Status string  `json:"status"`
-		Delete bool    `json:"delete"`
+		IDs      []int64 `json:"ids"`
+		Status   string  `json:"status"`
+		Taxonomy string  `json:"taxonomy"`
+		Delete   bool    `json:"delete"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.IDs) == 0 {
-		writeJSON(w, 400, map[string]any{"error": "body invalide : {ids:[], status?|delete?}"})
+		writeJSON(w, 400, map[string]any{"error": "body invalide : {ids:[], status?|taxonomy?|delete?}"})
 		return
 	}
 	ids := make([]store.ID, 0, len(body.IDs))
@@ -458,14 +544,25 @@ func (srv *Server) patchSignals(w http.ResponseWriter, r *http.Request) {
 	if body.Delete {
 		err = srv.Client.DeleteSignals(ids)
 	} else {
-		status := strings.ToUpper(body.Status)
-		switch status {
-		case "PENDING", "QUEUED", "PUBLISHED", "REJECTED", "REJECTED_ERROR":
-		default:
-			writeJSON(w, 400, map[string]any{"error": "status invalide"})
+		updates := map[string]any{}
+		if strings.TrimSpace(body.Status) != "" {
+			status := strings.ToUpper(strings.TrimSpace(body.Status))
+			switch status {
+			case "PENDING", "QUEUED", "PUBLISHED", "REJECTED", "REJECTED_ERROR":
+				updates["status"] = status
+			default:
+				writeJSON(w, 400, map[string]any{"error": "status invalide"})
+				return
+			}
+		}
+		if strings.TrimSpace(body.Taxonomy) != "" {
+			updates["taxonomy"] = strings.ToUpper(strings.TrimSpace(body.Taxonomy))
+		}
+		if len(updates) == 0 {
+			writeJSON(w, 400, map[string]any{"error": "aucun champ à mettre à jour (status ou taxonomy requis)"})
 			return
 		}
-		err = srv.Client.UpdateManySignals(ids, map[string]any{"status": status})
+		err = srv.Client.UpdateManySignals(ids, updates)
 	}
 	if err != nil {
 		writeJSON(w, 500, map[string]any{"error": err.Error()})

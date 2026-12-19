@@ -13,7 +13,7 @@ pipelines:
   - id: flash
     name: Flash
     description: Pipeline dédié au rythme FLASH — sources réduites, scans rapprochés
-    enabled: true
+    enabled: false
     configPath: config/pipelines/flash.yaml
     dbPath: ../data/pipeline-flash.db
     port: 4407

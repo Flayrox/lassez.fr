@@ -1,52 +1,58 @@
 <template>
-  <div class="space-y-4">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h1 class="text-lg font-semibold">Dossiers</h1>
-        <p class="text-muted-foreground mt-0.5 text-xs">
-          Regroupement vectoriel en cours : suis les affaires actives, le nombre de sources et les mises en sourdine.
-        </p>
-      </div>
-      <Button variant="outline" size="sm" :disabled="loading" @click="load">
-        <RefreshCwIcon data-icon="inline-start" />
-        Actualiser
-      </Button>
-    </div>
+  <div class="space-y-3">
+    <p class="text-xs text-muted-foreground">
+      Affaires regroupées automatiquement par le robot pour éviter les doublons. Mets un sujet en sourdine 24h s'il tourne en boucle.
+    </p>
 
     <div v-if="error" class="border-destructive/40 bg-destructive/10 text-destructive rounded-lg border px-4 py-3 text-xs">
-      Impossible de charger les dossiers ({{ error }}).
+      Impossible de charger les sujets suivis ({{ error }}).
     </div>
 
-    <Card class="gap-0 overflow-hidden py-0">
-      <div class="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2.5">
-        <Tabs v-model="filter">
-          <TabsList class="h-8">
-            <TabsTrigger value="all" class="text-xs px-2.5">Tous ({{ threads.length }})</TabsTrigger>
-            <TabsTrigger value="active" class="text-xs px-2.5">Actifs ({{ activeCount }})</TabsTrigger>
-            <TabsTrigger value="muted" class="text-xs px-2.5">En sourdine ({{ mutedCount }})</TabsTrigger>
-          </TabsList>
-        </Tabs>
+    <div class="overflow-hidden rounded-lg border border-border bg-background">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
+        <div class="inline-flex items-center rounded-md bg-muted/50 p-0.5 text-xs">
+          <button
+            v-for="opt in filterOptions"
+            :key="opt.value"
+            type="button"
+            class="rounded-sm px-2.5 py-1 transition-colors cursor-pointer"
+            :class="filter === opt.value ? 'bg-background text-foreground font-medium shadow-2xs' : 'text-muted-foreground hover:text-foreground'"
+            @click="filter = opt.value"
+          >
+            {{ opt.label }} ({{ opt.count }})
+          </button>
+        </div>
 
-        <div class="relative w-full sm:w-64">
-          <SearchIcon class="text-muted-foreground pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2" />
-          <Input v-model="query" class="h-8 pl-8 text-xs" placeholder="Filtrer un dossier…" />
+        <div class="flex items-center gap-1.5 w-full sm:w-auto">
+          <div class="relative flex-1 sm:w-56">
+            <SearchIcon class="text-muted-foreground pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2" />
+            <Input v-model="query" class="h-7 pl-8 text-xs" placeholder="Filtrer un sujet…" />
+          </div>
+          <Button variant="ghost" size="icon-xs" class="size-7 shrink-0" :disabled="loading" title="Actualiser" @click="load">
+            <RefreshCwIcon class="size-3.5" />
+          </Button>
         </div>
       </div>
 
       <Table v-if="!loading && filtered.length > 0">
         <TableHeader>
-          <TableRow>
-            <TableHead class="text-[11px]">Dossier</TableHead>
-            <TableHead class="text-[11px] w-28">Sources</TableHead>
-            <TableHead class="text-[11px] w-36 hidden sm:table-cell">Statut</TableHead>
-            <TableHead class="text-[11px] w-36 hidden md:table-cell">Mis à jour</TableHead>
-            <TableHead class="text-[11px] w-36 text-right">Action</TableHead>
+          <TableRow class="hover:bg-transparent">
+            <TableHead class="text-[11px]">Sujet</TableHead>
+            <TableHead class="text-[11px] w-24">Sources</TableHead>
+            <TableHead class="text-[11px] w-28 hidden sm:table-cell">Statut</TableHead>
+            <TableHead class="text-[11px] w-32 hidden md:table-cell">Mis à jour</TableHead>
+            <TableHead class="text-[11px] w-28 text-right">Action</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          <TableRow v-for="t in filtered" :key="t.id">
+          <TableRow
+            v-for="t in filtered"
+            :key="t.id"
+            class="cursor-pointer"
+            @click="selectedThread = t"
+          >
             <TableCell class="py-2.5">
-              <p class="text-xs font-medium leading-snug">{{ t.title || `Dossier #${t.id}` }}</p>
+              <p class="text-xs font-medium leading-snug">{{ t.title || `Sujet #${t.id}` }}</p>
               <p v-if="t.summary" class="text-muted-foreground mt-0.5 line-clamp-1 text-[11px]">{{ t.summary }}</p>
             </TableCell>
             <TableCell class="py-2.5 font-mono text-xs">
@@ -63,7 +69,7 @@
             <TableCell class="py-2.5 text-muted-foreground text-[11px] hidden md:table-cell">
               {{ formatDate(t.updated_at || t.created_at) }}
             </TableCell>
-            <TableCell class="py-2.5 text-right">
+            <TableCell class="py-2.5 text-right" @click.stop>
               <Button
                 v-if="isMuted(t)"
                 variant="outline"
@@ -94,9 +100,58 @@
       </div>
 
       <div v-else class="py-12 text-center text-xs text-muted-foreground">
-        Aucun dossier ne correspond à ce filtre.
+        Aucun sujet suivi pour l'instant.
       </div>
-    </Card>
+    </div>
+
+    <!-- Aperçu rapide d'un sujet en tiroir latéral Sheet -->
+    <Sheet :open="!!selectedThread" @update:open="(v: boolean) => { if (!v) selectedThread = null }">
+      <SheetContent side="right" class="flex w-full flex-col gap-0 p-0 sm:max-w-md">
+        <SheetHeader v-if="selectedThread" class="border-b px-5 py-4 pr-12">
+          <SheetTitle class="text-sm leading-snug">{{ selectedThread.title || `Sujet #${selectedThread.id}` }}</SheetTitle>
+          <SheetDescription class="flex flex-wrap items-center gap-2 pt-1 text-xs">
+            <Badge v-if="isMuted(selectedThread)" variant="outline" class="border-warning/40 bg-warning/10 text-warning text-[10px]">
+              En sourdine
+            </Badge>
+            <Badge v-else variant="outline" class="border-emerald-500/40 bg-emerald-500/10 text-emerald-400 text-[10px]">
+              Actif
+            </Badge>
+            <span class="font-mono text-[11px] text-muted-foreground">
+              {{ selectedThread.source_count || 1 }} source{{ (selectedThread.source_count || 1) > 1 ? 's' : '' }}
+            </span>
+          </SheetDescription>
+        </SheetHeader>
+        <div v-if="selectedThread" class="flex-1 overflow-y-auto space-y-4 px-5 py-4 text-xs">
+          <p v-if="selectedThread.summary" class="leading-relaxed text-muted-foreground whitespace-pre-line">
+            {{ selectedThread.summary }}
+          </p>
+          <p v-else class="text-muted-foreground">Aucun résumé disponible pour ce sujet.</p>
+          <div class="border-t pt-3 text-[11px] text-muted-foreground">
+            Mis à jour : <span class="font-mono text-foreground">{{ formatDate(selectedThread.updated_at || selectedThread.created_at) }}</span>
+          </div>
+        </div>
+        <SheetFooter v-if="selectedThread" class="flex-row justify-end gap-2 border-t px-5 py-3">
+          <Button
+            v-if="isMuted(selectedThread)"
+            variant="outline"
+            size="sm"
+            :disabled="busyId === selectedThread.id"
+            @click="toggleMute(selectedThread, true)"
+          >
+            Réactiver
+          </Button>
+          <Button
+            v-else
+            variant="outline"
+            size="sm"
+            :disabled="busyId === selectedThread.id"
+            @click="toggleMute(selectedThread, false)"
+          >
+            Muter 24h
+          </Button>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
   </div>
 </template>
 
@@ -107,11 +162,10 @@ import { toast } from 'vue-sonner'
 import { api } from '../lib/api'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
-import { Card } from '../components/ui/card'
 import { Input } from '../components/ui/input'
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '../components/ui/sheet'
 import { Skeleton } from '../components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
-import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs'
 
 interface StoryThread {
   id: number
@@ -129,6 +183,7 @@ const error = ref<string | null>(null)
 const filter = ref('all')
 const query = ref('')
 const busyId = ref<number | null>(null)
+const selectedThread = ref<StoryThread | null>(null)
 
 function isMuted(t: StoryThread) {
   if (!t.cooldown_until) return false
@@ -138,6 +193,11 @@ function isMuted(t: StoryThread) {
 
 const activeCount = computed(() => threads.value.filter((t) => !isMuted(t)).length)
 const mutedCount = computed(() => threads.value.filter((t) => isMuted(t)).length)
+const filterOptions = computed(() => [
+  { value: 'all', label: 'Tous', count: threads.value.length },
+  { value: 'active', label: 'Actifs', count: activeCount.value },
+  { value: 'muted', label: 'En sourdine', count: mutedCount.value },
+])
 
 const filtered = computed(() => {
   const needle = query.value.trim().toLowerCase()
@@ -182,7 +242,7 @@ async function toggleMute(t: StoryThread, unmute: boolean) {
     })
     const json = await res.json()
     if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`)
-    toast.success(unmute ? 'Dossier réactivé' : 'Dossier mis en sourdine pour 24h')
+    toast.success(unmute ? 'Sujet réactivé' : 'Sujet mis en sourdine pour 24h')
     await load()
   } catch (e: any) {
     toast.error(e?.message || 'Action impossible')

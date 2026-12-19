@@ -28,13 +28,13 @@ export const useSignalsStore = defineStore('signals', () => {
   const error = ref<string | null>(null)
   const liveConnected = ref(false)
 
-  async function fetchSignals(status = tabToStatus('PENDING'), geo = 'all', q = '') {
+  async function fetchSignals(status = 'ALL', geo = 'all', q = '') {
     loading.value = true
     error.value = null
     try {
       const params = new URLSearchParams({ status, geo })
       if (q.trim()) params.set('q', q.trim())
-      params.set('limit', '100')
+      params.set('limit', '150')
       const res = await api(`/api/signals?${params}`)
       const json = await res.json()
       if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`)
@@ -84,6 +84,16 @@ export const SIGNAL_TABS = [
   { key: 'published', label: 'Publiés', statuses: ['PUBLISHED'] },
   { key: 'rejected', label: 'Rejetés', statuses: ['REJECTED', 'REJECTED_ERROR'] },
 ] as const
+
+export type SignalGroupKey = 'inbox' | 'toPublish' | 'published' | 'rejected'
+
+export function groupOfStatus(status: string): SignalGroupKey {
+  if (status === 'PENDING') return 'inbox'
+  if (status === 'QUEUED') return 'toPublish'
+  if (status === 'PUBLISHED') return 'published'
+  if (status === 'REJECTED' || status === 'REJECTED_ERROR') return 'rejected'
+  return 'toPublish'
+}
 
 export function tabToStatus(tab: string): string {
   const t = SIGNAL_TABS.find((t) => t.key === tab)

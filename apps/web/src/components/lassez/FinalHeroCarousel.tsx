@@ -7,6 +7,7 @@ import {
 } from '@tabler/icons-react';
 import { type ButtonFamily, FinalActionButton } from './FinalButtons';
 import { LassezApostropheWalker } from './LassezSigneEnMarche';
+import type { SupportConfig } from '@/lib/types';
 
 export interface FinalHeroArticle {
   id: string;
@@ -28,13 +29,17 @@ export function FinalHeroCarousel({
   onSupportSelect,
   comprendreHref = '/da-preview/final/comprendre',
   soutenirHref = '/da-preview/soutenir',
+  support,
 }: {
   articles: FinalHeroArticle[];
   buttonFamily: ButtonFamily;
   onSupportSelect?: (msg: string) => void;
   comprendreHref?: string;
   soutenirHref?: string;
+  support?: SupportConfig | null;
 }) {
+  const showSupportCard = support?.showHomeSupportCard !== false;
+  const supportMode = support?.mode ?? 'communaute';
   const prefersReduced = useReducedMotion();
   const totalSlides = articles.length + 1;
   const [idx, setIdx] = useState(0);
@@ -86,10 +91,12 @@ export function FinalHeroCarousel({
   const isComprendreSlide = idx === articles.length;
   const activeArticle = !isComprendreSlide ? articles[idx] : null;
 
-  const previewIndices = [
-    (idx + 1) % totalSlides,
-    (idx + 2) % totalSlides,
-  ];
+  const previewIndices =
+    totalSlides <= 1
+      ? []
+      : totalSlides === 2
+        ? [(idx + 1) % totalSlides]
+        : [(idx + 1) % totalSlides, (idx + 2) % totalSlides];
 
   const getPreviewItem = (slideIdx: number) => {
     if (slideIdx === articles.length) {
@@ -203,9 +210,9 @@ export function FinalHeroCarousel({
                 type="button"
                 onClick={() => goTo(idx - 1)}
                 aria-label="Sujet précédent"
-                className="w-8 h-8 inline-flex items-center justify-center text-white/90 hover:text-white hover:bg-[#FF1E00] transition-[background-color,color] duration-150 cursor-pointer"
+                className="w-10 h-10 sm:w-8 sm:h-8 inline-flex items-center justify-center text-white/90 hover:text-white hover:bg-[#FF1E00] transition-[background-color,color] duration-150 cursor-pointer"
               >
-                <IconChevronLeft size={15} />
+                <IconChevronLeft size={16} />
               </button>
               <span className="px-1.5 text-xs font-semibold tabular-nums text-white">
                 0{idx + 1} / 0{totalSlides}
@@ -214,7 +221,7 @@ export function FinalHeroCarousel({
                 type="button"
                 onClick={() => goTo(idx + 1)}
                 aria-label="Sujet suivant"
-                className="w-8 h-8 inline-flex items-center justify-center text-white/90 hover:text-white hover:bg-[#FF1E00] transition-[background-color,color] duration-150 cursor-pointer"
+                className="w-10 h-10 sm:w-8 sm:h-8 inline-flex items-center justify-center text-white/90 hover:text-white hover:bg-[#FF1E00] transition-[background-color,color] duration-150 cursor-pointer"
               >
                 <IconChevronRight size={15} />
               </button>
@@ -284,90 +291,126 @@ export function FinalHeroCarousel({
 
         {/* FLANC DROIT (4/12) : SOUTENIR ARDOISE BLEUE AU-DESSUS + 2 PROCHAINES SLIDES DESSOUS */}
         <div className="xl:col-span-4 space-y-5">
-          {/* Bloc Soutenir Ardoise Bleue (#0B0B0D) chanfreiné avec Le Signe en Marche */}
-          <div
-            id="soutenir-une"
-            onMouseEnter={() => setSupportHovered(true)}
-            onMouseLeave={() => setSupportHovered(false)}
-            className="scroll-mt-24 group bg-[#0B0B0D] text-[#FAF9F6] p-5 space-y-4"
-            style={{
-              clipPath:
-                'polygon(0 0, calc(100% - 20px) 0, 100% 20px, 100% 100%, 0 100%)',
-            }}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="space-y-1">
-                <div className="text-xs font-bold text-[#FF7B6B]">
-                  Indépendance éditoriale
-                </div>
-                <h2 className="font-display font-black text-xl leading-[1.08] tracking-[-0.02em]">
-                  Faire vivre les enquêtes sans publicité.
-                </h2>
-              </div>
-              <LassezApostropheWalker
-                size={68}
-                onDark
-                mode={
-                  supportCelebrated
-                    ? 'kick'
-                    : supportHovered
-                      ? 'walk'
-                      : 'idle'
-                }
-                trackPointer={!supportHovered && !supportCelebrated}
-              />
-            </div>
-
+          {/* Bloc Soutenir Ardoise Bleue (#0B0B0D) chanfreiné — pilotable depuis La Planque */}
+          {showSupportCard && (
             <div
-              role="group"
-              aria-label="Montant mensuel de soutien"
-              className="grid grid-cols-3 border border-white/20 divide-x divide-white/20"
+              id="soutenir-une"
+              onMouseEnter={() => setSupportHovered(true)}
+              onMouseLeave={() => setSupportHovered(false)}
+              className="scroll-mt-24 group bg-[#0B0B0D] text-[#FAF9F6] p-5 space-y-4"
+              style={{
+                clipPath:
+                  'polygon(0 0, calc(100% - 20px) 0, 100% 20px, 100% 100%, 0 100%)',
+              }}
             >
-              {SUPPORT_TIERS.map((tier) => {
-                const selected = supportTier === tier;
-                return (
-                  <button
-                    key={tier}
-                    type="button"
-                    onClick={() => {
-                      setSupportTier(tier);
-                      triggerCelebrate();
-                    }}
-                    className={`py-1.5 text-xs font-bold tabular-nums transition-[background-color,color] duration-150 cursor-pointer ${
-                      selected
-                        ? 'bg-[#FF1E00] text-white'
-                        : 'bg-transparent text-white/85 hover:bg-white/10'
-                    }`}
-                  >
-                    {tier} € / mois
-                  </button>
-                );
-              })}
-            </div>
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="text-xs font-bold text-[#FF7B6B]">
+                    Indépendance éditoriale
+                  </div>
+                  <h2 className="font-display font-black text-xl leading-[1.08] tracking-[-0.02em]">
+                    {supportMode === 'qoe_tiers'
+                      ? 'Faire vivre les enquêtes sans publicité.'
+                      : 'Un média libre, sans pub ni actionnaire.'}
+                  </h2>
+                </div>
+                <LassezApostropheWalker
+                  size={68}
+                  onDark
+                  mode={
+                    supportCelebrated
+                      ? 'kick'
+                      : supportHovered
+                        ? 'walk'
+                        : 'idle'
+                  }
+                  trackPointer={!supportHovered && !supportCelebrated}
+                />
+              </div>
 
-            <div className="flex items-center justify-between gap-3">
-              <FinalActionButton
-                family={buttonFamily}
-                label={`Soutenir · ${supportTier} €`}
-                onDark
-                icon="arrow"
-                href={soutenirHref}
-                compact
-                onClick={() => {
-                  triggerCelebrate();
-                  onSupportSelect?.(`Soutien ${supportTier} € / mois sélectionné`);
-                }}
-              />
-              <span className="text-xs text-white/75">Sans engagement</span>
+              {supportMode === 'qoe_tiers' ? (
+                <>
+                  <div
+                    role="group"
+                    aria-label="Montant mensuel de soutien"
+                    className="grid grid-cols-3 border border-white/20 divide-x divide-white/20"
+                  >
+                    {SUPPORT_TIERS.map((tier) => {
+                      const selected = supportTier === tier;
+                      return (
+                        <button
+                          key={tier}
+                          type="button"
+                          onClick={() => {
+                            setSupportTier(tier);
+                            triggerCelebrate();
+                          }}
+                          className={`py-2.5 text-xs font-bold tabular-nums transition-[background-color,color] duration-150 cursor-pointer ${
+                            selected
+                              ? 'bg-[#FF1E00] text-white'
+                              : 'bg-transparent text-white/85 hover:bg-white/10'
+                          }`}
+                        >
+                          {tier} € / mois
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3">
+                    <FinalActionButton
+                      family={buttonFamily}
+                      label={`Soutenir · ${supportTier} €`}
+                      onDark
+                      icon="arrow"
+                      href={soutenirHref}
+                      compact
+                      onClick={() => {
+                        triggerCelebrate();
+                        onSupportSelect?.(`Soutien ${supportTier} € / mois sélectionné`);
+                      }}
+                    />
+                    <span className="text-xs text-white/75">Sans engagement</span>
+                  </div>
+                </>
+              ) : supportMode === 'campagne' ? (
+                <div className="flex items-center justify-between gap-3 pt-1">
+                  <FinalActionButton
+                    family={buttonFamily}
+                    label={support?.campaignCtaLabel || 'Participer'}
+                    onDark
+                    icon="arrow"
+                    href={support?.campaignUrl || soutenirHref}
+                    compact
+                    onClick={triggerCelebrate}
+                  />
+                  <span className="text-xs text-white/75">
+                    {support?.campaignNote || 'Campagne en cours'}
+                  </span>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between gap-3 pt-1">
+                  <FinalActionButton
+                    family={buttonFamily}
+                    label="Rejoindre L’Assez"
+                    onDark
+                    icon="arrow"
+                    href={soutenirHref}
+                    compact
+                    onClick={triggerCelebrate}
+                  />
+                  <span className="text-xs text-white/75">Accès libre</span>
+                </div>
+              )}
             </div>
-          </div>
+          )}
 
           {/* 2 Prochaines slides cliquables */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between text-xs font-bold text-[#0B0B0D]">
               <span>À suivre dans la Une</span>
               <span className="text-[#45454B] tabular-nums">
-                {upcomingSlides.length} aperçus
+                {upcomingSlides.length} {upcomingSlides.length > 1 ? 'aperçus' : 'aperçu'}
               </span>
             </div>
 

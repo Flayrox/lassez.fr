@@ -31,18 +31,19 @@ type SocialLink struct {
 
 // SupportConfig pilote le contenu et les blocs modulables de la page /soutenir.
 type SupportConfig struct {
-	Mode             string `json:"mode"` // "communaute" | "qoe_tiers" | "campagne"
-	Eyebrow          string `json:"eyebrow"`
-	Headline         string `json:"headline"`
-	Intro            string `json:"intro"`
-	ShowSocials      bool   `json:"showSocials"`
-	ShowNewsletter   bool   `json:"showNewsletter"`
-	ShowShareBlock   bool   `json:"showShareBlock"`
-	ShowBudget       bool   `json:"showBudget"`
-	ShowFaq          bool   `json:"showFaq"`
-	CampaignCtaLabel string `json:"campaignCtaLabel,omitempty"`
-	CampaignUrl      string `json:"campaignUrl,omitempty"`
-	CampaignNote     string `json:"campaignNote,omitempty"`
+	Mode                string `json:"mode"` // "communaute" | "qoe_tiers" | "campagne"
+	Eyebrow             string `json:"eyebrow"`
+	Headline            string `json:"headline"`
+	Intro               string `json:"intro"`
+	ShowHomeSupportCard bool   `json:"showHomeSupportCard"`
+	ShowSocials         bool   `json:"showSocials"`
+	ShowNewsletter      bool   `json:"showNewsletter"`
+	ShowShareBlock      bool   `json:"showShareBlock"`
+	ShowBudget          bool   `json:"showBudget"`
+	ShowFaq             bool   `json:"showFaq"`
+	CampaignCtaLabel    string `json:"campaignCtaLabel,omitempty"`
+	CampaignUrl         string `json:"campaignUrl,omitempty"`
+	CampaignNote        string `json:"campaignNote,omitempty"`
 }
 
 // HeaderNavItem définit un lien configurable du header public (ordre, libellé, mise à la Une).
@@ -152,15 +153,16 @@ func defaultSocials() []SocialLink {
 
 func defaultSupportConfig() *SupportConfig {
 	return &SupportConfig{
-		Mode:           "communaute",
-		Eyebrow:        "Rejoindre L’Assez",
-		Headline:       "Un journal indépendant, ça se porte ensemble.",
-		Intro:          "Nos enquêtes sont en accès libre, sans pub ni actionnaire. Avant l’ouverture des abonnements, la meilleure manière de nous aider est de nous suivre, vous inscrire à la dépêche et partager nos articles.",
-		ShowSocials:    true,
-		ShowNewsletter: true,
-		ShowShareBlock: true,
-		ShowBudget:     false,
-		ShowFaq:        true,
+		Mode:                "communaute",
+		Eyebrow:             "Rejoindre L’Assez",
+		Headline:            "Un journal indépendant, ça se porte ensemble.",
+		Intro:               "Nos enquêtes sont en accès libre, sans pub ni actionnaire. Avant l’ouverture des abonnements, la meilleure manière de nous aider est de nous suivre, vous inscrire à la dépêche et partager nos articles.",
+		ShowHomeSupportCard: true,
+		ShowSocials:         true,
+		ShowNewsletter:      true,
+		ShowShareBlock:      true,
+		ShowBudget:          false,
+		ShowFaq:             true,
 	}
 }
 
@@ -508,18 +510,19 @@ func (srv *Server) patchSiteSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		current.Support = &SupportConfig{
-			Mode:             mode,
-			Eyebrow:          strings.TrimSpace(patch.Support.Eyebrow),
-			Headline:         strings.TrimSpace(patch.Support.Headline),
-			Intro:            strings.TrimSpace(patch.Support.Intro),
-			ShowSocials:      patch.Support.ShowSocials,
-			ShowNewsletter:   patch.Support.ShowNewsletter,
-			ShowShareBlock:   patch.Support.ShowShareBlock,
-			ShowBudget:       patch.Support.ShowBudget,
-			ShowFaq:          patch.Support.ShowFaq,
-			CampaignCtaLabel: strings.TrimSpace(patch.Support.CampaignCtaLabel),
-			CampaignUrl:      campaignURL,
-			CampaignNote:     strings.TrimSpace(patch.Support.CampaignNote),
+			Mode:                mode,
+			Eyebrow:             strings.TrimSpace(patch.Support.Eyebrow),
+			Headline:            strings.TrimSpace(patch.Support.Headline),
+			Intro:               strings.TrimSpace(patch.Support.Intro),
+			ShowHomeSupportCard: patch.Support.ShowHomeSupportCard,
+			ShowSocials:         patch.Support.ShowSocials,
+			ShowNewsletter:      patch.Support.ShowNewsletter,
+			ShowShareBlock:      patch.Support.ShowShareBlock,
+			ShowBudget:          patch.Support.ShowBudget,
+			ShowFaq:             patch.Support.ShowFaq,
+			CampaignCtaLabel:    strings.TrimSpace(patch.Support.CampaignCtaLabel),
+			CampaignUrl:         campaignURL,
+			CampaignNote:        strings.TrimSpace(patch.Support.CampaignNote),
 		}
 	}
 

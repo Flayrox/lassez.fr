@@ -1,428 +1,454 @@
 <template>
-  <div class="space-y-6 pb-20">
-    <!-- En-tête compact -->
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h1 class="text-lg font-semibold">Site public</h1>
-        <p class="text-muted-foreground mt-0.5 text-xs">
-          Pilote en direct <span class="font-mono text-foreground">lassez.fr</span> : header, Une, disponibilité, Soutenir, réseaux et Élections
-        </p>
+  <div class="mx-auto max-w-3xl space-y-6 pb-20">
+    <!-- Barre d'actions compacte -->
+    <div class="flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 text-xs">
+        <span class="size-2 rounded-full" :class="modeDotClass"></span>
+        <span class="font-medium text-foreground">lassez.fr</span>
+        <span class="text-muted-foreground">{{ modeLabel }}</span>
       </div>
-      <div class="flex items-center gap-2 shrink-0">
-        <Badge :class="modeBadgeClass">{{ modeLabel }}</Badge>
-        <Button variant="outline" size="sm" as-child>
-          <a :href="publicSiteUrl" target="_blank" rel="noopener noreferrer">
-            <ExternalLinkIcon data-icon="inline-start" />
-            Ouvrir le site
-          </a>
-        </Button>
-        <Button size="sm" :disabled="saving || !dirty" @click="save">
+      <div class="flex items-center gap-2">
+        <a
+          :href="publicSiteUrl"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
+        >
+          <span>Ouvrir</span>
+          <ExternalLinkIcon class="size-3" />
+        </a>
+        <Button size="sm" class="h-7 px-3 text-xs" :disabled="saving || !dirty" @click="save">
           {{ saving ? 'Enregistrement…' : 'Enregistrer' }}
         </Button>
       </div>
     </div>
 
-    <div v-if="loadError" class="border-destructive/40 bg-destructive/10 text-destructive rounded-lg border px-4 py-3 text-xs">
-      Impossible de lire <code class="font-mono">/api/site/settings</code> ({{ loadError }}).
+    <div v-if="loadError" class="text-destructive text-xs border border-destructive/30 rounded-md px-3 py-2">
+      {{ loadError }}
     </div>
 
-    <Tabs v-model="activeTab" class="space-y-4">
-      <TabsList class="flex h-auto w-full justify-start overflow-x-auto">
-        <TabsTrigger value="header">Header &amp; Une</TabsTrigger>
-        <TabsTrigger value="availability">Disponibilité &amp; Bandeau</TabsTrigger>
-        <TabsTrigger value="support">Page Soutenir</TabsTrigger>
-        <TabsTrigger value="socials">Réseaux &amp; Élections</TabsTrigger>
-      </TabsList>
+    <!-- Onglets underline plats -->
+    <div class="flex items-center gap-5 border-b text-xs font-medium">
+      <button
+        v-for="t in SITE_TABS"
+        :key="t.key"
+        type="button"
+        class="relative pb-2.5 transition-colors cursor-pointer whitespace-nowrap"
+        :class="activeTab === t.key ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'"
+        @click="activeTab = t.key"
+      >
+        {{ t.label }}
+        <span v-if="activeTab === t.key" class="absolute inset-x-0 bottom-0 h-[2px] bg-foreground rounded-t"></span>
+      </button>
+    </div>
 
-      <!-- 1. HEADER & UNE -->
-      <TabsContent value="header" class="space-y-4">
-        <Card>
-          <CardHeader class="border-b flex flex-row items-center justify-between gap-3">
-            <div>
-              <CardTitle>Liens du header</CardTitle>
-              <CardDescription>
-                Réorganise l’ordre, masque des rubriques ou mets un lien en avant. Si la liste est vide, le site affiche automatiquement les catégories de qoe.fi.
-              </CardDescription>
-            </div>
-            <div class="flex flex-wrap items-center gap-2 shrink-0">
-              <Button type="button" variant="outline" size="sm" class="h-7 text-xs" @click="importDefaultNav">
-                Importer les rubriques
-              </Button>
-              <Button type="button" variant="outline" size="sm" class="h-7 text-xs" @click="resetNavAuto">
-                Auto
-              </Button>
-              <Button type="button" size="sm" class="h-7 text-xs" @click="addNavItem">
-                + Ajouter
-              </Button>
-            </div>
-          </CardHeader>
-          <CardContent class="pt-4 space-y-2.5">
-            <div v-if="headerNav.length === 0" class="rounded-lg border border-dashed px-4 py-8 text-center text-xs text-muted-foreground">
-              Mode automatique actif : le header suit les catégories publiées sur qoe.fi (+ Podcasts).
-              Clique sur <strong>Importer les rubriques</strong> pour personnaliser l’ordre et mettre un lien à la Une.
-            </div>
+    <!-- ═══ 1. ACCUEIL & MENU ═══ -->
+    <div v-show="activeTab === 'home'" class="space-y-8">
+      <!-- Menu du header -->
+      <section class="space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Menu du haut</h2>
+          <div class="flex items-center gap-1.5">
+            <button type="button" class="text-xs text-muted-foreground hover:text-foreground px-1.5 py-0.5 cursor-pointer" @click="importCatalogNav">Importer</button>
+            <button type="button" class="text-xs text-muted-foreground hover:text-foreground px-1.5 py-0.5 cursor-pointer" @click="resetNavAuto">Auto</button>
+            <button type="button" class="text-xs font-medium text-foreground hover:underline px-1.5 py-0.5 cursor-pointer" @click="addNavItem">+ Lien</button>
+          </div>
+        </div>
 
-            <div
-              v-for="(item, idx) in headerNav"
-              :key="item.id + '-' + idx"
-              class="grid gap-2 lg:grid-cols-[auto_auto_150px_1fr_auto_110px_auto] items-center rounded-lg border bg-muted/20 px-3 py-2"
+        <!-- Mini aperçu papier -->
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-md bg-[#FAF9F6] px-4 py-2.5 text-[#0B0B0D]">
+          <span class="text-sm font-black tracking-tight select-none"><span class="text-[#FF1E00]">’</span>lassez</span>
+          <div class="flex flex-wrap items-center gap-3.5 text-[11px] font-semibold">
+            <span v-for="p in previewNavItems" :key="p.key" class="inline-flex items-center gap-1">
+              <span v-if="p.highlighted && !p.badge" class="size-1.5 rounded-full bg-[#FF1E00]"></span>
+              <span>{{ p.label }}</span>
+              <span v-if="p.highlighted && p.badge" class="bg-[#FF1E00] px-1 py-0.5 text-[8px] font-bold uppercase leading-none text-[#FAF9F6]">{{ p.badge }}</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- Lignes plates -->
+        <div v-if="headerNav.length > 0" class="divide-y divide-border/60 border-y border-border/60">
+          <div
+            v-for="(item, idx) in headerNav"
+            :key="item.id + '-' + idx"
+            class="flex flex-wrap items-center gap-2 py-2"
+          >
+            <div class="flex items-center">
+              <button type="button" class="p-1 text-muted-foreground hover:text-foreground disabled:opacity-30 cursor-pointer" :disabled="idx === 0" title="Monter" @click="moveNav(idx, -1)">
+                <ArrowUpIcon class="size-3.5" />
+              </button>
+              <button type="button" class="p-1 text-muted-foreground hover:text-foreground disabled:opacity-30 cursor-pointer" :disabled="idx === headerNav.length - 1" title="Descendre" @click="moveNav(idx, 1)">
+                <ArrowDownIcon class="size-3.5" />
+              </button>
+            </div>
+            <Switch v-model="item.enabled" class="scale-90" />
+            <Input v-model="item.label" class="h-7 w-32 sm:w-36 text-xs" placeholder="Libellé" />
+            <Input v-model="item.href" class="h-7 flex-1 min-w-[120px] font-mono text-xs" placeholder="/politique" />
+            <button
+              type="button"
+              class="inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors cursor-pointer"
+              :class="item.highlighted ? 'text-amber-400 bg-amber-400/10' : 'text-muted-foreground hover:text-foreground'"
+              title="Mettre à la une"
+              @click="item.highlighted = !item.highlighted"
             >
-              <div class="flex items-center gap-1">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  :disabled="idx === 0"
-                  title="Monter"
-                  @click="moveNav(idx, -1)"
-                >
-                  <ArrowUpIcon class="size-3.5" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  :disabled="idx === headerNav.length - 1"
-                  title="Descendre"
-                  @click="moveNav(idx, 1)"
-                >
-                  <ArrowDownIcon class="size-3.5" />
-                </Button>
-              </div>
-              <Switch v-model="item.enabled" title="Actif dans le header" />
-              <Input v-model="item.label" class="h-7 text-xs" placeholder="Libellé" />
-              <Input v-model="item.href" class="h-7 text-xs font-mono" placeholder="/politique" />
-              <label class="inline-flex items-center gap-1.5 text-[11px] font-medium whitespace-nowrap cursor-pointer">
-                <Switch v-model="item.highlighted" />
-                <span>À la une</span>
-              </label>
-              <Input v-model="item.badge" class="h-7 text-xs" placeholder="Badge (ex: 2026)" />
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                class="h-7 px-2 text-xs text-destructive hover:text-destructive"
-                @click="removeNavItem(idx)"
+              <StarIcon class="size-3.5" :fill="item.highlighted ? 'currentColor' : 'none'" />
+            </button>
+            <Input v-if="item.highlighted" v-model="item.badge" class="h-7 w-20 text-xs" placeholder="Badge" />
+            <button type="button" class="p-1 text-muted-foreground hover:text-destructive cursor-pointer" title="Supprimer" @click="removeNavItem(idx)">
+              <XIcon class="size-3.5" />
+            </button>
+          </div>
+        </div>
+        <p v-else class="text-xs text-muted-foreground">
+          Automatique (rubriques qoe.fi). Clique sur <span class="text-foreground font-medium">Importer</span> pour modifier l’ordre.
+        </p>
+      </section>
+
+      <!-- À la Une -->
+      <section class="space-y-1">
+        <h2 class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground pb-1">À la Une</h2>
+        <div class="divide-y divide-border/60 border-y border-border/60">
+          <!-- Catégorie prioritaire -->
+          <div class="flex items-center justify-between gap-4 py-3">
+            <span class="text-xs font-medium">Catégorie prioritaire</span>
+            <Select
+              v-if="catalog.categories.length > 0"
+              :model-value="form.featuredCategorySlug || NONE_VALUE"
+              @update:model-value="(v) => { form.featuredCategorySlug = v === NONE_VALUE ? '' : String(v ?? '') }"
+            >
+              <SelectTrigger class="h-8 w-52 text-xs">
+                <SelectValue placeholder="Aucune" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem :value="NONE_VALUE">Aucune</SelectItem>
+                <SelectItem v-for="c in catalog.categories" :key="c.slug" :value="c.slug">{{ c.name }}</SelectItem>
+              </SelectContent>
+            </Select>
+            <Input v-else v-model="form.featuredCategorySlug" class="h-8 w-52 font-mono text-xs" placeholder="politique" />
+          </div>
+
+          <!-- Articles épinglés -->
+          <div class="py-3 space-y-2.5">
+            <div class="flex items-center justify-between gap-4">
+              <span class="text-xs font-medium">Articles épinglés ({{ featuredSlugsList.length }}/3)</span>
+              <Select
+                v-if="catalog.articles.length > 0 && featuredSlugsList.length < 3"
+                model-value=""
+                @update:model-value="(v) => addFeaturedSlug(String(v ?? ''))"
               >
-                <Trash2Icon class="size-3.5" />
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader class="border-b">
-            <CardTitle>Priorité de la Une</CardTitle>
-            <CardDescription>
-              Ordre d’affichage du carrousel d’accueil : d’abord les articles épinglés, puis la catégorie mise à la Une, puis le flux chronologique.
-            </CardDescription>
-          </CardHeader>
-          <CardContent class="pt-4 grid gap-4 md:grid-cols-2">
-            <div class="space-y-1.5">
-              <Label class="text-xs">Catégorie mise à la Une (slug)</Label>
-              <Input v-model="form.featuredCategorySlug" class="h-8 text-xs font-mono" placeholder="Ex: politique, ecologie, elections" />
-              <p class="text-muted-foreground text-[11px]">
-                Laisse vide pour garder l’ordre chronologique normal.
-              </p>
-            </div>
-            <div class="space-y-1.5">
-              <Label class="text-xs">Articles épinglés à la Une (0 à 3 slugs)</Label>
-              <Input v-model="featuredSlugsText" class="h-8 text-xs font-mono" placeholder="slug-1, slug-2, slug-3" />
-              <p class="text-muted-foreground text-[11px]">
-                Passent toujours en premier dans le carrousel, dans l’ordre exact indiqué.
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-      </TabsContent>
-
-      <!-- 2. DISPONIBILITÉ & BANDEAU -->
-      <TabsContent value="availability" class="space-y-4">
-        <Card>
-          <CardHeader class="border-b">
-            <CardTitle>Disponibilité globale &amp; coupures ciblées</CardTitle>
-            <CardDescription>Active une maintenance propre (HTTP 503 + Retry-After) sur tout le site ou sur un service précis</CardDescription>
-          </CardHeader>
-          <CardContent class="space-y-4 pt-4">
-            <div class="grid gap-4 md:grid-cols-2">
-              <div class="space-y-1.5">
-                <Label class="text-xs">Mode global du site</Label>
-                <Select v-model="form.mode">
-                  <SelectTrigger class="h-8 text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="normal">Normal (site ouvert)</SelectItem>
-                    <SelectItem value="degrade">Mode allégé · Prévention</SelectItem>
-                    <SelectItem value="maintenance">Maintenance programmée (HTTP 503)</SelectItem>
-                    <SelectItem value="incident">Incident technique (HTTP 503)</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div class="space-y-1.5">
-                <Label class="text-xs">Fenêtre de reprise affichée</Label>
-                <Input v-model="form.windowLabel" class="h-8 text-xs" placeholder="Ex: Reprise estimée à 02h30" />
-              </div>
+                <SelectTrigger class="h-8 w-52 text-xs">
+                  <SelectValue placeholder="+ Épingler un article…" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem
+                    v-for="art in availableFeaturedArticles"
+                    :key="art.slug"
+                    :value="art.slug"
+                  >
+                    {{ shortTitle(art.title) }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+              <Input v-else-if="catalog.articles.length === 0" v-model="featuredSlugsFallback" class="h-8 w-52 font-mono text-xs" placeholder="slug-1, slug-2" />
             </div>
 
-            <div class="space-y-1.5">
-              <Label class="text-xs">Message maintenance / incident</Label>
-              <Textarea v-model="form.message" :rows="2" class="text-xs" />
+            <div v-if="featuredSlugsList.length > 0" class="flex flex-wrap gap-1.5">
+              <span
+                v-for="(slug, i) in featuredSlugsList"
+                :key="slug"
+                class="inline-flex items-center gap-1.5 rounded-md bg-muted px-2.5 py-1 text-[11px] font-medium"
+              >
+                <span class="text-muted-foreground tabular-nums">{{ i + 1 }}.</span>
+                <span class="max-w-[260px] truncate">{{ articleTitleOf(slug) }}</span>
+                <button type="button" class="text-muted-foreground hover:text-foreground cursor-pointer" @click="removeFeaturedSlug(slug)">
+                  <XIcon class="size-3" />
+                </button>
+              </span>
             </div>
+          </div>
 
-            <div class="space-y-2 border-t pt-3">
-              <p class="text-xs font-medium">Services temporairement coupés (HTTP 503 ciblé)</p>
-              <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                <label
-                  v-for="svc in SERVICE_OPTIONS"
-                  :key="svc.key"
-                  class="bg-muted/30 flex items-center justify-between rounded-lg border px-3 py-2 text-xs cursor-pointer"
-                >
-                  <span>{{ svc.label }}</span>
-                  <Switch
-                    :model-value="form.disabledServices.includes(svc.key)"
-                    @update:model-value="(v: boolean) => toggleService(svc.key, v)"
-                  />
-                </label>
-              </div>
-            </div>
+          <!-- Encadré Soutenir sur la Une -->
+          <div class="flex items-center justify-between gap-4 py-3">
+            <span class="text-xs font-medium">Encadré « Soutenir » à droite du carrousel</span>
+            <Switch v-model="support.showHomeSupportCard" />
+          </div>
+        </div>
+      </section>
+    </div>
 
-            <div class="space-y-1.5 border-t pt-3">
-              <Label class="text-xs">Rubriques coupées (slugs séparés par virgule)</Label>
-              <Input v-model="disabledCategoriesText" class="h-8 text-xs font-mono" placeholder="Ex: politique, societe" />
-            </div>
-          </CardContent>
-        </Card>
+    <!-- ═══ 2. SOUTENIR & RÉSEAUX ═══ -->
+    <div v-show="activeTab === 'support'" class="space-y-8">
+      <!-- Page /soutenir -->
+      <section class="space-y-1">
+        <h2 class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground pb-1">Page /soutenir</h2>
+        <div class="divide-y divide-border/60 border-y border-border/60">
+          <div class="flex items-center justify-between gap-4 py-3">
+            <span class="text-xs font-medium">Mode</span>
+            <Select v-model="support.mode">
+              <SelectTrigger class="h-8 w-56 text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="communaute">Communauté &amp; réseaux</SelectItem>
+                <SelectItem value="qoe_tiers">Abonnements Stripe qoe.fi</SelectItem>
+                <SelectItem value="campagne">Campagne externe</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
 
-        <Card>
-          <CardHeader class="border-b flex flex-row items-center justify-between gap-3">
-            <div>
-              <CardTitle>Bandeau de prévention</CardTitle>
-              <CardDescription>Affiché discrètement au-dessus du header sur lassez.fr</CardDescription>
-            </div>
-            <Switch v-model="form.bannerEnabled" />
-          </CardHeader>
-          <CardContent v-if="form.bannerEnabled" class="space-y-3 pt-4">
-            <div class="grid gap-3 md:grid-cols-3">
-              <div class="md:col-span-2 space-y-1.5">
-                <Label class="text-xs">Texte du bandeau</Label>
-                <Input v-model="form.bannerText" class="h-8 text-xs" placeholder="Maintenance prévue cette nuit à 2h..." />
-              </div>
-              <div class="space-y-1.5">
-                <Label class="text-xs">Niveau</Label>
-                <Select v-model="form.bannerLevel">
-                  <SelectTrigger class="h-8 text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="info">Info (papier mat)</SelectItem>
-                    <SelectItem value="alerte">Alerte (rouge)</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div class="grid gap-3 md:grid-cols-2">
-              <div class="space-y-1.5">
-                <Label class="text-xs">Début (ISO optionnel)</Label>
-                <Input v-model="form.bannerStartsAt" class="h-8 text-xs font-mono" placeholder="2026-12-20T01:00:00Z" />
-              </div>
-              <div class="space-y-1.5">
-                <Label class="text-xs">Fin (ISO optionnel)</Label>
-                <Input v-model="form.bannerEndsAt" class="h-8 text-xs font-mono" placeholder="2026-12-20T04:00:00Z" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </TabsContent>
+          <div class="flex items-center justify-between gap-4 py-3">
+            <span class="text-xs font-medium">Titre</span>
+            <Input v-model="support.headline" class="h-8 w-full max-w-sm text-xs" />
+          </div>
 
-      <!-- 3. PAGE SOUTENIR -->
-      <TabsContent value="support" class="space-y-4">
-        <Card>
-          <CardHeader class="border-b">
-            <CardTitle>Page /soutenir (modulable)</CardTitle>
-            <CardDescription>Choisis le mode actif et active ou masque chaque bloc en un clic</CardDescription>
-          </CardHeader>
-          <CardContent class="space-y-4 pt-4">
-            <div class="grid gap-3 md:grid-cols-3">
-              <div class="space-y-1.5">
-                <Label class="text-xs">Mode de la page</Label>
-                <Select v-model="support.mode">
-                  <SelectTrigger class="h-8 text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="communaute">Communauté &amp; réseaux</SelectItem>
-                    <SelectItem value="qoe_tiers">Abonnements Stripe qoe.fi</SelectItem>
-                    <SelectItem value="campagne">Campagne externe</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div class="space-y-1.5">
-                <Label class="text-xs">Surtitre</Label>
-                <Input v-model="support.eyebrow" class="h-8 text-xs" placeholder="Rejoindre L’Assez" />
-              </div>
-              <div class="space-y-1.5">
-                <Label class="text-xs">Titre principal</Label>
-                <Input v-model="support.headline" class="h-8 text-xs" placeholder="Un journal indépendant, ça se porte ensemble." />
-              </div>
-            </div>
-
-            <div class="space-y-1.5">
-              <Label class="text-xs">Introduction</Label>
-              <Textarea v-model="support.intro" :rows="3" class="text-xs" />
-            </div>
-
-            <div v-if="support.mode === 'campagne'" class="grid gap-3 md:grid-cols-3 bg-muted/20 rounded-lg border p-3">
-              <div class="space-y-1.5">
-                <Label class="text-xs">Texte du bouton</Label>
-                <Input v-model="support.campaignCtaLabel" class="h-8 text-xs" placeholder="Participer à la campagne" />
-              </div>
-              <div class="space-y-1.5">
-                <Label class="text-xs">URL de la campagne</Label>
-                <Input v-model="support.campaignUrl" class="h-8 text-xs font-mono" placeholder="https://helloasso.com/..." />
-              </div>
-              <div class="space-y-1.5">
-                <Label class="text-xs">Note courte</Label>
-                <Input v-model="support.campaignNote" class="h-8 text-xs" placeholder="Sans frais, reçu immédiat" />
-              </div>
-            </div>
-
-            <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-5 border-t pt-3">
-              <label
+          <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+            <span class="text-xs font-medium">Blocs affichés</span>
+            <div class="flex flex-wrap gap-1.5">
+              <button
                 v-for="blk in SUPPORT_BLOCK_OPTIONS"
                 :key="blk.key"
-                class="bg-muted/30 flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs cursor-pointer"
-              >
-                <span>{{ blk.label }}</span>
-                <Switch v-model="support[blk.key]" />
-              </label>
-            </div>
-          </CardContent>
-        </Card>
-      </TabsContent>
-
-      <!-- 4. RÉSEAUX & ÉLECTIONS -->
-      <TabsContent value="socials" class="space-y-4">
-        <Card>
-          <CardHeader class="border-b flex flex-row items-center justify-between gap-3">
-            <div>
-              <CardTitle>Réseaux sociaux du média</CardTitle>
-              <CardDescription>
-                Partagés entre /soutenir, le footer et Organization.sameAs. Un réseau s’affiche uniquement s’il est activé avec une URL https://.
-              </CardDescription>
-            </div>
-            <Button type="button" variant="outline" size="sm" class="h-7 text-xs shrink-0" @click="addSocial">
-              + Ajouter un réseau
-            </Button>
-          </CardHeader>
-          <CardContent class="space-y-2 pt-4">
-            <div
-              v-for="(social, idx) in socials"
-              :key="social.id + '-' + idx"
-              class="grid gap-2 md:grid-cols-[auto_130px_140px_1fr_auto] items-center rounded-lg border bg-muted/20 px-3 py-2"
-            >
-              <Switch v-model="social.enabled" />
-              <Input
-                v-model="social.label"
-                class="h-7 text-xs"
-                placeholder="Nom"
-                :disabled="!isCustomSocial(social.id)"
-              />
-              <Input v-model="social.handle" class="h-7 text-xs" placeholder="@lassez.fr" />
-              <Input v-model="social.url" class="h-7 text-xs font-mono" placeholder="https://..." />
-              <Button
-                v-if="isCustomSocial(social.id)"
                 type="button"
-                variant="ghost"
-                size="sm"
-                class="h-7 px-2 text-xs text-destructive hover:text-destructive"
-                @click="removeSocial(idx)"
+                class="rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer"
+                :class="support[blk.key] ? 'border-foreground/40 bg-foreground text-background' : 'border-border text-muted-foreground hover:text-foreground'"
+                @click="support[blk.key] = !support[blk.key]"
               >
-                <Trash2Icon class="size-3.5" />
-              </Button>
-              <span v-else class="w-[34px]" aria-hidden="true"></span>
+                {{ blk.label }}
+              </button>
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
 
-        <Card>
-          <CardHeader class="border-b flex flex-row items-center justify-between gap-3">
-            <div>
-              <CardTitle>Dossier Élections (/elections)</CardTitle>
-              <CardDescription>
-                Regroupe automatiquement les articles liés aux scrutins (catégorie, mots-clés ou slugs épinglés) et met en avant Municipales 2026.
-              </CardDescription>
+        <details class="group pt-2">
+          <summary class="cursor-pointer list-none text-xs font-medium text-muted-foreground hover:text-foreground py-1 inline-flex items-center gap-1">
+            <ChevronRightIcon class="size-3.5 transition-transform group-open:rotate-90" />
+            <span>Textes &amp; campagne</span>
+          </summary>
+          <div class="mt-2 space-y-3 border-l-2 border-border pl-4 py-1">
+            <div class="grid gap-3 sm:grid-cols-2">
+              <div class="space-y-1">
+                <Label class="text-[11px] text-muted-foreground">Surtitre</Label>
+                <Input v-model="support.eyebrow" class="h-8 text-xs" />
+              </div>
+              <div v-if="support.mode === 'campagne'" class="space-y-1">
+                <Label class="text-[11px] text-muted-foreground">Bouton campagne</Label>
+                <Input v-model="support.campaignCtaLabel" class="h-8 text-xs" placeholder="Participer" />
+              </div>
             </div>
+            <div class="space-y-1">
+              <Label class="text-[11px] text-muted-foreground">Introduction</Label>
+              <Textarea v-model="support.intro" :rows="2" class="text-xs" />
+            </div>
+            <div v-if="support.mode === 'campagne'" class="grid gap-3 sm:grid-cols-2">
+              <div class="space-y-1">
+                <Label class="text-[11px] text-muted-foreground">Lien campagne</Label>
+                <Input v-model="support.campaignUrl" class="h-8 font-mono text-xs" placeholder="https://..." />
+              </div>
+              <div class="space-y-1">
+                <Label class="text-[11px] text-muted-foreground">Note courte</Label>
+                <Input v-model="support.campaignNote" class="h-8 text-xs" />
+              </div>
+            </div>
+          </div>
+        </details>
+      </section>
+
+      <!-- Réseaux sociaux -->
+      <section class="space-y-2">
+        <div class="flex items-center justify-between">
+          <h2 class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Réseaux sociaux</h2>
+          <button type="button" class="text-xs font-medium text-foreground hover:underline cursor-pointer" @click="addSocial">+ Ajouter</button>
+        </div>
+        <div class="divide-y divide-border/60 border-y border-border/60">
+          <div
+            v-for="(social, idx) in socials"
+            :key="social.id + '-' + idx"
+            class="flex flex-wrap items-center gap-2 py-2"
+          >
+            <Switch v-model="social.enabled" class="scale-90" />
+            <Input v-model="social.label" class="h-7 w-28 text-xs" placeholder="Nom" :disabled="!isCustomSocial(social.id)" />
+            <Input v-model="social.url" class="h-7 flex-1 min-w-[160px] font-mono text-xs" placeholder="https://..." />
+            <Input v-model="social.handle" class="h-7 w-28 text-xs" placeholder="@handle" />
+            <button v-if="isCustomSocial(social.id)" type="button" class="p-1 text-muted-foreground hover:text-destructive cursor-pointer" @click="removeSocial(idx)">
+              <XIcon class="size-3.5" />
+            </button>
+            <span v-else class="w-5"></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Dossier Élections (replié) -->
+      <details class="group border-t border-border/60 pt-4">
+        <summary class="cursor-pointer list-none text-xs font-medium text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5">
+          <ChevronRightIcon class="size-3.5 transition-transform group-open:rotate-90" />
+          <span>Dossier Élections (/elections)</span>
+        </summary>
+        <div class="mt-4 divide-y divide-border/60 border-y border-border/60">
+          <div class="flex items-center justify-between gap-4 py-2.5">
+            <span class="text-xs font-medium">Actif</span>
             <Switch v-model="elections.enabled" />
-          </CardHeader>
-          <CardContent class="space-y-4 pt-4">
-            <div class="grid gap-3 md:grid-cols-2">
-              <div class="space-y-1.5">
-                <Label class="text-xs">Titre du dossier</Label>
-                <Input v-model="elections.title" class="h-8 text-xs" placeholder="Élections & Municipales" />
-              </div>
-              <div class="space-y-1.5">
-                <Label class="text-xs">Sous-titre</Label>
-                <Input v-model="elections.subtitle" class="h-8 text-xs" placeholder="Suivi des campagnes, résultats locaux…" />
-              </div>
-            </div>
-
-            <div class="grid gap-3 md:grid-cols-2">
-              <div class="space-y-1.5">
-                <Label class="text-xs">Mots-clés de rattachement auto (CSV)</Label>
-                <Input v-model="electionsKeywordsText" class="h-8 text-xs" placeholder="municipales, élection, scrutin, maire" />
-                <p class="text-muted-foreground text-[11px]">
-                  En attendant des tags natifs sur qoe.fi, les articles contenant ces mots apparaissent sur /elections.
-                </p>
-              </div>
-              <div class="space-y-1.5">
-                <Label class="text-xs">Articles épinglés dans /elections (slugs CSV)</Label>
-                <Input v-model="electionsPinnedText" class="h-8 text-xs font-mono" placeholder="slug-election-1, slug-election-2" />
-              </div>
-            </div>
-
-            <div class="space-y-2 border-t pt-3">
-              <div class="flex items-center justify-between">
-                <p class="text-xs font-medium">Liens spéciaux (ex: Municipales 2026)</p>
-                <Button type="button" variant="outline" size="sm" class="h-7 text-xs" @click="addElectionLink">
-                  + Ajouter un lien
-                </Button>
-              </div>
-              <div
-                v-for="(lnk, idx) in elections.featuredLinks"
-                :key="idx"
-                class="grid gap-2 md:grid-cols-[180px_1fr_110px_auto] items-center rounded-lg border bg-muted/20 px-3 py-2"
+          </div>
+          <div class="flex items-center justify-between gap-4 py-2.5">
+            <span class="text-xs font-medium">Titre</span>
+            <Input v-model="elections.title" class="h-8 w-full max-w-xs text-xs" />
+          </div>
+          <div class="flex items-center justify-between gap-4 py-2.5">
+            <span class="text-xs font-medium">Mots-clés auto</span>
+            <Input v-model="electionsKeywordsText" class="h-8 w-full max-w-xs text-xs" placeholder="municipales, élection" />
+          </div>
+          <div class="py-2.5 space-y-2">
+            <div class="flex items-center justify-between gap-4">
+              <span class="text-xs font-medium">Articles épinglés</span>
+              <Select
+                v-if="catalog.articles.length > 0"
+                model-value=""
+                @update:model-value="(v) => addElectionSlug(String(v ?? ''))"
               >
-                <Input v-model="lnk.label" class="h-7 text-xs" placeholder="Municipales 2026" />
-                <Input v-model="lnk.href" class="h-7 text-xs font-mono" placeholder="/elections/municipales-2026" />
-                <Input v-model="lnk.badge" class="h-7 text-xs" placeholder="Badge" />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  class="h-7 px-2 text-xs text-destructive hover:text-destructive"
-                  @click="removeElectionLink(idx)"
-                >
-                  <Trash2Icon class="size-3.5" />
-                </Button>
-              </div>
+                <SelectTrigger class="h-8 w-52 text-xs">
+                  <SelectValue placeholder="+ Épingler…" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="art in availableElectionArticles" :key="'el-' + art.slug" :value="art.slug">
+                    {{ shortTitle(art.title) }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+              <Input v-else v-model="electionsPinnedFallback" class="h-8 w-52 font-mono text-xs" placeholder="slug-1, slug-2" />
             </div>
-          </CardContent>
-        </Card>
-      </TabsContent>
-    </Tabs>
+            <div v-if="electionsPinnedList.length > 0" class="flex flex-wrap gap-1.5">
+              <span v-for="slug in electionsPinnedList" :key="slug" class="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-[11px]">
+                <span class="max-w-[220px] truncate">{{ articleTitleOf(slug) }}</span>
+                <button type="button" class="cursor-pointer" @click="removeElectionSlug(slug)"><XIcon class="size-3" /></button>
+              </span>
+            </div>
+          </div>
+          <div class="py-2.5 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-medium">Raccourcis</span>
+              <button type="button" class="text-xs font-medium hover:underline cursor-pointer" @click="addElectionLink">+ Lien</button>
+            </div>
+            <div v-for="(lnk, idx) in elections.featuredLinks" :key="idx" class="flex items-center gap-2">
+              <Input v-model="lnk.label" class="h-7 w-36 text-xs" placeholder="Municipales 2026" />
+              <Input v-model="lnk.href" class="h-7 flex-1 font-mono text-xs" placeholder="/elections/municipales-2026" />
+              <Input v-model="lnk.badge" class="h-7 w-20 text-xs" placeholder="Badge" />
+              <button type="button" class="p-1 text-muted-foreground hover:text-destructive cursor-pointer" @click="removeElectionLink(idx)">
+                <XIcon class="size-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </details>
+    </div>
 
-    <!-- Barre flottante sticky quand modifié -->
+    <!-- ═══ 3. MAINTENANCE ═══ -->
+    <div v-show="activeTab === 'maintenance'" class="space-y-4">
+      <div class="divide-y divide-border/60 border-y border-border/60">
+        <div class="flex items-center justify-between gap-4 py-3">
+          <span class="text-xs font-medium">État du site</span>
+          <Select v-model="form.mode">
+            <SelectTrigger class="h-8 w-52 text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="normal">En ligne</SelectItem>
+              <SelectItem value="degrade">Mode allégé</SelectItem>
+              <SelectItem value="maintenance">Maintenance</SelectItem>
+              <SelectItem value="incident">Incident</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div class="py-3 space-y-2.5">
+          <div class="flex items-center justify-between gap-4">
+            <span class="text-xs font-medium">Bandeau d’info en haut du site</span>
+            <Switch v-model="form.bannerEnabled" />
+          </div>
+          <div v-if="form.bannerEnabled" class="flex flex-wrap items-center gap-2">
+            <Input v-model="form.bannerText" class="h-8 flex-1 min-w-[200px] text-xs" placeholder="Message court…" />
+            <Select v-model="form.bannerLevel">
+              <SelectTrigger class="h-8 w-28 text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="info">Discret</SelectItem>
+                <SelectItem value="alerte">Rouge</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+          <span class="text-xs font-medium">Pages coupées</span>
+          <div class="flex flex-wrap gap-1.5">
+            <button
+              v-for="svc in SERVICE_OPTIONS"
+              :key="svc.key"
+              type="button"
+              class="rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer"
+              :class="form.disabledServices.includes(svc.key) ? 'border-destructive/50 bg-destructive/15 text-destructive' : 'border-border text-muted-foreground hover:text-foreground'"
+              @click="toggleService(svc.key, !form.disabledServices.includes(svc.key))"
+            >
+              {{ svc.label }}
+            </button>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+          <span class="text-xs font-medium">Rubriques coupées</span>
+          <div v-if="catalog.categories.length > 0" class="flex flex-wrap gap-1.5">
+            <button
+              v-for="c in catalog.categories"
+              :key="c.slug"
+              type="button"
+              class="rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer"
+              :class="disabledCategoriesList.includes(c.slug) ? 'border-destructive/50 bg-destructive/15 text-destructive' : 'border-border text-muted-foreground hover:text-foreground'"
+              @click="toggleDisabledCategory(c.slug)"
+            >
+              {{ c.name }}
+            </button>
+          </div>
+          <Input v-else v-model="disabledCategoriesFallback" class="h-8 w-52 font-mono text-xs" placeholder="politique, societe" />
+        </div>
+      </div>
+
+      <details class="group pt-1">
+        <summary class="cursor-pointer list-none text-xs font-medium text-muted-foreground hover:text-foreground inline-flex items-center gap-1">
+          <ChevronRightIcon class="size-3.5 transition-transform group-open:rotate-90" />
+          <span>Message &amp; horaires</span>
+        </summary>
+        <div class="mt-3 space-y-3 border-l-2 border-border pl-4">
+          <div class="space-y-1">
+            <Label class="text-[11px] text-muted-foreground">Heure de retour estimée</Label>
+            <Input v-model="form.windowLabel" class="h-8 max-w-xs text-xs" />
+          </div>
+          <div class="space-y-1">
+            <Label class="text-[11px] text-muted-foreground">Message maintenance</Label>
+            <Textarea v-model="form.message" :rows="2" class="text-xs" />
+          </div>
+          <div v-if="form.bannerEnabled" class="grid gap-3 sm:grid-cols-2">
+            <div class="space-y-1">
+              <Label class="text-[11px] text-muted-foreground">Début bandeau (ISO)</Label>
+              <Input v-model="form.bannerStartsAt" class="h-8 font-mono text-xs" placeholder="2026-12-20T01:00:00Z" />
+            </div>
+            <div class="space-y-1">
+              <Label class="text-[11px] text-muted-foreground">Fin bandeau (ISO)</Label>
+              <Input v-model="form.bannerEndsAt" class="h-8 font-mono text-xs" placeholder="2026-12-20T04:00:00Z" />
+            </div>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <!-- Barre flottante sticky uniquement si modifié -->
     <Transition name="fadebar">
       <div
         v-if="dirty"
-        class="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-border bg-card/95 px-4 py-2.5 shadow-2xl backdrop-blur"
+        class="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2.5 rounded-full border border-border bg-card/95 px-4 py-2 shadow-xl backdrop-blur"
       >
-        <span class="text-xs font-medium">Modifications non enregistrées</span>
-        <Button variant="outline" size="sm" :disabled="saving" @click="load">Annuler</Button>
-        <Button size="sm" :disabled="saving" @click="save">
-          {{ saving ? 'Enregistrement…' : 'Enregistrer' }}
+        <span class="text-xs text-muted-foreground">Non enregistré</span>
+        <Button variant="ghost" size="sm" class="h-7 px-2.5 text-xs" :disabled="saving" @click="load">Annuler</Button>
+        <Button size="sm" class="h-7 px-3 text-xs" :disabled="saving" @click="save">
+          {{ saving ? '…' : 'Enregistrer' }}
         </Button>
       </div>
     </Transition>
@@ -431,58 +457,37 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { ArrowDownIcon, ArrowUpIcon, ExternalLinkIcon, Trash2Icon } from '@lucide/vue'
+import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon, ExternalLinkIcon, StarIcon, XIcon } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { api } from '../lib/api'
-import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card'
 import { Input } from '../components/ui/input'
 import { Label } from '../components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
 import { Switch } from '../components/ui/switch'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs'
 import { Textarea } from '../components/ui/textarea'
 
-interface SocialLink {
-  id: string
-  label: string
-  handle: string
-  url: string
-  enabled: boolean
-  description?: string
-}
+const NONE_VALUE = '__none__'
 
-interface HeaderNavItem {
-  id: string
-  label: string
-  href: string
-  enabled: boolean
-  highlighted: boolean
-  badge?: string
-}
+const SITE_TABS = [
+  { key: 'home', label: 'Accueil & Menu' },
+  { key: 'support', label: 'Soutenir & Réseaux' },
+  { key: 'maintenance', label: 'Maintenance' },
+] as const
 
-interface ElectionsLink {
-  label: string
-  href: string
-  badge?: string
-}
+interface SocialLink { id: string; label: string; handle: string; url: string; enabled: boolean; description?: string }
+interface HeaderNavItem { id: string; label: string; href: string; enabled: boolean; highlighted: boolean; badge?: string }
+interface ElectionsLink { label: string; href: string; badge?: string }
+interface CatalogCategory { slug: string; name: string }
+interface CatalogArticle { slug: string; title: string; categorySlug: string; createdAt: string }
 
-const DEFAULT_SOCIAL_IDS = new Set([
-  'qoefi',
-  'instagram',
-  'bluesky',
-  'x',
-  'tiktok',
-  'youtube',
-  'discord',
-])
+const DEFAULT_SOCIAL_IDS = new Set(['qoefi', 'instagram', 'bluesky', 'x', 'tiktok', 'youtube', 'discord'])
 
 const SUPPORT_BLOCK_OPTIONS = [
-  { key: 'showSocials', label: 'Réseaux sociaux' },
-  { key: 'showNewsletter', label: 'Newsletter qoe.fi' },
-  { key: 'showShareBlock', label: 'Bloc partage' },
-  { key: 'showBudget', label: 'Jauge budget' },
+  { key: 'showSocials', label: 'Réseaux' },
+  { key: 'showNewsletter', label: 'Newsletter' },
+  { key: 'showShareBlock', label: 'Partage' },
+  { key: 'showBudget', label: 'Budget' },
   { key: 'showFaq', label: 'FAQ' },
 ] as const
 
@@ -493,23 +498,30 @@ const SERVICE_OPTIONS = [
   { key: 'comprendre', label: 'Comprendre' },
 ]
 
-const activeTab = ref('header')
+const activeTab = ref<'home' | 'support' | 'maintenance'>('home')
 const saving = ref(false)
 const loadError = ref<string | null>(null)
-const disabledCategoriesText = ref('')
-const featuredSlugsText = ref('')
+const disabledCategoriesList = ref<string[]>([])
+const disabledCategoriesFallback = ref('')
+const featuredSlugsList = ref<string[]>([])
+const featuredSlugsFallback = ref('')
 const electionsKeywordsText = ref('')
-const electionsPinnedText = ref('')
+const electionsPinnedList = ref<string[]>([])
+const electionsPinnedFallback = ref('')
 const socials = ref<SocialLink[]>([])
 const headerNav = ref<HeaderNavItem[]>([])
 const baselineJson = ref('')
 
-const publicSiteUrl = computed(() => {
-  if (typeof window !== 'undefined' && window.location.hostname.endsWith('.test')) {
-    return 'https://lassez.test'
-  }
-  return 'https://lassez.fr'
+const catalog = reactive({
+  categories: [] as CatalogCategory[],
+  articles: [] as CatalogArticle[],
 })
+
+const publicSiteUrl = computed(() =>
+  typeof window !== 'undefined' && window.location.hostname.endsWith('.test')
+    ? 'https://lassez.test'
+    : 'https://lassez.fr'
+)
 
 const form = reactive({
   mode: 'normal' as 'normal' | 'degrade' | 'maintenance' | 'incident',
@@ -529,6 +541,7 @@ const support = reactive({
   eyebrow: 'Rejoindre L’Assez',
   headline: 'Un journal indépendant, ça se porte ensemble.',
   intro: '',
+  showHomeSupportCard: true,
   showSocials: true,
   showNewsletter: true,
   showShareBlock: true,
@@ -546,14 +559,52 @@ const elections = reactive({
   featuredLinks: [] as ElectionsLink[],
 })
 
+const availableFeaturedArticles = computed(() =>
+  catalog.articles.filter((a) => !featuredSlugsList.value.includes(a.slug))
+)
+const availableElectionArticles = computed(() =>
+  catalog.articles.filter((a) => !electionsPinnedList.value.includes(a.slug))
+)
+
+const previewNavItems = computed(() => {
+  const custom = headerNav.value.filter((item) => item.enabled && item.label.trim())
+  if (custom.length > 0) {
+    return custom.map((i, idx) => ({
+      key: `${i.id}-${idx}`,
+      label: i.label.trim(),
+      highlighted: i.highlighted,
+      badge: i.badge?.trim() || '',
+    }))
+  }
+  return [
+    { key: 'home', label: 'À la une', highlighted: false, badge: '' },
+    ...catalog.categories.slice(0, 5).map((c) => ({ key: c.slug, label: c.name, highlighted: false, badge: '' })),
+    { key: 'podcasts', label: 'Podcasts', highlighted: false, badge: '' },
+  ]
+})
+
+function shortTitle(t: string) {
+  return t.length > 52 ? `${t.slice(0, 50).trimEnd()}…` : t
+}
+function articleTitleOf(slug: string) {
+  return catalog.articles.find((a) => a.slug === slug)?.title ?? slug
+}
+function splitCsv(raw: string): string[] {
+  return raw.split(',').map((s) => s.trim()).filter(Boolean)
+}
+
 function buildPayload() {
+  const featured = catalog.articles.length > 0 ? featuredSlugsList.value.slice(0, 3) : splitCsv(featuredSlugsFallback.value).slice(0, 3)
+  const disabledCats = catalog.categories.length > 0 ? disabledCategoriesList.value : splitCsv(disabledCategoriesFallback.value)
+  const pinnedElections = catalog.articles.length > 0 ? electionsPinnedList.value : splitCsv(electionsPinnedFallback.value)
+
   const payload: Record<string, unknown> = {
     mode: form.mode,
     message: form.message,
     windowLabel: form.windowLabel,
     disabledServices: [...form.disabledServices],
-    disabledCategories: splitCsv(disabledCategoriesText.value),
-    featuredSlugs: splitCsv(featuredSlugsText.value).slice(0, 3),
+    disabledCategories: [...disabledCats],
+    featuredSlugs: [...featured],
     featuredCategorySlug: form.featuredCategorySlug.trim().toLowerCase(),
     headerNav: headerNav.value.map((item) => ({
       id: item.id,
@@ -568,7 +619,7 @@ function buildPayload() {
       title: elections.title.trim(),
       subtitle: elections.subtitle.trim(),
       keywords: splitCsv(electionsKeywordsText.value),
-      pinnedSlugs: splitCsv(electionsPinnedText.value),
+      pinnedSlugs: [...pinnedElections],
       featuredLinks: elections.featuredLinks.map((lnk) => ({
         label: lnk.label.trim(),
         href: lnk.href.trim(),
@@ -588,6 +639,7 @@ function buildPayload() {
       eyebrow: support.eyebrow.trim(),
       headline: support.headline.trim(),
       intro: support.intro.trim(),
+      showHomeSupportCard: Boolean(support.showHomeSupportCard),
       showSocials: Boolean(support.showSocials),
       showNewsletter: Boolean(support.showNewsletter),
       showShareBlock: Boolean(support.showShareBlock),
@@ -612,100 +664,55 @@ function buildPayload() {
   return payload
 }
 
-const dirty = computed(() => {
-  if (!baselineJson.value) return false
-  return JSON.stringify(buildPayload()) !== baselineJson.value
-})
-
-const modeLabel = computed(() => {
-  switch (form.mode) {
-    case 'maintenance':
-      return 'maintenance 503'
-    case 'incident':
-      return 'incident 503'
-    case 'degrade':
-      return 'mode allégé'
-    default:
-      return 'en ligne'
-  }
-})
-
-const modeBadgeClass = computed(() => {
-  switch (form.mode) {
-    case 'incident':
-      return 'border-destructive/40 bg-destructive/10 text-destructive'
-    case 'maintenance':
-    case 'degrade':
-      return 'border-warning/40 bg-warning/10 text-warning'
-    default:
-      return 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
-  }
-})
+const dirty = computed(() => Boolean(baselineJson.value) && JSON.stringify(buildPayload()) !== baselineJson.value)
+const modeLabel = computed(() => ({ maintenance: 'Maintenance', incident: 'Incident', degrade: 'Mode allégé', normal: 'En ligne' }[form.mode]))
+const modeDotClass = computed(() => (form.mode === 'incident' ? 'bg-destructive' : form.mode === 'normal' ? 'bg-emerald-500' : 'bg-warning'))
 
 function toggleService(key: string, enabled: boolean) {
   const set = new Set(form.disabledServices)
-  if (enabled) set.add(key)
-  else set.delete(key)
+  if (enabled) set.add(key); else set.delete(key)
   form.disabledServices = Array.from(set)
 }
-
-function splitCsv(raw: string): string[] {
-  return raw
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean)
+function toggleDisabledCategory(slug: string) {
+  const i = disabledCategoriesList.value.indexOf(slug)
+  if (i >= 0) disabledCategoriesList.value.splice(i, 1); else disabledCategoriesList.value.push(slug)
 }
-
-function isCustomSocial(id: string) {
-  return !DEFAULT_SOCIAL_IDS.has(id)
+function addFeaturedSlug(slug: string) {
+  if (!slug || featuredSlugsList.value.includes(slug) || featuredSlugsList.value.length >= 3) return
+  featuredSlugsList.value.push(slug)
 }
-
-function addSocial() {
-  socials.value.push({
-    id: `custom-${Date.now()}`,
-    label: '',
-    handle: '',
-    url: '',
-    enabled: true,
-    description: '',
-  })
+function removeFeaturedSlug(slug: string) {
+  featuredSlugsList.value = featuredSlugsList.value.filter((s) => s !== slug)
 }
-
-function removeSocial(index: number) {
-  socials.value.splice(index, 1)
+function addElectionSlug(slug: string) {
+  if (!slug || electionsPinnedList.value.includes(slug)) return
+  electionsPinnedList.value.push(slug)
 }
+function removeElectionSlug(slug: string) {
+  electionsPinnedList.value = electionsPinnedList.value.filter((s) => s !== slug)
+}
+function isCustomSocial(id: string) { return !DEFAULT_SOCIAL_IDS.has(id) }
+function addSocial() { socials.value.push({ id: `custom-${Date.now()}`, label: '', handle: '', url: '', enabled: true, description: '' }) }
+function removeSocial(index: number) { socials.value.splice(index, 1) }
 
-function importDefaultNav() {
+function importCatalogNav() {
+  const catItems: HeaderNavItem[] = catalog.categories.length > 0
+    ? catalog.categories.slice(0, 6).map((c) => ({ id: c.slug, label: c.name, href: `/${c.slug}`, enabled: true, highlighted: false, badge: '' }))
+    : [
+        { id: 'politique', label: 'Politique', href: '/politique', enabled: true, highlighted: false, badge: '' },
+        { id: 'societe', label: 'Société', href: '/societe', enabled: true, highlighted: false, badge: '' },
+        { id: 'enquetes', label: 'Enquêtes', href: '/enquetes', enabled: true, highlighted: false, badge: '' },
+      ]
   headerNav.value = [
     { id: 'home', label: 'À la une', href: '/', enabled: true, highlighted: false, badge: '' },
-    { id: 'politique', label: 'Politique', href: '/politique', enabled: true, highlighted: false, badge: '' },
-    { id: 'societe', label: 'Société', href: '/societe', enabled: true, highlighted: false, badge: '' },
-    { id: 'ecologie', label: 'Écologie', href: '/ecologie', enabled: true, highlighted: false, badge: '' },
-    { id: 'economie', label: 'Économie', href: '/economie', enabled: true, highlighted: false, badge: '' },
+    ...catItems,
     { id: 'elections', label: 'Élections', href: '/elections', enabled: true, highlighted: true, badge: '2026' },
     { id: 'podcasts', label: 'Podcasts', href: '/podcasts', enabled: true, highlighted: false, badge: '' },
   ]
 }
-
-function resetNavAuto() {
-  headerNav.value = []
-}
-
-function addNavItem() {
-  headerNav.value.push({
-    id: `nav-${Date.now()}`,
-    label: '',
-    href: '/',
-    enabled: true,
-    highlighted: false,
-    badge: '',
-  })
-}
-
-function removeNavItem(idx: number) {
-  headerNav.value.splice(idx, 1)
-}
-
+function resetNavAuto() { headerNav.value = [] }
+function addNavItem() { headerNav.value.push({ id: `nav-${Date.now()}`, label: '', href: '/', enabled: true, highlighted: false, badge: '' }) }
+function removeNavItem(idx: number) { headerNav.value.splice(idx, 1) }
 function moveNav(idx: number, delta: number) {
   const next = idx + delta
   if (next < 0 || next >= headerNav.value.length) return
@@ -714,27 +721,33 @@ function moveNav(idx: number, delta: number) {
   arr.splice(next, 0, moved)
   headerNav.value = arr
 }
-
-function addElectionLink() {
-  elections.featuredLinks.push({ label: '', href: '/elections/', badge: '' })
-}
-
-function removeElectionLink(idx: number) {
-  elections.featuredLinks.splice(idx, 1)
-}
+function addElectionLink() { elections.featuredLinks.push({ label: '', href: '/elections/', badge: '' }) }
+function removeElectionLink(idx: number) { elections.featuredLinks.splice(idx, 1) }
 
 async function load() {
   loadError.value = null
   try {
-    const res = await api('/api/site/settings')
-    const data = await res.json()
-    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`)
+    const [settingsRes, catalogRes] = await Promise.all([
+      api('/api/site/settings'),
+      api('/api/qoe/catalog').catch(() => null),
+    ])
+    if (catalogRes && catalogRes.ok) {
+      const catData = await catalogRes.json().catch(() => ({}))
+      catalog.categories = Array.isArray(catData.categories) ? catData.categories : []
+      catalog.articles = Array.isArray(catData.articles) ? catData.articles : []
+    }
+    const data = await settingsRes.json()
+    if (!settingsRes.ok) throw new Error(data.error || `HTTP ${settingsRes.status}`)
     form.mode = data.mode || 'normal'
     form.message = data.message || ''
     form.windowLabel = data.windowLabel || ''
     form.disabledServices = Array.isArray(data.disabledServices) ? data.disabledServices : []
-    disabledCategoriesText.value = Array.isArray(data.disabledCategories) ? data.disabledCategories.join(', ') : ''
-    featuredSlugsText.value = Array.isArray(data.featuredSlugs) ? data.featuredSlugs.join(', ') : ''
+    const dc = Array.isArray(data.disabledCategories) ? data.disabledCategories : []
+    disabledCategoriesList.value = [...dc]
+    disabledCategoriesFallback.value = dc.join(', ')
+    const fs = Array.isArray(data.featuredSlugs) ? data.featuredSlugs : []
+    featuredSlugsList.value = [...fs]
+    featuredSlugsFallback.value = fs.join(', ')
     form.featuredCategorySlug = String(data.featuredCategorySlug || '')
     headerNav.value = Array.isArray(data.headerNav)
       ? data.headerNav.map((item: any) => ({
@@ -772,6 +785,7 @@ async function load() {
       support.eyebrow = String(data.support.eyebrow || '')
       support.headline = String(data.support.headline || '')
       support.intro = String(data.support.intro || '')
+      support.showHomeSupportCard = data.support.showHomeSupportCard !== false
       support.showSocials = data.support.showSocials !== false
       support.showNewsletter = data.support.showNewsletter !== false
       support.showShareBlock = data.support.showShareBlock !== false
@@ -785,12 +799,10 @@ async function load() {
       elections.enabled = data.elections.enabled !== false
       elections.title = String(data.elections.title || '')
       elections.subtitle = String(data.elections.subtitle || '')
-      electionsKeywordsText.value = Array.isArray(data.elections.keywords)
-        ? data.elections.keywords.join(', ')
-        : ''
-      electionsPinnedText.value = Array.isArray(data.elections.pinnedSlugs)
-        ? data.elections.pinnedSlugs.join(', ')
-        : ''
+      electionsKeywordsText.value = Array.isArray(data.elections.keywords) ? data.elections.keywords.join(', ') : ''
+      const ep = Array.isArray(data.elections.pinnedSlugs) ? data.elections.pinnedSlugs : []
+      electionsPinnedList.value = [...ep]
+      electionsPinnedFallback.value = ep.join(', ')
       elections.featuredLinks = Array.isArray(data.elections.featuredLinks)
         ? data.elections.featuredLinks.map((lnk: any) => ({
             label: String(lnk.label || ''),
@@ -808,18 +820,17 @@ async function load() {
 async function save() {
   saving.value = true
   try {
-    const payload = buildPayload()
     const res = await api('/api/site/settings', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(buildPayload()),
     })
     const data = await res.json()
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`)
     baselineJson.value = JSON.stringify(buildPayload())
-    toast.success('Réglages du site public enregistrés')
+    toast.success('Enregistré')
   } catch (e: any) {
-    toast.error(`Échec de la sauvegarde : ${e.message}`)
+    toast.error(e.message)
   } finally {
     saving.value = false
   }

@@ -11,16 +11,25 @@
 package pipeline
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Flayrox/lassez.fr/daemon/internal/config"
 	"github.com/Flayrox/lassez.fr/daemon/internal/logger"
 	"github.com/Flayrox/lassez.fr/daemon/internal/nodes"
 	"github.com/Flayrox/lassez.fr/daemon/internal/store"
+	"github.com/Flayrox/lassez.fr/daemon/internal/watcher"
 )
+
+// CycleOptions relie le cycle temps réel au hub SSE et au réveil immédiat du Publisher.
+type CycleOptions struct {
+	PublishTrigger chan struct{}
+	Emit           func(nodes.TriageEvent)
+}
 
 // NodeType — identifiant explicite d'un nœud (utilisé dans pipelineGraphJson.nodes[].type)
 const (
@@ -106,100 +115,106 @@ func ActiveNodes(resolver *config.Resolver) map[string]bool {
 	return active
 }
 
-// RunCycle — exécute 1 cycle complet, nœud par nœud, en respectant activeNodes.
-// Chaque étape est loggée explicitement (Node 1..6) pour le dashboard studio.
+// RunCycle — exécute 1 cycle complet sans hub SSE externe (CLI -once / compat).
 func RunCycle(client *store.Client, resolver *config.Resolver, log *logger.Logger) error {
+	return RunCycleWithOptions(client, resolver, log, CycleOptions{})
+}
+
+// RunCycleWithOptions — moteur temps réel v2 :
+//   1. Collecte conditionnelle HTTP 304 (watcher.FetchFeedConditional)
+//   2. Entonnoir v2 (embeddings SQLite + story_threads + Decision 2 / fallback)
+//   3. Rédaction (RESEARCHED → DRAFTED)
+//   4. Visuels (DRAFTED → PENDING) + réveil Publisher
+func RunCycleWithOptions(client *store.Client, resolver *config.Resolver, log *logger.Logger, opts CycleOptions) error {
 	active := ActiveNodes(resolver)
-	log.Info("Daemon", "🚀 Démarrage cycle pipeline — actifs: "+strings.Join(activeList(active), ", "))
+	log.Info("Daemon", "🚀 Démarrage cycle pipeline v2 — actifs: "+strings.Join(activeList(active), ", "))
 
 	settings, err := resolver.Settings()
 	if err != nil || settings == nil {
 		return fmt.Errorf("les paramètres globaux sont introuvables")
 	}
 
-	modelFlash := strVal(settings["aiModelFlash"], "gemini-3.8-flash")
-	modelPro := strVal(settings["aiModelPro"], "gemini-3.8-flash")
-	log.Info("Daemon", fmt.Sprintf("🧠 Modèles IA : %s (Analyse Rapide) / %s (Rédaction)", modelFlash, modelPro))
+	modelFlash := strVal(settings["aiModelFlash"], "gemini-decision-2")
+	modelPro := strVal(settings["aiModelPro"], "gemini-4-hydrogen")
+	log.Info("Daemon", fmt.Sprintf("🧠 Modèles IA : %s (Tri v2) / %s (Rédaction)", modelFlash, modelPro))
 
 	cycleStart := time.Now()
-	// Historique « Suivi » : chaque cycle est enregistré en SQLite avec ses
-	// étapes (aspiré → trié → rédigé → validé → publié), pour le studio.
-	cycleID, _ := client.StartCycle("pipeline")
+	cycleID, _ := client.StartCycle("pipeline-v2")
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
 
 	var articles []nodes.IngestedArticle
 	if active["ingestion"] {
-		log.Info("Node 1", "📡 Lancement du nœud d'Ingestion multi-sources...")
+		log.Info("Node 1", "📡 Veille RSS conditionnelle (ETag / HTTP 304)...")
 		start := time.Now()
-		fetched, err := nodes.RunIngestion(client, resolver)
-		nodes.RecordBrickRun(NodeIngestion, "Ingestion", err, time.Since(start))
-		client.RecordCycleStep(cycleID, NodeIngestion, "Aspiré", stepStatus(err), time.Since(start), errMsg(err),
-			fmt.Sprintf("%d article%s aspiré%s", len(fetched), plural(len(fetched)), plural(len(fetched))))
-		if err != nil {
-			log.Error("Node 1", "❌ Erreur ingestion: "+err.Error())
+		fetched, notMod, fetchErr := fetchConditionalRSS(ctx, client, resolver)
+		nodes.RecordBrickRun(NodeIngestion, "Ingestion v2", fetchErr, time.Since(start))
+		client.RecordCycleStep(cycleID, NodeIngestion, "Aspiré", stepStatus(fetchErr), time.Since(start), errMsg(fetchErr),
+			fmt.Sprintf("%d nouveau%s (%d en 304)", len(fetched), plural(len(fetched)), notMod))
+		if fetchErr != nil {
+			log.Error("Node 1", "❌ Erreur veille RSS: "+fetchErr.Error())
 		}
 		articles = fetched
 	} else {
 		client.RecordCycleStep(cycleID, NodeIngestion, "Aspiré", "skipped", 0, "", "étape désactivée")
-		log.Info("Daemon", "⏭️ Nœud Ingestion désactivé dans le graphe. Étape ignorée.")
+		log.Info("Daemon", "⏭️ Nœud Collecte désactivé. Étape ignorée.")
 	}
 
+	keptCount := 0
 	if len(articles) > 0 {
-		log.Info("Node 1", fmt.Sprintf("%d nouveaux articles aspirés.", len(articles)))
-		if active["dedup"] {
-			log.Info("Node 2", "🗑️ Lancement du Deduplicator (Élimination des doublons)...")
+		log.Info("Node 1", fmt.Sprintf("%d nouvelle(s) dépêche(s) détectée(s).", len(articles)))
+		if active["dedup"] || active["research"] {
+			log.Info("Node 2", "🧠 Entonnoir temps réel v2 (vecteurs + Decision 2 + Sujets suivis)...")
 			start := time.Now()
-			err := nodes.RunDeduplicator(client, resolver, articles)
-			nodes.RecordBrickRun(NodeDedup, "Dédoublonnage", err, time.Since(start))
-			client.RecordCycleStep(cycleID, NodeDedup, "Anti-doublons", stepStatus(err), time.Since(start), errMsg(err), "doublons filtrés")
-			if err != nil {
-				log.Error("Node 2", "❌ Erreur deduplicator: "+err.Error())
+			initialStatus := ""
+			if active["editor"] {
+				initialStatus = "RESEARCHED"
 			}
+			var triageErr error
+			dropped, merged := 0, 0
+			for _, art := range articles {
+				res, err := nodes.ProcessIncomingArticle(ctx, client, resolver, art, nodes.TriageOptions{
+					PublishTrigger: opts.PublishTrigger,
+					Emit:           opts.Emit,
+					InitialStatus:  initialStatus,
+				})
+				if err != nil {
+					triageErr = err
+					log.Error("Node 3", fmt.Sprintf("❌ Tri v2 « %s » : %v", art.Title, err))
+					continue
+				}
+				switch res.Action {
+				case "DROP":
+					dropped++
+				case "MERGE_SILENT":
+					merged++
+				default:
+					keptCount++
+				}
+			}
+			nodes.RecordBrickRun(NodeResearch, "Tri v2", triageErr, time.Since(start))
+			summary := fmt.Sprintf("%d gardé%s · %d doublon%s · %d écarté%s",
+				keptCount, plural(keptCount), merged, plural(merged), dropped, plural(dropped))
+			client.RecordCycleStep(cycleID, NodeResearch, "Trié", stepStatus(triageErr), time.Since(start), errMsg(triageErr), summary)
+			log.Info("Node 3", "✅ "+summary)
 		}
 	} else if active["ingestion"] {
-		log.Info("Node 1", "ℹ️ Aucun nouvel article détecté. Passage au cycle suivant.")
-	}
-
-	// Les nœuds suivants traitent les signals laissés en attente par les
-	// cycles précédents (statuts du pipeline), même sans nouveaux articles.
-
-	// Orchestrateur (chef de desk) : 1 appel IA/cycle, aiguille tous les
-	// sujets ingérés (format + zone) ou les écarte. Quand il est actif, il
-	// remplace le Tri ; le Tri ci-dessous reste un repli automatique.
-	if active["orchestrator"] {
-		log.Info("Node 3", "🧭 Lancement de l'Orchestrateur (chef de desk — agenda + aiguillage)...")
-		start := time.Now()
-		err := nodes.RunOrchestrator(client, resolver, cycleID)
-		nodes.RecordBrickRun(NodeOrchestrator, "Orchestrateur", err, time.Since(start))
-		client.RecordCycleStep(cycleID, NodeOrchestrator, "Aiguillé", stepStatus(err), time.Since(start), errMsg(err), "agenda du cycle planifié")
-		if err != nil {
-			log.Error("Node 3", "❌ Erreur orchestrateur: "+err.Error())
-		}
-	}
-
-	if active["research"] {
-		log.Info("Node 3", "🤖 Lancement du Researcher (IA Flash / Scoring & Filtrage — repli du Tri)...")
-		start := time.Now()
-		err := nodes.RunResearcher(client, resolver)
-		nodes.RecordBrickRun(NodeResearch, "Researcher", err, time.Since(start))
-		client.RecordCycleStep(cycleID, NodeResearch, "Trié", stepStatus(err), time.Since(start), errMsg(err), "sujets notés 0–100")
-		if err != nil {
-			log.Error("Node 3", "❌ Erreur researcher: "+err.Error())
-		}
+		log.Info("Node 1", "ℹ️ Aucune nouvelle dépêche (flux inchangés / 304).")
 	}
 
 	if active["editor"] {
-		log.Info("Node 4", "✍️ Lancement de l'Editorialist (IA Pro / Rédaction d'investigation)...")
+		log.Info("Node 4", "✍️ Rédaction (Editorialist)...")
 		start := time.Now()
 		err := nodes.RunEditorialist(client, resolver)
 		nodes.RecordBrickRun(NodeEditor, "Editorialist", err, time.Since(start))
 		client.RecordCycleStep(cycleID, NodeEditor, "Rédigé", stepStatus(err), time.Since(start), errMsg(err), "articles rédigés")
 		if err != nil {
-			log.Error("Node 4", "❌ Erreur editorialist: "+err.Error())
+			log.Error("Node 4", "❌ Erreur rédaction: "+err.Error())
 		}
 	}
 
 	if active["media"] {
-		log.Info("Node 5", "📸 Lancement du Media Enrichment (Création et assignation visuelle)...")
+		log.Info("Node 5", "📸 Assignation visuelle (Media)...")
 		start := time.Now()
 		err := nodes.RunMedia(client, resolver)
 		nodes.RecordBrickRun(NodeMedia, "Média", err, time.Since(start))
@@ -209,10 +224,91 @@ func RunCycle(client *store.Client, resolver *config.Resolver, log *logger.Logge
 		}
 	}
 
+	if keptCount > 0 && opts.PublishTrigger != nil {
+		select {
+		case opts.PublishTrigger <- struct{}{}:
+		default:
+		}
+	}
+
 	nodes.RecordCycleDone(nil, time.Since(cycleStart))
 	client.EndCycle(cycleID, nil, time.Since(cycleStart))
-	log.Success("Daemon", "✅ Cycle du pipeline terminé avec succès.")
+	log.Success("Daemon", "✅ Cycle pipeline v2 terminé.")
 	return nil
+}
+
+// fetchConditionalRSS interroge les sources actives en parallèle avec ETag / HTTP 304.
+func fetchConditionalRSS(ctx context.Context, client *store.Client, resolver *config.Resolver) ([]nodes.IngestedArticle, int, error) {
+	sources, err := client.GetActiveSources()
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(sources) == 0 {
+		return nil, 0, nil
+	}
+
+	lookbackHours := 12.0
+	if v, ok := resolver.GetEffectiveParam("ingestion", "rss_lookback_hours", float64(12)).(float64); ok && v > 0 {
+		lookbackHours = v
+	}
+	maxArticles := 30
+	if v, ok := resolver.GetEffectiveParam("ingestion", "max_articles_per_scan", float64(30)).(float64); ok && v > 0 {
+		maxArticles = int(v)
+	}
+	concurrency := 5
+	if v, ok := resolver.GetEffectiveParam("ingestion", "concurrency", float64(5)).(float64); ok && v > 0 {
+		concurrency = int(v)
+	}
+	cutoff := time.Now().Add(-time.Duration(lookbackHours) * time.Hour)
+
+	var (
+		mu          sync.Mutex
+		wg          sync.WaitGroup
+		sem         = make(chan struct{}, concurrency)
+		out         []nodes.IngestedArticle
+		notModified int
+		firstErr    error
+	)
+
+	for _, src := range sources {
+		src := src
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+
+			res, err := watcher.FetchFeedConditional(ctx, client, src, nil)
+			if err != nil {
+				_ = client.RecordSourceHealth(src.URL, src.Type, src.SourceName, false, "ERR", err.Error())
+				mu.Lock()
+				if firstErr == nil {
+					firstErr = err
+				}
+				mu.Unlock()
+				return
+			}
+			_ = client.RecordSourceHealth(src.URL, src.Type, src.SourceName, true, "OK", "")
+
+			mu.Lock()
+			defer mu.Unlock()
+			if res.NotModified {
+				notModified++
+				return
+			}
+			for _, art := range res.Articles {
+				if !art.PubDate.IsZero() && art.PubDate.Before(cutoff) {
+					continue
+				}
+				if len(out) >= maxArticles {
+					break
+				}
+				out = append(out, art)
+			}
+		}()
+	}
+	wg.Wait()
+	return out, notModified, firstErr
 }
 
 func stepStatus(err error) string {

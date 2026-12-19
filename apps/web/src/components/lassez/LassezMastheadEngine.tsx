@@ -15,7 +15,7 @@ const DESKTOP_SNAP_H = 46;
 const MOBILE_OPEN_H = 42;
 const MOBILE_SNAP_H = 38;
 const STEM_OPEN_PX = 10;
-const STEM_SNAP_PX = 0;
+const STEM_SNAP_PX = 4;
 
 // Grain papier presse pré-cuit (64×64 monochrome) : zéro re-rastérisation <feTurbulence> par frame
 const STATIC_NEWSPRINT_GRAIN_URI =

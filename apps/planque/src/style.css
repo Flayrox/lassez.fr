@@ -73,7 +73,7 @@
 
 /* ── Exposition Tailwind v4 (@theme inline) : tokens shadcn + tokens custom. ── */
 @theme inline {
-  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Geist', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 
   --color-background: var(--background);

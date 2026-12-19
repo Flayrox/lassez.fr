@@ -95,10 +95,10 @@ const collectionLd = {
     <section aria-label="Articles liés aux élections" class="space-y-6">
       <div class="flex flex-wrap items-baseline justify-between gap-2 border-b-2 border-[#0B0B0D] pb-3">
         <h2 class="font-display font-black text-2xl sm:text-3xl tracking-[-0.025em] text-[#0B0B0D]">
-          Articles &amp; décryptages ({matchedPosts.length})
+          Articles &amp; décryptages{matchedPosts.length > 0 ? ` (${matchedPosts.length})` : ''}
         </h2>
         <span class="text-xs text-[#45454B]">
-          Filtré par rubrique, épinglages et mots-clés depuis La Planque
+          Dossier mis à jour au fil des publications
         </span>
       </div>
 
@@ -145,18 +145,18 @@ const collectionLd = {
           })}
         </div>
       ) : (
-        <div class="bg-[#E9E9E5] p-8 space-y-3">
+        <div class="bg-[#E9E9E5] p-8 space-y-3" style="clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);">
           <p class="text-base font-bold text-[#0B0B0D]">
-            Aucun article rattaché au dossier Élections pour le moment.
+            Nos prochains dossiers électoraux paraîtront ici.
           </p>
           <p class="text-sm text-[#45454B] max-w-2xl">
-            Dès qu’un article porte la catégorie <code class="font-mono">elections</code>, correspond aux mots-clés configurés dans La Planque ou est épinglé manuellement, il apparaîtra ici automatiquement.
+            En attendant nos premières analyses locales et nationales sur les scrutins à venir, retrouvez toutes nos enquêtes en accès libre.
           </p>
           <a
             href="/enquetes"
-            class="inline-flex items-center text-xs font-bold text-[#FF1E00] hover:underline underline-offset-4"
+            class="inline-flex items-center py-2 text-xs font-bold text-[#FF1E00] hover:underline underline-offset-4"
           >
-            Voir toutes les enquêtes →
+            Lire nos enquêtes →
           </a>
         </div>
       )}

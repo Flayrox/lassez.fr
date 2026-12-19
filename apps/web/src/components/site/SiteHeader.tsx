@@ -176,13 +176,7 @@ export function SiteHeader({
 
               <a
                 href={activeActu.href}
-                className="min-w-0 flex-1 overflow-hidden whitespace-nowrap hover:text-[#FF7B6B] transition-[color] duration-150 [&>p]:!min-h-0 [&>p]:!max-w-none [&>p]:!flex-nowrap [&>p]:!justify-start [&>p]:!overflow-hidden [&>p]:!whitespace-nowrap [&>p]:!text-[11px] sm:[&>p]:!text-[13px] [&>p]:!text-white/95 [&>p]:!leading-tight [&_.bg-zinc-700]:!bg-[#FF1E00]"
-                style={{
-                  maskImage:
-                    'linear-gradient(90deg, #000 0%, #000 88%, transparent 100%)',
-                  WebkitMaskImage:
-                    'linear-gradient(90deg, #000 0%, #000 88%, transparent 100%)',
-                }}
+                className="min-w-0 flex-1 overflow-hidden whitespace-nowrap text-ellipsis hover:text-[#FF7B6B] transition-[color] duration-150 [&>p]:!min-h-0 [&>p]:!max-w-none [&>p]:!flex-nowrap [&>p]:!justify-start [&>p]:!overflow-hidden [&>p]:!text-ellipsis [&>p]:!whitespace-nowrap [&>p]:!text-[12px] sm:[&>p]:!text-[13px] [&>p]:!text-white/95 [&>p]:!leading-tight [&_.bg-zinc-700]:!bg-[#FF1E00]"
               >
                 <RedactReveal play={redactPlay} lines={actuLines} />
               </a>
@@ -194,7 +188,7 @@ export function SiteHeader({
                 <button
                   type="button"
                   onClick={() => setRedactPlay((p) => p + 1)}
-                  className="min-h-[26px] sm:min-h-[28px] px-3 bg-white/15 hover:bg-[#FF1E00] text-white text-[11px] sm:text-xs font-bold transition-[background-color] duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
+                  className="min-h-[34px] sm:min-h-[30px] px-3.5 bg-white/15 hover:bg-[#FF1E00] text-white text-xs font-bold transition-[background-color] duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
                   style={{
                     clipPath:
                       'polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%)',
@@ -347,7 +341,7 @@ export function SiteHeader({
                   type="button"
                   onClick={() => setMobileMenuOpen(true)}
                   aria-label="Ouvrir le menu"
-                  className="lg:hidden inline-flex items-center justify-center w-9 h-9 text-[#0B0B0D] hover:text-[#FF1E00] transition-[color] duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#FF1E00]"
+                  className="lg:hidden inline-flex items-center justify-center w-11 h-11 text-[#0B0B0D] hover:text-[#FF1E00] transition-[color] duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#FF1E00]"
                 >
                   <IconMenu2 size={21} />
                 </button>

@@ -8,9 +8,11 @@ import { filterPublicCategories, formatCategoryLabel } from '@/lib/site-helpers'
 export function SiteFooter({
   categories = [],
   socials = [],
+  hideNewsletter = false,
 }: {
   categories?: Category[];
   socials?: SocialLink[];
+  hideNewsletter?: boolean;
 }) {
   const [email, setEmail] = useState('');
   const [website, setWebsite] = useState('');
@@ -196,85 +198,105 @@ export function SiteFooter({
           </div>
 
           <div className="lg:col-span-4 space-y-4">
-            <h3 className="text-xs font-bold uppercase tracking-[0.08em] text-[#FF7B6B]">
-              La dépêche du matin
-            </h3>
-            <p className="text-sm leading-relaxed text-white/75">
-              Chaque semaine, nos nouvelles enquêtes et sources vérifiées directement par e-mail. Zéro spam.
-            </p>
-
-            {confirmMsg ? (
-              <div
-                className="inline-flex items-start gap-2.5 bg-[#1A1A1F] border border-[#FF1E00]/60 px-4 py-3 text-sm leading-snug font-medium text-[#FAF9F6]"
-                style={{
-                  clipPath:
-                    'polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)',
-                }}
-              >
-                <IconCheck size={16} className="text-[#FF7B6B] shrink-0 mt-0.5" />
-                <span>{confirmMsg}</span>
-              </div>
+            {hideNewsletter ? (
+              <>
+                <h3 className="text-xs font-bold uppercase tracking-[0.08em] text-[#FF7B6B]">
+                  Indépendance
+                </h3>
+                <p className="text-sm leading-relaxed text-white/75">
+                  L’Assez vit sans publicité ni actionnaire. Merci de faire circuler nos enquêtes et de nous suivre sur nos canaux officiels.
+                </p>
+                <a
+                  href="/enquetes"
+                  className="inline-flex items-center gap-2 text-sm font-bold text-[#FAF9F6] hover:text-[#FF7B6B] transition-[color] duration-150"
+                >
+                  <span>Parcourir nos enquêtes</span>
+                  <IconArrowRight size={15} />
+                </a>
+              </>
             ) : (
-              <form
-                onSubmit={handleSubmit}
-                className="space-y-2.5"
-              >
-                <div className="flex flex-col sm:flex-row gap-2.5">
-                  <label htmlFor="astro-footer-email" className="sr-only">
-                    Adresse e-mail
-                  </label>
-                  <input
-                    type="text"
-                    name="website"
-                    value={website}
-                    onChange={(e) => setWebsite(e.target.value)}
-                    tabIndex={-1}
-                    autoComplete="off"
-                    aria-hidden="true"
-                    className="hidden"
-                  />
-                  <input
-                    id="astro-footer-email"
-                    type="email"
-                    required
-                    disabled={submitting}
-                    value={email}
-                    onChange={(e) => {
-                      setEmail(e.target.value);
-                      if (errorMsg) setErrorMsg(null);
-                    }}
-                    placeholder="vous@exemple.fr"
-                    className="flex-1 min-w-0 bg-white/10 border border-white/20 focus:border-[#FF1E00] px-3.5 py-2.5 text-sm text-[#FAF9F6] placeholder:text-white/50 focus:outline-none disabled:opacity-60"
-                  />
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="inline-flex items-center justify-center gap-2 bg-[#FF1E00] hover:bg-[#FAF9F6] text-[#FAF9F6] hover:text-[#0B0B0D] px-5 py-2.5 text-sm font-bold transition-[background-color,color] duration-150 cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-60 disabled:cursor-wait"
+              <>
+                <h3 className="text-xs font-bold uppercase tracking-[0.08em] text-[#FF7B6B]">
+                  La dépêche du matin
+                </h3>
+                <p className="text-sm leading-relaxed text-white/75">
+                  Chaque semaine, nos nouvelles enquêtes et sources vérifiées directement par e-mail. Zéro spam.
+                </p>
+
+                {confirmMsg ? (
+                  <div
+                    className="inline-flex items-start gap-2.5 bg-[#1A1A1F] border border-[#FF1E00]/60 px-4 py-3 text-sm leading-snug font-medium text-[#FAF9F6]"
                     style={{
                       clipPath:
                         'polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)',
                     }}
                   >
-                    <span>{submitting ? 'Envoi…' : 'S’inscrire'}</span>
-                    <IconArrowRight size={15} />
-                  </button>
-                </div>
-                {errorMsg && (
-                  <p role="alert" className="text-xs text-[#FF7B6B] font-medium">
-                    {errorMsg}
-                  </p>
+                    <IconCheck size={16} className="text-[#FF7B6B] shrink-0 mt-0.5" />
+                    <span>{confirmMsg}</span>
+                  </div>
+                ) : (
+                  <form
+                    onSubmit={handleSubmit}
+                    className="space-y-2.5"
+                  >
+                    <div className="flex flex-col sm:flex-row gap-2.5">
+                      <label htmlFor="astro-footer-email" className="sr-only">
+                        Adresse e-mail
+                      </label>
+                      <input
+                        type="text"
+                        name="website"
+                        value={website}
+                        onChange={(e) => setWebsite(e.target.value)}
+                        tabIndex={-1}
+                        autoComplete="off"
+                        aria-hidden="true"
+                        className="hidden"
+                      />
+                      <input
+                        id="astro-footer-email"
+                        type="email"
+                        required
+                        disabled={submitting}
+                        value={email}
+                        onChange={(e) => {
+                          setEmail(e.target.value);
+                          if (errorMsg) setErrorMsg(null);
+                        }}
+                        placeholder="vous@exemple.fr"
+                        className="flex-1 min-w-0 bg-white/10 border border-white/20 focus:border-[#FF1E00] px-3.5 py-2.5 text-sm text-[#FAF9F6] placeholder:text-white/50 focus:outline-none disabled:opacity-60"
+                      />
+                      <button
+                        type="submit"
+                        disabled={submitting}
+                        className="inline-flex items-center justify-center gap-2 bg-[#FF1E00] hover:bg-[#FAF9F6] text-[#FAF9F6] hover:text-[#0B0B0D] px-5 py-2.5 text-sm font-bold transition-[background-color,color] duration-150 cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-60 disabled:cursor-wait"
+                        style={{
+                          clipPath:
+                            'polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)',
+                        }}
+                      >
+                        <span>{submitting ? 'Envoi…' : 'S’inscrire'}</span>
+                        <IconArrowRight size={15} />
+                      </button>
+                    </div>
+                    {errorMsg && (
+                      <p role="alert" className="text-xs text-[#FF7B6B] font-medium">
+                        {errorMsg}
+                      </p>
+                    )}
+                  </form>
                 )}
-              </form>
+                <a
+                  href="https://assez.qoe.fi"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs text-white/65 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
+                >
+                  <span>Ou suivre L’Assez sur qoe.fi</span>
+                  <IconArrowRight size={12} />
+                </a>
+              </>
             )}
-            <a
-              href="https://assez.qoe.fi"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 text-xs text-white/65 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
-            >
-              <span>Ou suivre L’Assez sur qoe.fi</span>
-              <IconArrowRight size={12} />
-            </a>
           </div>
         </div>
 

@@ -55,5 +55,6 @@ const homeLd = {
     client:load
     posts={orderedDocs}
     featuredCategory={featuredCategory ? { name: featuredCategory.name, slug: featuredCategory.slug } : null}
+    support={Astro.locals.settings?.support ?? null}
   />
 </BaseLayout>

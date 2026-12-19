@@ -36,7 +36,7 @@ type AssistantEngine struct {
 }
 
 func NewAssistantEngine(client *store.Client, resolver *config.Resolver, cfgPath string, pipelines []config.PipelineMeta) *AssistantEngine {
-	model := "gemini-4-hydrogen"
+	model := "gemini-3.5-flash-lite"
 	if resolver != nil {
 		if v := resolver.GetEffectiveParam("orchestrator", "aiModel", model); v != nil {
 			if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {

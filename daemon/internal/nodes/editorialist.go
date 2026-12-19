@@ -77,9 +77,9 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 			modelName = s
 		}
 	}
-	concurrency := 3
-	if v := resolver.GetEffectiveParam("editor", "maxConcurrentTasks", float64(3)); v != nil {
-		concurrency = int(toFloat64(v, 3))
+	concurrency := 1
+	if v := resolver.GetEffectiveParam("editor", "maxConcurrentTasks", float64(1)); v != nil {
+		concurrency = int(toFloat64(v, 1))
 	}
 	if concurrency < 1 {
 		concurrency = 1
@@ -156,7 +156,6 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 	var (
 		wg  sync.WaitGroup
 		sem = make(chan struct{}, concurrency)
-		rl  = newGeminiRateLimiter(12)
 	)
 
 	for _, topic := range topics {
@@ -251,20 +250,26 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 
 			// Modèle par format : modelByFormat (id du format → modèle) prime sur
 			// le modèle de rédaction global — chaque rubrique a son IA.
-			effModel := modelName
+			prefModel := modelName
 			if m := modelForFormat(resolver, taxonomy); m != "" {
-				effModel = m
+				prefModel = m
+			}
+			effModel, fbModel := globalQuota.pickEditorialModel(prefModel)
+			if effModel == "" {
+				log.Printf("[Node 4] ⏸️ Quota quotidien atteint (%d articles/jour : 20 Hydrogen + 20 Flash). « %s » reporté.", maxDailyEditorialDrafts, topic.ID)
+				return
 			}
 
 			// Timeout par appel : une API qui pend ne doit pas bloquer le nœud.
 			// Le raisonnement + recherche peut être long → 240 s.
 			callCtx, cancel := context.WithTimeout(context.Background(), 240*time.Second)
 			defer cancel()
-			rl.Wait()
+			globalQuota.limiterFor(effModel).Wait()
+			globalQuota.consume(effModel)
 			text, err := callGemini(callCtx, geminiParams{
 				apiKey:          apiKey,
 				model:           effModel,
-				modelFallback:   "gemini-3.8-flash",
+				modelFallback:   fbModel,
 				system:          sb.String(),
 				user:            userPrompt,
 				temperature:     editorTemp,
@@ -277,7 +282,8 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 			})
 			if err != nil {
 				if isQuotaError(err) {
-					log.Printf("[Node 4] ⏸️ Quota Gemini atteint (%s) : sujet laissé en attente.", topic.ID)
+					globalQuota.markExhausted(effModel)
+					log.Printf("[Node 4] ⏸️ Quota Gemini atteint sur %s (%s) : modèle mis en pause jusqu'à demain.", effModel, topic.ID)
 					return
 				}
 				log.Printf("[Node 4] ❌ Erreur rédaction %s: %v", topic.ID, err)

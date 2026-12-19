@@ -238,7 +238,7 @@ export const useConfigStore = defineStore('config', () => {
   const modelRegistry = ref<{ label: string; value: string }[]>([
     { label: 'Gemini Decision 2', value: 'gemini-decision-2' },
     { label: 'Gemini 4 Hydrogen', value: 'gemini-4-hydrogen' },
-    { label: 'Gemini 4 Neon', value: 'gemini-4-neon' },
+    { label: 'Gemini Helium', value: 'gemini-helium' },
     { label: 'Gemini 3.8 Flash', value: 'gemini-3.8-flash' },
     { label: 'Gemini 3.5 Flash Lite', value: 'gemini-3.5-flash-lite' },
   ])

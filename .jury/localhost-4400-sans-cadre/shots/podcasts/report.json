@@ -1,0 +1,280 @@
+{
+  "url": "http://localhost:4400/da-preview/sans-cadre/podcasts",
+  "errors": [
+    "[reduced] pageerror: Minified React error #418; visit https://react.dev/errors/418?args[]=HTML&args[]= for the full message or use the non-minified dev environment for full errors and additional helpful warnings."
+  ],
+  "failed": [],
+  "desktop": {
+    "loadMs": 120,
+    "loaderMs": null,
+    "settledMs": null,
+    "vitals": {
+      "lcpMs": 412,
+      "lcpElement": "img.w-full",
+      "cls": 0.001
+    },
+    "height": 1853,
+    "overflowX": false,
+    "offenders": [],
+    "h1": [
+      "Le rail sous tension : qui paie vraiment la nuit ferroviaire"
+    ],
+    "smallTargets": [
+      "Archives 70x16",
+      "Système UI 63x16",
+      "0.8× 22x37",
+      "1× 13x37",
+      "1.5× 22x37",
+      "2× 13x37",
+      "Précédent 84x16",
+      "Suivant 67x16"
+    ],
+    "glHidden": [],
+    "title": "L'Assez — Direction Artistique & Design System",
+    "glOn": false,
+    "scrollFps": {
+      "fps": 60,
+      "worstFrameMs": 17
+    },
+    "nav": {
+      "href": "/da-preview/sans-cadre",
+      "scrollYAfter": 0,
+      "title": "L'Assez — Direction Artistique & Design System"
+    },
+    "idleMotion": true,
+    "idleAt": "top"
+  },
+  "mobile": {
+    "throttled": true,
+    "loadMs": 13192,
+    "loaderMs": null,
+    "settledMs": 15358,
+    "vitals": {
+      "lcpMs": 10644,
+      "lcpElement": "img.w-full",
+      "cls": 0.211
+    },
+    "height": 2835,
+    "overflowX": false,
+    "offenders": [],
+    "h1": [
+      "Le rail sous tension : qui paie vraiment la nuit ferroviaire"
+    ],
+    "smallTargets": [
+      "A 14x14",
+      "À la une 40x17",
+      "Rubriques 52x17",
+      "Grand Récit 59x17",
+      "Podcasts 48x17",
+      "0.8× 22x37",
+      "1× 13x37",
+      "1.5× 22x37"
+    ],
+    "glHidden": [],
+    "title": "L'Assez — Direction Artistique & Design System",
+    "glOn": false,
+    "scrollFps": {
+      "fps": 60,
+      "worstFrameMs": 17
+    }
+  },
+  "files": [
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/d-00-firstpaint.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/d-01-hero.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/d-02-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/d-03-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/d-04-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/d-05-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/d-06-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/d-07-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/d-90-transition-a.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/d-90-transition-b.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/d-90-transition-c.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/d-91-after-nav.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/d-92-back.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/k-01-focus.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/k-02-focus.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/k-03-focus.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/k-04-focus.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/h-01-rest.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/h-01-hover.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/h-02-rest.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/h-02-hover.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/h-03-rest.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/h-03-hover.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/h-04-rest.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/h-04-hover.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/h-05-rest.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/h-05-hover.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/h-06-rest.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/h-06-hover.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/h-07-rest.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/h-07-hover.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/h-08-rest.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/h-08-hover.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/m-01-hero.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/m-02-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/m-03-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/m-04-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/m-05-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/m-06-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/r-01-hero.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/podcasts/r-02-mid.png"
+  ],
+  "notes": [
+    "desktop FPS runs headless on a software GPU: treat it as a floor, not a measurement of real hardware",
+    "mobile runs at 4x CPU slowdown on slow 4G: mobile.vitals and mobile.scrollFps are the numbers that count",
+    "loadMs: ms from navigation to the load event, null if it had not fired after 30 s (desktop) or 60 s (phone); a heavy page takes long, while visitors see content at vitals.lcpMs. loaderMs: ms until the #loader ended, null when the page has none",
+    "settledMs: ms from navigation by which the first screen stopped changing, never before the fixed wait. null: still changing at the cap, either a long intro or continuous motion (a live shader, video); d-01-hero / m-01-hero tell which. reduced.moving: the screen was still changing 1.5 s after load with reduced motion on"
+  ],
+  "keyboard": {
+    "stops": [
+      "a \"L'Assez — Retour à la Une\"",
+      "a \"À la une\"",
+      "a \"Rubriques\"",
+      "a \"Grand Récit\"",
+      "a \"Podcasts\"",
+      "a \"Archives\"",
+      "a \"Système UI\"",
+      "a \"Soutenir\"",
+      "button \"Écouter l’épisode\"",
+      "button \"0.8×\"",
+      "button \"1×\"",
+      "button \"1.25×\""
+    ],
+    "skipLinkFirst": false,
+    "noVisibleFocus": [],
+    "invisibleFocus": [],
+    "stuck": false
+  },
+  "hover": {
+    "targets": [
+      {
+        "shot": "h-01",
+        "label": "button \"Écouter l’épisode\"",
+        "interactive": true,
+        "primary": true,
+        "react": "color",
+        "changed": [
+          "color",
+          "textDecorationColor"
+        ]
+      },
+      {
+        "shot": "h-02",
+        "label": "button \"0.8 ×\"",
+        "interactive": true,
+        "primary": true,
+        "react": "color",
+        "changed": [
+          "backgroundColor",
+          "color",
+          "textDecorationColor"
+        ]
+      },
+      {
+        "shot": "h-03",
+        "label": "button \"Précédent\"",
+        "interactive": true,
+        "primary": true,
+        "react": "color",
+        "changed": [
+          "color",
+          "textDecorationColor"
+        ]
+      },
+      {
+        "shot": "h-04",
+        "label": "button \"ÉP. 48 · Mobilité · Grand Entretien Le r\"",
+        "interactive": true,
+        "primary": true,
+        "react": "moves",
+        "changed": [
+          "opacity"
+        ]
+      },
+      {
+        "shot": "h-05",
+        "label": "button \"00:00 Camille Laurent Il est 21h35 sur l\"",
+        "interactive": true,
+        "primary": true,
+        "react": "none",
+        "changed": []
+      },
+      {
+        "shot": "h-06",
+        "label": "button \"Partager\"",
+        "interactive": true,
+        "primary": true,
+        "react": "color",
+        "changed": [
+          "color",
+          "textDecorationColor"
+        ]
+      },
+      {
+        "shot": "h-07",
+        "label": "a \"Lire l’enquête écrite associée →\"",
+        "interactive": true,
+        "primary": true,
+        "react": "color",
+        "changed": [
+          "textDecorationLine"
+        ]
+      },
+      {
+        "shot": "h-08",
+        "label": "a \"L'Assez — Retour à la Une\"",
+        "interactive": true,
+        "primary": true,
+        "react": "moves",
+        "changed": [
+          "transform"
+        ]
+      }
+    ],
+    "noHoverChange": [
+      "h-05 button \"00:00 Camille Laurent Il est 21h35 sur l\""
+    ],
+    "colorOnly": [
+      "h-01 button \"Écouter l’épisode\"",
+      "h-02 button \"0.8 ×\"",
+      "h-03 button \"Précédent\"",
+      "h-06 button \"Partager\"",
+      "h-07 a \"Lire l’enquête écrite associée →\""
+    ],
+    "covered": [],
+    "cursorFollower": false
+  },
+  "reduced": {
+    "hiddenText": 0,
+    "moving": false
+  },
+  "a11y": {
+    "violations": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "help": "Elements must meet minimum color contrast ratio thresholds",
+        "count": 6,
+        "nodes": [
+          ".flex-wrap.tracking-\\[0\\.08em\\].gap-3 > span:nth-child(1) (#e0241a on #0a0a0c, 4.17:1, needs 4.5:1)",
+          ".tracking-\\[0\\.04em\\] > .text-\\[\\#E0241A\\] (#e0241a on #0a0a0c, 4.17:1, needs 4.5:1)",
+          ".text-\\[\\#E0241A\\].text-\\[11px\\].tabular-nums (#e0241a on #0a0a0c, 4.17:1, needs 4.5:1)",
+          ".lg\\:col-span-4 > .tracking-\\[0\\.08em\\].text-\\[\\#E0241A\\].uppercase (#e0241a on #faf8f4, 4.46:1, needs 4.5:1)"
+        ]
+      },
+      {
+        "id": "label-content-name-mismatch",
+        "impact": "serious",
+        "help": "Elements must have their visible text as part of their accessible name",
+        "count": 1,
+        "nodes": [
+          "button[aria-label=\"Lancer la lecture\"]"
+        ]
+      }
+    ],
+    "serious": 2,
+    "contrastNeedsReview": 11
+  }
+}

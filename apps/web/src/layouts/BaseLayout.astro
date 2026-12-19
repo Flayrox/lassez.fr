@@ -1,0 +1,187 @@
+---
+import '../styles/global.css';
+import { SiteHeader } from '@/components/site/SiteHeader';
+import { SiteFooter } from '@/components/site/SiteFooter';
+import { getPublicCategories, getLatestActus } from '@/lib/qoe';
+import { getActiveSocials, isBannerActiveNow } from '@/lib/settings';
+
+interface Props {
+  title?: string;
+  description?: string;
+  canonical?: string;
+  ogImage?: string;
+  ogImageAlt?: string;
+  ogType?: 'website' | 'article';
+  publishedTime?: string;
+  modifiedTime?: string;
+  articleSection?: string;
+  noindex?: boolean;
+  minimalLayout?: boolean;
+  extraJsonLd?: Record<string, unknown>[];
+}
+
+const {
+  title = "L'Assez | Média indépendant : Enquêtes, Récit, Réel",
+  description = "Journalisme d'enquête, récits documentés et décryptages indépendants. 0 % milliardaire, 0 % publicité, 100 % lecteurs.",
+  canonical,
+  ogImage,
+  ogImageAlt,
+  ogType = 'website',
+  publishedTime,
+  modifiedTime,
+  articleSection,
+  noindex = false,
+  minimalLayout = false,
+  extraJsonLd = [],
+} = Astro.props;
+
+const pathname = Astro.url.pathname;
+const resolvedCanonical = canonical || `https://lassez.fr${pathname}`;
+const defaultOg = `https://lassez.fr/api/og?title=${encodeURIComponent(
+  title.replace(/\s*\|\s*L'Assez$/i, '')
+)}&category=${encodeURIComponent(articleSection || 'ENQUÊTE')}`;
+const resolvedOgImage = ogImage || defaultOg;
+const resolvedOgAlt = ogImageAlt || title;
+
+const settings = Astro.locals.settings;
+const showBanner = !minimalLayout && settings && isBannerActiveNow(settings);
+const activeSocials = getActiveSocials(settings);
+
+const [categories, latestActus] = minimalLayout
+  ? [[], []]
+  : await Promise.all([getPublicCategories(), getLatestActus(4)]);
+
+const orgJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'Organization',
+  name: "L'Assez",
+  url: 'https://lassez.fr',
+  logo: {
+    '@type': 'ImageObject',
+    url: 'https://lassez.fr/icon-512.png',
+    width: 512,
+    height: 512,
+  },
+  ...(activeSocials.length > 0
+    ? { sameAs: activeSocials.map((s) => s.url) }
+    : {}),
+  slogan: "L'avenir est antifasciste.",
+  publishingPrinciples: 'https://lassez.fr/a-propos',
+  description:
+    "Média indépendant : enquêtes, récits documentés et décryptages. 0 % milliardaire, 0 % publicité, 100 % lecteurs.",
+};
+
+const websiteJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  name: "L'Assez",
+  url: 'https://lassez.fr',
+  inLanguage: 'fr-FR',
+  potentialAction: {
+    '@type': 'SearchAction',
+    target: 'https://lassez.fr/search?q={search_term_string}',
+    'query-input': 'required name=search_term_string',
+  },
+};
+---
+
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={resolvedCanonical} />
+    <link rel="icon" type="image/svg+xml" href="/favicon-mascot.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png" />
+    <link
+      rel="preload"
+      href="/fonts/cabinet-grotesk-900-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/fonts/switzer-400-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="alternate"
+      type="application/rss+xml"
+      title="L'Assez · Flux RSS"
+      href="https://lassez.fr/rss.xml"
+    />
+    {noindex && <meta name="robots" content="noindex, nofollow" />}
+    <meta property="og:site_name" content="L'Assez" />
+    <meta property="og:locale" content="fr_FR" />
+    <meta property="og:type" content={ogType} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={resolvedCanonical} />
+    <meta property="og:image" content={resolvedOgImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={resolvedOgAlt} />
+    {ogType === 'article' && publishedTime && (
+      <meta property="article:published_time" content={publishedTime} />
+    )}
+    {ogType === 'article' && modifiedTime && (
+      <meta property="article:modified_time" content={modifiedTime} />
+    )}
+    {ogType === 'article' && articleSection && (
+      <meta property="article:section" content={articleSection} />
+    )}
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={resolvedOgImage} />
+    <script
+      type="application/ld+json"
+      set:html={JSON.stringify(orgJsonLd)}
+    />
+    <script
+      type="application/ld+json"
+      set:html={JSON.stringify(websiteJsonLd)}
+    />
+    {extraJsonLd.map((ld) => (
+      <script type="application/ld+json" set:html={JSON.stringify(ld)} />
+    ))}
+  </head>
+  <body class="min-h-screen flex flex-col bg-[#FAF9F6] text-[#0B0B0D] font-body antialiased overflow-x-clip">
+    {showBanner && settings.banner && (
+      <div
+        role="status"
+        class={`w-full px-4 py-2 text-xs sm:text-sm font-semibold text-center ${
+          settings.banner.level === 'alerte'
+            ? 'bg-[#FF1E00] text-[#FAF9F6]'
+            : 'bg-[#EDEBE4] text-[#0B0B0D] border-b border-[#0B0B0D]/15'
+        }`}
+      >
+        {settings.banner.text}
+      </div>
+    )}
+    {!minimalLayout && (
+      <SiteHeader
+        client:load
+        pathname={pathname}
+        categories={categories}
+        latestActus={latestActus}
+      />
+    )}
+    <main id="contenu-principal" class="flex-1 w-full">
+      <slot />
+    </main>
+    {!minimalLayout && (
+      <SiteFooter
+        client:visible
+        categories={categories}
+        socials={activeSocials}
+      />
+    )}
+  </body>
+</html>

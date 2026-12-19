@@ -1,0 +1,42 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { SiteHomeIsland } from '@/components/site/SiteHomeIsland';
+import { getPublicPosts } from '@/lib/qoe';
+import { getArticleUrl } from '@/lib/getArticleUrl';
+
+const postsRes = await getPublicPosts({ limit: 16 });
+const featuredSlugs = Astro.locals.settings?.featuredSlugs ?? [];
+const orderedDocs = [...postsRes.docs];
+if (featuredSlugs.length > 0) {
+  const rank = new Map(featuredSlugs.map((s, i) => [s.toLowerCase(), i]));
+  orderedDocs.sort((a, b) => {
+    const ra = rank.get(a.slug.toLowerCase());
+    const rb = rank.get(b.slug.toLowerCase());
+    if (ra !== undefined && rb !== undefined) return ra - rb;
+    if (ra !== undefined) return -1;
+    if (rb !== undefined) return 1;
+    return 0;
+  });
+}
+
+const homeLd = {
+  '@context': 'https://schema.org',
+  '@type': 'CollectionPage',
+  name: "L'Assez — À la une",
+  url: 'https://lassez.fr/',
+  inLanguage: 'fr-FR',
+  mainEntity: {
+    '@type': 'ItemList',
+    itemListElement: orderedDocs.slice(0, 10).map((post, idx) => ({
+      '@type': 'ListItem',
+      position: idx + 1,
+      url: `https://lassez.fr${getArticleUrl(post)}`,
+      name: post.title,
+    })),
+  },
+};
+---
+
+<BaseLayout extraJsonLd={[homeLd]}>
+  <SiteHomeIsland client:load posts={orderedDocs} />
+</BaseLayout>

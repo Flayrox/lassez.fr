@@ -65,9 +65,13 @@ type StudioSignal struct {
 	TypeOuverture  string `json:"type_ouverture"`
 	Fiabilite      string `json:"fiabilite"`
 	Tags           string `json:"tags"`
-	ParentSignalID *int64 `json:"parent_signal_id,omitempty"`
-	IsUpdate       bool   `json:"is_update"`
-	CreatedAt      string `json:"created_at"`
+	ParentSignalID *int64  `json:"parent_signal_id,omitempty"`
+	IsUpdate       bool    `json:"is_update"`
+	ThreadID       *int64  `json:"thread_id,omitempty"`
+	TriageAction   string  `json:"triage_action,omitempty"`
+	TriageScore    float64 `json:"triage_score,omitempty"`
+	SourceCount    int     `json:"source_count,omitempty"`
+	CreatedAt      string  `json:"created_at"`
 }
 
 type TaxonomyTemplate struct {
@@ -276,6 +280,22 @@ func (c *Client) migrate() error {
 			created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_chat_msgs_session ON daemon_chat_messages(session_id, id ASC)`,
+		// Dossiers vivants (Story Threads) pour dédoublonnage sémantique + cooldown anti-spam.
+		`CREATE TABLE IF NOT EXISTS daemon_story_threads (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			canonical_title TEXT NOT NULL,
+			summary TEXT DEFAULT '',
+			entities_json TEXT DEFAULT '[]',
+			embedding BLOB,
+			source_count INTEGER NOT NULL DEFAULT 1,
+			post_count INTEGER NOT NULL DEFAULT 0,
+			last_published_at TEXT,
+			cooldown_until TEXT,
+			status TEXT NOT NULL DEFAULT 'ACTIVE',
+			created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+			updated_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_threads_status ON daemon_story_threads(status, updated_at DESC)`,
 	}
 	for _, s := range stmts {
 		if _, err := c.db.Exec(s); err != nil {
@@ -295,6 +315,12 @@ func (c *Client) migrate() error {
 		`ALTER TABLE daemon_seen_urls ADD COLUMN etag TEXT`,
 		`ALTER TABLE daemon_seen_urls ADD COLUMN last_modified TEXT`,
 		`ALTER TABLE daemon_publications ADD COLUMN external_id TEXT`,
+		`ALTER TABLE daemon_memoire ADD COLUMN embedding BLOB`,
+		`ALTER TABLE daemon_memoire ADD COLUMN thread_id INTEGER`,
+		`ALTER TABLE daemon_signals ADD COLUMN thread_id INTEGER`,
+		`ALTER TABLE daemon_signals ADD COLUMN triage_action TEXT`,
+		`ALTER TABLE daemon_signals ADD COLUMN triage_score REAL DEFAULT 0`,
+		`ALTER TABLE daemon_signals ADD COLUMN source_count INTEGER DEFAULT 1`,
 	} {
 		// Ignore les erreurs d'ALTER TABLE si les colonnes existent déjà
 		_, _ = c.db.Exec(s)
@@ -931,7 +957,7 @@ func (c *Client) ListSignals(status, geo, q string, limit int) ([]StudioSignal, 
 	}
 	args = append(args, limit)
 	rows, err := c.db.Query(
-		`SELECT id, raw_data, final_draft, tags, status, COALESCE(geo,'france'), COALESCE(taxonomy,''), parent_signal_id, COALESCE(is_update, 0), created_at
+		`SELECT id, raw_data, final_draft, tags, status, COALESCE(geo,'france'), COALESCE(taxonomy,''), parent_signal_id, COALESCE(is_update, 0), thread_id, COALESCE(triage_action,''), COALESCE(triage_score,0), COALESCE(source_count,1), created_at
 		 FROM daemon_signals WHERE `+strings.Join(where, " AND ")+
 		 ` ORDER BY id DESC LIMIT ?`, args...)
 	if err != nil {
@@ -942,14 +968,18 @@ func (c *Client) ListSignals(status, geo, q string, limit int) ([]StudioSignal, 
 	for rows.Next() {
 		var ls StudioSignal
 		var rawData, finalDraft, tags, createdAt sql.NullString
-		var parentID sql.NullInt64
+		var parentID, threadID sql.NullInt64
 		var isUpdate int
-		if err := rows.Scan(&ls.ID, &rawData, &finalDraft, &tags, &ls.Status, &ls.Geo, &ls.TypeOuverture, &parentID, &isUpdate, &createdAt); err != nil {
+		if err := rows.Scan(&ls.ID, &rawData, &finalDraft, &tags, &ls.Status, &ls.Geo, &ls.TypeOuverture, &parentID, &isUpdate, &threadID, &ls.TriageAction, &ls.TriageScore, &ls.SourceCount, &createdAt); err != nil {
 			return nil, err
 		}
 		if parentID.Valid {
 			p := parentID.Int64
 			ls.ParentSignalID = &p
+		}
+		if threadID.Valid {
+			tid := threadID.Int64
+			ls.ThreadID = &tid
 		}
 		ls.IsUpdate = isUpdate == 1
 		ls = deriveStudioSignal(ls, rawData, finalDraft, tags)

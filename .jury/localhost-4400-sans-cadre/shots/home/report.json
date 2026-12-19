@@ -1,0 +1,285 @@
+{
+  "url": "http://localhost:4400/da-preview/sans-cadre",
+  "errors": [
+    "[reduced] pageerror: Minified React error #418; visit https://react.dev/errors/418?args[]=HTML&args[]= for the full message or use the non-minified dev environment for full errors and additional helpful warnings."
+  ],
+  "failed": [],
+  "desktop": {
+    "loadMs": 429,
+    "loaderMs": null,
+    "settledMs": null,
+    "vitals": {
+      "lcpMs": 6972,
+      "lcpElement": "img.hero-ken-burns",
+      "cls": 0.015
+    },
+    "height": 6264,
+    "overflowX": false,
+    "offenders": [],
+    "h1": [
+      "« Réduire la semaine de travail change d’abord le rapport au"
+    ],
+    "smallTargets": [
+      "Politique 43x17",
+      "Société 38x17",
+      "Écologie 43x17",
+      "Économie 50x17",
+      "Culture 37x17",
+      "Rechercher\n⌘K 109x16",
+      "Système UI 63x16",
+      "Sujet précédent 16x16"
+    ],
+    "glHidden": [],
+    "title": "L'Assez — Direction Artistique & Design System",
+    "glOn": false,
+    "scrollFps": {
+      "fps": 60,
+      "worstFrameMs": 17
+    },
+    "nav": {
+      "href": "/da-preview/sans-cadre/rubrique",
+      "scrollYAfter": 0,
+      "title": "L'Assez — Direction Artistique & Design System"
+    },
+    "idleMotion": true,
+    "idleAt": "top"
+  },
+  "mobile": {
+    "throttled": true,
+    "loadMs": 13201,
+    "loaderMs": null,
+    "settledMs": null,
+    "vitals": {
+      "lcpMs": 10652,
+      "lcpElement": "img.hero-ken-burns",
+      "cls": 0.002
+    },
+    "height": 7841,
+    "overflowX": false,
+    "offenders": [],
+    "h1": [
+      "Comprendre le système."
+    ],
+    "smallTargets": [
+      "⌘K 38x16",
+      "À la une 40x17",
+      "Rubriques 52x17",
+      "Grand Récit 59x17",
+      "Podcasts 48x17",
+      "Sujet précédent 16x16",
+      "Sujet suivant 16x16",
+      "Fermer la brève 23x23"
+    ],
+    "glHidden": [],
+    "title": "L'Assez — Direction Artistique & Design System",
+    "glOn": false,
+    "scrollFps": {
+      "fps": 60,
+      "worstFrameMs": 17
+    }
+  },
+  "files": [
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/d-00-firstpaint.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/d-01-hero.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/d-02-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/d-03-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/d-04-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/d-05-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/d-06-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/d-07-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/d-90-transition-a.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/d-90-transition-b.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/d-90-transition-c.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/d-91-after-nav.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/d-92-back.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/k-01-focus.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/k-02-focus.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/k-03-focus.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/k-04-focus.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/h-01-rest.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/h-01-hover.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/h-02-rest.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/h-02-hover.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/h-03-rest.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/h-03-hover.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/h-04-rest.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/h-04-hover.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/h-05-rest.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/h-05-hover.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/h-06-rest.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/h-06-hover.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/h-07-rest.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/h-07-hover.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/m-01-hero.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/m-02-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/m-03-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/m-04-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/m-05-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/m-06-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/r-01-hero.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/home/r-02-mid.png"
+  ],
+  "notes": [
+    "desktop FPS runs headless on a software GPU: treat it as a floor, not a measurement of real hardware",
+    "mobile runs at 4x CPU slowdown on slow 4G: mobile.vitals and mobile.scrollFps are the numbers that count",
+    "loadMs: ms from navigation to the load event, null if it had not fired after 30 s (desktop) or 60 s (phone); a heavy page takes long, while visitors see content at vitals.lcpMs. loaderMs: ms until the #loader ended, null when the page has none",
+    "settledMs: ms from navigation by which the first screen stopped changing, never before the fixed wait. null: still changing at the cap, either a long intro or continuous motion (a live shader, video); d-01-hero / m-01-hero tell which. reduced.moving: the screen was still changing 1.5 s after load with reduced motion on"
+  ],
+  "keyboard": {
+    "stops": [
+      "a \"L'Assez — Retour à la Une\"",
+      "a \"À la une\"",
+      "a \"Rubriques\"",
+      "a \"Grand Récit\"",
+      "a \"Podcasts\"",
+      "button \"Politique\"",
+      "button \"Société\"",
+      "button \"Écologie\"",
+      "button \"Économie\"",
+      "button \"Culture\"",
+      "button \"Rechercher ⌘K\"",
+      "a \"Système UI\""
+    ],
+    "skipLinkFirst": false,
+    "noVisibleFocus": [],
+    "invisibleFocus": [],
+    "stuck": false
+  },
+  "hover": {
+    "targets": [
+      {
+        "shot": "h-01",
+        "label": "button \"Politique\"",
+        "interactive": true,
+        "primary": true,
+        "react": "color",
+        "changed": [
+          "color",
+          "textDecorationColor"
+        ]
+      },
+      {
+        "shot": "h-02",
+        "label": "button \"Rechercher ⌘K\"",
+        "interactive": true,
+        "primary": true,
+        "react": "color",
+        "changed": [
+          "color",
+          "textDecorationColor"
+        ]
+      },
+      {
+        "shot": "h-03",
+        "label": "button \"Soutenir\"",
+        "interactive": true,
+        "primary": true,
+        "react": "moves",
+        "changed": [
+          "opacity",
+          "transform",
+          "backgroundColor",
+          "color",
+          "textDecorationColor"
+        ]
+      },
+      {
+        "shot": "h-04",
+        "label": "button \"Sujet précédent\"",
+        "interactive": true,
+        "primary": true,
+        "react": "color",
+        "changed": [
+          "color",
+          "textDecorationColor"
+        ]
+      },
+      {
+        "shot": "h-05",
+        "label": "button \"Lire l'article\"",
+        "interactive": true,
+        "primary": true,
+        "react": "moves",
+        "changed": [
+          "opacity",
+          "transform",
+          "backgroundColor",
+          "color",
+          "textDecorationColor"
+        ]
+      },
+      {
+        "shot": "h-06",
+        "label": "button \"Fermer la brève\"",
+        "interactive": true,
+        "primary": true,
+        "react": "none",
+        "changed": []
+      },
+      {
+        "shot": "h-07",
+        "label": "button \"En 30 secondes\"",
+        "interactive": true,
+        "primary": true,
+        "react": "color",
+        "changed": [
+          "color",
+          "textDecorationColor"
+        ]
+      }
+    ],
+    "noHoverChange": [
+      "h-06 button \"Fermer la brève\""
+    ],
+    "colorOnly": [
+      "h-01 button \"Politique\"",
+      "h-02 button \"Rechercher ⌘K\"",
+      "h-04 button \"Sujet précédent\"",
+      "h-07 button \"En 30 secondes\""
+    ],
+    "covered": [
+      "button \"10:18 Énergie Tarifs de l’électricité: c\""
+    ],
+    "cursorFollower": false
+  },
+  "reduced": {
+    "hiddenText": 0,
+    "moving": false
+  },
+  "a11y": {
+    "violations": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "help": "Elements must meet minimum color contrast ratio thresholds",
+        "count": 15,
+        "nodes": [
+          ".py-2\\.5.gap-3.flex-wrap:nth-child(1) > .text-\\[\\#E0241A\\].tabular-nums.font-semibold (#e0241a on #efece4, 4:1, needs 4.5:1)",
+          ".py-2\\.5.gap-3.flex-wrap:nth-child(2) > .text-\\[\\#E0241A\\].tabular-nums.font-semibold (#e0241a on #efece4, 4:1, needs 4.5:1)",
+          ".py-2\\.5.gap-3.flex-wrap:nth-child(3) > .text-\\[\\#E0241A\\].tabular-nums.font-semibold (#e0241a on #efece4, 4:1, needs 4.5:1)",
+          ".py-2\\.5.gap-3.flex-wrap:nth-child(4) > .text-\\[\\#E0241A\\].tabular-nums.font-semibold (#e0241a on #efece4, 4:1, needs 4.5:1)"
+        ]
+      },
+      {
+        "id": "label-content-name-mismatch",
+        "impact": "serious",
+        "help": "Elements must have their visible text as part of their accessible name",
+        "count": 1,
+        "nodes": [
+          "button[aria-label=\"Rechercher dans L'Assez\"]"
+        ]
+      },
+      {
+        "id": "nested-interactive",
+        "impact": "serious",
+        "help": "Interactive controls must not be nested",
+        "count": 1,
+        "nodes": [
+          ".h-28"
+        ]
+      }
+    ],
+    "serious": 3,
+    "contrastNeedsReview": 18
+  }
+}

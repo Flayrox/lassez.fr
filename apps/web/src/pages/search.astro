@@ -1,0 +1,24 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { SiteSearchIsland } from '@/components/site/SiteSearchIsland';
+import { getPublicCategories, getPublicPosts } from '@/lib/qoe';
+
+const query = Astro.url.searchParams.get('q') || '';
+const [categories, postsRes] = await Promise.all([
+  getPublicCategories(),
+  getPublicPosts({ limit: 24, search: query || undefined }),
+]);
+---
+
+<BaseLayout
+  title="Recherche | L'Assez"
+  description="Recherchez un article, une enquête ou une thématique sur L'Assez."
+  noindex
+>
+  <SiteSearchIsland
+    client:load
+    categories={categories}
+    initialQuery={query}
+    initialResults={postsRes.docs}
+  />
+</BaseLayout>

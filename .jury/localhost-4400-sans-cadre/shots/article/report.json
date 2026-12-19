@@ -1,0 +1,257 @@
+{
+  "url": "http://localhost:4400/da-preview/sans-cadre/article",
+  "errors": [
+    "[reduced] pageerror: Minified React error #418; visit https://react.dev/errors/418?args[]=HTML&args[]= for the full message or use the non-minified dev environment for full errors and additional helpful warnings."
+  ],
+  "failed": [],
+  "desktop": {
+    "loadMs": 140,
+    "loaderMs": null,
+    "settledMs": 2449,
+    "vitals": {
+      "lcpMs": 144,
+      "lcpElement": "h1.font-display",
+      "cls": 0.032
+    },
+    "height": 3612,
+    "overflowX": false,
+    "offenders": [],
+    "h1": [
+      "Trains de nuit : pourquoi la relance cale encore face à l’aé"
+    ],
+    "smallTargets": [
+      "Archives 70x16",
+      "Système UI 63x16",
+      "Texte intégral 79x22",
+      "En 30 secondes 90x22",
+      "01 · Quais déserts 130x17",
+      "02 · L’équation tarifair 162x17",
+      "03 · La pénurie de matér 162x17",
+      "04 · Le modèle Nightjet  162x17"
+    ],
+    "glHidden": [],
+    "title": "L'Assez — Direction Artistique & Design System",
+    "glOn": false,
+    "scrollFps": {
+      "fps": 60,
+      "worstFrameMs": 17
+    },
+    "nav": {
+      "href": "/da-preview/sans-cadre",
+      "scrollYAfter": 0,
+      "title": "L'Assez — Direction Artistique & Design System"
+    },
+    "idleMotion": false,
+    "idleAt": null
+  },
+  "mobile": {
+    "throttled": true,
+    "loadMs": 13199,
+    "loaderMs": null,
+    "settledMs": 15173,
+    "vitals": {
+      "lcpMs": 10620,
+      "lcpElement": "img.w-full",
+      "cls": 0.022
+    },
+    "height": 5856,
+    "overflowX": false,
+    "offenders": [],
+    "h1": [
+      "Trains de nuit : pourquoi la relance cale encore face à l’aé"
+    ],
+    "smallTargets": [
+      "A 14x14",
+      "À la une 40x17",
+      "Rubriques 52x17",
+      "Grand Récit 59x17",
+      "Podcasts 48x17",
+      "Texte intégral 79x22",
+      "En 30 secondes 90x22",
+      "Citer ce passage 113x16"
+    ],
+    "glHidden": [],
+    "title": "L'Assez — Direction Artistique & Design System",
+    "glOn": false,
+    "scrollFps": {
+      "fps": 60,
+      "worstFrameMs": 17
+    }
+  },
+  "files": [
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/d-00-firstpaint.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/d-01-hero.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/d-02-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/d-03-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/d-04-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/d-05-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/d-06-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/d-07-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/d-90-transition-a.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/d-90-transition-b.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/d-90-transition-c.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/d-91-after-nav.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/d-92-back.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/k-01-focus.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/k-02-focus.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/k-03-focus.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/k-04-focus.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/h-01-rest.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/h-01-hover.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/h-02-rest.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/h-02-hover.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/h-03-rest.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/h-03-hover.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/h-04-rest.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/h-04-hover.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/h-05-rest.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/h-05-hover.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/h-06-rest.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/h-06-hover.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/h-07-rest.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/h-07-hover.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/m-01-hero.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/m-02-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/m-03-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/m-04-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/m-05-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/m-06-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/r-01-hero.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/article/r-02-mid.png"
+  ],
+  "notes": [
+    "desktop FPS runs headless on a software GPU: treat it as a floor, not a measurement of real hardware",
+    "mobile runs at 4x CPU slowdown on slow 4G: mobile.vitals and mobile.scrollFps are the numbers that count",
+    "loadMs: ms from navigation to the load event, null if it had not fired after 30 s (desktop) or 60 s (phone); a heavy page takes long, while visitors see content at vitals.lcpMs. loaderMs: ms until the #loader ended, null when the page has none",
+    "settledMs: ms from navigation by which the first screen stopped changing, never before the fixed wait. null: still changing at the cap, either a long intro or continuous motion (a live shader, video); d-01-hero / m-01-hero tell which. reduced.moving: the screen was still changing 1.5 s after load with reduced motion on"
+  ],
+  "keyboard": {
+    "stops": [
+      "a \"L'Assez — Retour à la Une\"",
+      "a \"À la une\"",
+      "a \"Rubriques\"",
+      "a \"Grand Récit\"",
+      "a \"Podcasts\"",
+      "a \"Archives\"",
+      "a \"Système UI\"",
+      "a \"Soutenir\"",
+      "button \"Texte intégral\"",
+      "button \"En 30 secondes\"",
+      "button \"01 · Quais déserts\"",
+      "button \"02 · L’équation tarifaire des péages\""
+    ],
+    "skipLinkFirst": false,
+    "noVisibleFocus": [],
+    "invisibleFocus": [],
+    "stuck": false
+  },
+  "hover": {
+    "targets": [
+      {
+        "shot": "h-01",
+        "label": "button \"Texte intégral\"",
+        "interactive": true,
+        "primary": true,
+        "react": "none",
+        "changed": []
+      },
+      {
+        "shot": "h-02",
+        "label": "button \"En 30 secondes\"",
+        "interactive": true,
+        "primary": true,
+        "react": "color",
+        "changed": [
+          "color",
+          "textDecorationColor"
+        ]
+      },
+      {
+        "shot": "h-03",
+        "label": "button \"01 · Quais déserts\"",
+        "interactive": true,
+        "primary": true,
+        "react": "none",
+        "changed": []
+      },
+      {
+        "shot": "h-04",
+        "label": "button \"sillon horaire\"",
+        "interactive": true,
+        "primary": true,
+        "react": "none",
+        "changed": []
+      },
+      {
+        "shot": "h-05",
+        "label": "button \"péage ferroviaire\"",
+        "interactive": true,
+        "primary": true,
+        "react": "color",
+        "changed": [
+          "color",
+          "textDecorationColor"
+        ]
+      },
+      {
+        "shot": "h-06",
+        "label": "button \"Citer ce passage\"",
+        "interactive": true,
+        "primary": true,
+        "react": "color",
+        "changed": [
+          "color",
+          "textDecorationColor"
+        ]
+      },
+      {
+        "shot": "h-07",
+        "label": "button \"Partager\"",
+        "interactive": true,
+        "primary": true,
+        "react": "color",
+        "changed": [
+          "color",
+          "textDecorationColor"
+        ]
+      }
+    ],
+    "noHoverChange": [
+      "h-01 button \"Texte intégral\"",
+      "h-03 button \"01 · Quais déserts\"",
+      "h-04 button \"sillon horaire\""
+    ],
+    "colorOnly": [
+      "h-02 button \"En 30 secondes\"",
+      "h-05 button \"péage ferroviaire\"",
+      "h-06 button \"Citer ce passage\"",
+      "h-07 button \"Partager\""
+    ],
+    "covered": [
+      "button \"Citer ce passage\""
+    ],
+    "cursorFollower": false
+  },
+  "reduced": {
+    "hiddenText": 0,
+    "moving": false
+  },
+  "a11y": {
+    "violations": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "help": "Elements must meet minimum color contrast ratio thresholds",
+        "count": 5,
+        "nodes": [
+          ".gap-3.flex-wrap.uppercase > span:nth-child(1) (#e0241a on #faf8f4, 4.46:1, needs 4.5:1)",
+          ".opacity-100 (#e0241a on #faf8f4, 4.46:1, needs 4.5:1)",
+          ".mb-2 > .uppercase.tracking-\\[0\\.08em\\].text-\\[\\#E0241A\\] (#e0241a on #faf8f4, 4.46:1, needs 4.5:1)",
+          ".decoration-\\[\\#E0241A\\] (#e0241a on #faf8f4, 4.46:1, needs 4.5:1)"
+        ]
+      }
+    ],
+    "serious": 1,
+    "contrastNeedsReview": 10
+  }
+}

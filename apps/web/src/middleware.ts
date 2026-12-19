@@ -1,0 +1,98 @@
+import { defineMiddleware } from 'astro:middleware';
+import { getSiteSettings } from './lib/settings';
+
+const BYPASS_PREFIXES = [
+  '/_astro/',
+  '/fonts/',
+  '/img/',
+  '/favicon-mascot.svg',
+  '/api/health',
+  '/api/og',
+  '/maintenance',
+  '/robots.txt',
+];
+
+const SERVICE_PATHS: Record<string, string[]> = {
+  search: ['/search', '/api/posts'],
+  soutenir: ['/soutenir'],
+  podcasts: ['/podcasts'],
+  comprendre: ['/comprendre'],
+};
+
+function applySecurityHeaders(headers: Headers) {
+  headers.set('X-Content-Type-Options', 'nosniff');
+  headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  headers.set('X-Frame-Options', 'SAMEORIGIN');
+  headers.set('Content-Language', 'fr');
+}
+
+function isBlockedByGranularFlag(
+  pathname: string,
+  disabledServices: string[],
+  disabledCategories: string[]
+): boolean {
+  for (const service of disabledServices) {
+    const prefixes = SERVICE_PATHS[service] || [];
+    if (prefixes.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
+      return true;
+    }
+  }
+  const firstSegment = pathname.split('/').filter(Boolean)[0]?.toLowerCase() || '';
+  if (firstSegment && disabledCategories.includes(firstSegment)) {
+    return true;
+  }
+  return false;
+}
+
+export const onRequest = defineMiddleware(async (context, next) => {
+  const { pathname } = context.url;
+  const shouldBypass = BYPASS_PREFIXES.some((prefix) =>
+    pathname.startsWith(prefix)
+  );
+
+  const settings = await getSiteSettings();
+  context.locals.settings = settings;
+
+  if (!shouldBypass) {
+    const globalDown =
+      settings.mode === 'maintenance' || settings.mode === 'incident';
+    const granularDown = isBlockedByGranularFlag(
+      pathname,
+      settings.disabledServices,
+      settings.disabledCategories
+    );
+
+    if (globalDown || granularDown) {
+      const target = new URL('/maintenance', context.url.origin);
+      const res = await context.rewrite(target);
+      const headers = new Headers(res.headers);
+      headers.set('Retry-After', '600');
+      headers.set('Cache-Control', 'no-store');
+      applySecurityHeaders(headers);
+      return new Response(res.body, {
+        status: 503,
+        headers,
+      });
+    }
+  }
+
+  const response = await next();
+  applySecurityHeaders(response.headers);
+
+  const isHtmlGet =
+    context.request.method === 'GET' &&
+    !pathname.startsWith('/api/') &&
+    !pathname.startsWith('/search') &&
+    !pathname.startsWith('/maintenance') &&
+    response.status === 200 &&
+    (response.headers.get('content-type') || '').includes('text/html');
+
+  if (isHtmlGet && !response.headers.has('Cache-Control')) {
+    response.headers.set(
+      'Cache-Control',
+      'public, s-maxage=60, stale-while-revalidate=300'
+    );
+  }
+
+  return response;
+});

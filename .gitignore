@@ -83,12 +83,15 @@ data/*.bak
 # (couverts par *.db ci-dessus, mais explicite pour le registre JSON)
 data/elections/
 
-# Builds studio
-apps/studio/dist/
+# Builds apps
+apps/planque/dist/
+apps/web/dist/
+apps/web/.astro/
+.cache/
 
 # Artefacts Playwright e2e (traces, screenshots d'échec — locaux)
-apps/studio/test-results/
-apps/studio/playwright-report/
+apps/planque/test-results/
+apps/planque/playwright-report/
 
 # Secrets locaux du daemon (clés API plateformes — écrits par le studio via /api/secrets)
 daemon/config/.secrets.yaml

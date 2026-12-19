@@ -1,0 +1,274 @@
+{
+  "url": "http://localhost:4400/__shoot-missing-page-jury",
+  "errors": [],
+  "failed": [],
+  "desktop": {
+    "loadMs": 99,
+    "loaderMs": null,
+    "settledMs": 3247,
+    "vitals": {
+      "lcpMs": 852,
+      "lcpElement": "h2.text-8xl",
+      "cls": 0
+    },
+    "height": 1411,
+    "overflowX": false,
+    "offenders": [],
+    "h1": [
+      "L'ASSEZ"
+    ],
+    "smallTargets": [
+      "BUTTON 20x20",
+      "Enquêtes 276x20",
+      "Révélations 276x20",
+      "Podcasts 276x20",
+      "Qui sommes-nous ? 276x20",
+      "Nous soutenir 276x20",
+      "Mentions Légales 115x16"
+    ],
+    "glHidden": [],
+    "title": "__shoot-missing-page-jury | L'Assez | L'Assez",
+    "glOn": false,
+    "scrollFps": {
+      "fps": 60,
+      "worstFrameMs": 17
+    },
+    "idleMotion": false,
+    "idleAt": null
+  },
+  "mobile": {
+    "throttled": true,
+    "loadMs": 2033,
+    "loaderMs": null,
+    "settledMs": 4617,
+    "vitals": {
+      "lcpMs": 2160,
+      "lcpElement": "p.text-ink/80",
+      "cls": 0
+    },
+    "height": 1662,
+    "overflowX": false,
+    "offenders": [],
+    "h1": [
+      "L'ASSEZ"
+    ],
+    "smallTargets": [
+      "Enquêtes 358x20",
+      "Révélations 358x20",
+      "Podcasts 358x20",
+      "Qui sommes-nous ? 358x20",
+      "Nous soutenir 358x20",
+      "Mentions Légales 115x16"
+    ],
+    "glHidden": [],
+    "title": "__shoot-missing-page-jury | L'Assez | L'Assez",
+    "glOn": false,
+    "scrollFps": {
+      "fps": 60,
+      "worstFrameMs": 17
+    }
+  },
+  "files": [
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/d-00-firstpaint.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/d-01-hero.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/d-02-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/d-03-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/d-04-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/d-05-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/d-06-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/d-07-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/k-01-focus.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/k-02-focus.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/k-03-focus.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/k-04-focus.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/h-01-rest.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/h-01-hover.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/h-02-rest.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/h-02-hover.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/h-03-rest.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/h-03-hover.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/h-04-rest.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/h-04-hover.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/h-05-rest.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/h-05-hover.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/h-06-rest.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/h-06-hover.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/h-07-rest.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/h-07-hover.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/h-08-rest.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/h-08-hover.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/m-01-hero.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/m-02-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/m-03-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/m-04-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/m-05-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/m-06-scroll.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/r-01-hero.png",
+    "/Users/ephe/Dev/lassez/.jury/localhost-4400-sans-cadre/shots/404/r-02-mid.png"
+  ],
+  "notes": [
+    "desktop FPS runs headless on a software GPU: treat it as a floor, not a measurement of real hardware",
+    "mobile runs at 4x CPU slowdown on slow 4G: mobile.vitals and mobile.scrollFps are the numbers that count",
+    "loadMs: ms from navigation to the load event, null if it had not fired after 30 s (desktop) or 60 s (phone); a heavy page takes long, while visitors see content at vitals.lcpMs. loaderMs: ms until the #loader ended, null when the page has none",
+    "settledMs: ms from navigation by which the first screen stopped changing, never before the fixed wait. null: still changing at the cap, either a long intro or continuous motion (a live shader, video); d-01-hero / m-01-hero tell which. reduced.moving: the screen was still changing 1.5 s after load with reduced motion on"
+  ],
+  "keyboard": {
+    "stops": [
+      "a \"L'ASSEZ\"",
+      "input \"INPUT\"",
+      "button \"BUTTON\"",
+      "a \"LA UNE\"",
+      "a \"ENQUÊTES\"",
+      "a \"FLUX RÉVÉLATION\"",
+      "a \"INVESTIGATION\"",
+      "a \"COMPRENDRE\"",
+      "a \"ÉLECTIONS LIVE\"",
+      "a \"SOUTENIR\"",
+      "a \"TOUTES LES ENQUÊTES\"",
+      "a \"EDUCATION [02]\""
+    ],
+    "skipLinkFirst": false,
+    "noVisibleFocus": [],
+    "invisibleFocus": [],
+    "stuck": false
+  },
+  "hover": {
+    "targets": [
+      {
+        "shot": "h-01",
+        "label": "button \"BUTTON\"",
+        "interactive": true,
+        "primary": true,
+        "react": "color",
+        "changed": [
+          "color",
+          "textDecorationColor"
+        ]
+      },
+      {
+        "shot": "h-02",
+        "label": "button \"Initialiser la connexion _\"",
+        "interactive": true,
+        "primary": false,
+        "react": "moves",
+        "changed": [
+          "color",
+          "backgroundColor",
+          "textDecorationColor",
+          "transform",
+          "boxShadow",
+          "opacity"
+        ]
+      },
+      {
+        "shot": "h-03",
+        "label": "a \"RETOURNER AU POSTE DE COMMANDEMENT\"",
+        "interactive": true,
+        "primary": true,
+        "react": "color",
+        "changed": [
+          "color",
+          "backgroundColor",
+          "textDecorationColor"
+        ]
+      },
+      {
+        "shot": "h-04",
+        "label": "a \"L'Assez\"",
+        "interactive": true,
+        "primary": true,
+        "react": "none",
+        "changed": []
+      },
+      {
+        "shot": "h-05",
+        "label": "a \"La Une\"",
+        "interactive": true,
+        "primary": true,
+        "react": "color",
+        "changed": [
+          "color",
+          "backgroundColor",
+          "textDecorationColor"
+        ]
+      },
+      {
+        "shot": "h-06",
+        "label": "a \"Toutes les enquêtes\"",
+        "interactive": true,
+        "primary": true,
+        "react": "moves",
+        "changed": [
+          "backgroundColor",
+          "borderColor",
+          "transform",
+          "boxShadow"
+        ]
+      },
+      {
+        "shot": "h-07",
+        "label": "a \"Soutenir l'indépendance\"",
+        "interactive": true,
+        "primary": true,
+        "react": "moves",
+        "changed": [
+          "transform",
+          "boxShadow"
+        ]
+      },
+      {
+        "shot": "h-08",
+        "label": "a \"Enquêtes\"",
+        "interactive": true,
+        "primary": false,
+        "react": "moves",
+        "changed": [
+          "color",
+          "textDecorationColor",
+          "transform"
+        ]
+      }
+    ],
+    "noHoverChange": [
+      "h-04 a \"L'Assez\""
+    ],
+    "colorOnly": [
+      "h-01 button \"BUTTON\"",
+      "h-03 a \"RETOURNER AU POSTE DE COMMANDEMENT\"",
+      "h-05 a \"La Une\""
+    ],
+    "covered": [],
+    "cursorFollower": false
+  },
+  "reduced": {
+    "hiddenText": 0,
+    "moving": false
+  },
+  "a11y": {
+    "violations": [
+      {
+        "id": "button-name",
+        "impact": "critical",
+        "help": "Buttons must have discernible text",
+        "count": 1,
+        "nodes": [
+          ".right-2"
+        ]
+      },
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "help": "Elements must meet minimum color contrast ratio thresholds",
+        "count": 5,
+        "nodes": [
+          ".text-\\[7px\\] (#fbf9f5 on #df3737, 4.21:1, needs 4.5:1)",
+          ".grayscale > .border-ink\\/20.pb-2.mb-4 (#888888 on #ffffff, 3.54:1, needs 4.5:1)",
+          ".hover\\:translate-y-1 > .z-10.relative (#111111 on #dc2626, 3.91:1, needs 4.5:1)",
+          ".pt-4 > p (#868583 on #fbf9f4, 3.5:1, needs 4.5:1)"
+        ]
+      }
+    ],
+    "serious": 2,
+    "contrastNeedsReview": 3
+  }
+}

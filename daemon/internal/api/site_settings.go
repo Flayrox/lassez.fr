@@ -1,0 +1,428 @@
+package api
+
+import (
+	"crypto/subtle"
+	"encoding/json"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// SiteBanner représente un bandeau de prévention programmable depuis La Régie.
+type SiteBanner struct {
+	Enabled  bool   `json:"enabled"`
+	Text     string `json:"text"`
+	Level    string `json:"level"` // "info" | "alerte"
+	StartsAt string `json:"startsAt,omitempty"`
+	EndsAt   string `json:"endsAt,omitempty"`
+}
+
+// SocialLink représente un compte social du média géré depuis La Planque.
+type SocialLink struct {
+	ID          string `json:"id"`
+	Label       string `json:"label"`
+	Handle      string `json:"handle"`
+	URL         string `json:"url"`
+	Enabled     bool   `json:"enabled"`
+	Description string `json:"description,omitempty"`
+}
+
+// SupportConfig pilote le contenu et les blocs modulables de la page /soutenir.
+type SupportConfig struct {
+	Mode             string `json:"mode"` // "communaute" | "qoe_tiers" | "campagne"
+	Eyebrow          string `json:"eyebrow"`
+	Headline         string `json:"headline"`
+	Intro            string `json:"intro"`
+	ShowSocials      bool   `json:"showSocials"`
+	ShowNewsletter   bool   `json:"showNewsletter"`
+	ShowShareBlock   bool   `json:"showShareBlock"`
+	ShowBudget       bool   `json:"showBudget"`
+	ShowFaq          bool   `json:"showFaq"`
+	CampaignCtaLabel string `json:"campaignCtaLabel,omitempty"`
+	CampaignUrl      string `json:"campaignUrl,omitempty"`
+	CampaignNote     string `json:"campaignNote,omitempty"`
+}
+
+// SiteSettings pilote la disponibilité du front public Astro (apps/web).
+type SiteSettings struct {
+	Mode               string         `json:"mode"` // "normal" | "maintenance" | "incident" | "degrade"
+	Message            string         `json:"message"`
+	WindowLabel        string         `json:"windowLabel"`
+	DisabledServices   []string       `json:"disabledServices"`
+	DisabledCategories []string       `json:"disabledCategories"`
+	FeaturedSlugs      []string       `json:"featuredSlugs"`
+	Banner             *SiteBanner    `json:"banner"`
+	Socials            []SocialLink   `json:"socials"`
+	Support            *SupportConfig `json:"support"`
+	UpdatedAt          string         `json:"updatedAt"`
+}
+
+func defaultSocials() []SocialLink {
+	return []SocialLink{
+		{
+			ID:          "qoefi",
+			Label:       "qoe.fi",
+			Handle:      "assez.qoe.fi",
+			URL:         "https://assez.qoe.fi",
+			Enabled:     true,
+			Description: "Nos enquêtes complètes, notes de lecture et la dépêche par e-mail.",
+		},
+		{
+			ID:          "instagram",
+			Label:       "Instagram",
+			Handle:      "",
+			URL:         "",
+			Enabled:     true,
+			Description: "Nos décryptages en carrousels visuels et coulisses de la rédaction.",
+		},
+		{
+			ID:          "bluesky",
+			Label:       "Bluesky",
+			Handle:      "",
+			URL:         "",
+			Enabled:     true,
+			Description: "Nos fils d’actu, alertes et sources directes au fil de la journée.",
+		},
+		{
+			ID:          "x",
+			Label:       "X",
+			Handle:      "",
+			URL:         "",
+			Enabled:     true,
+			Description: "Suivre nos publications et réactions en temps réel.",
+		},
+		{
+			ID:          "tiktok",
+			Label:       "TikTok",
+			Handle:      "",
+			URL:         "",
+			Enabled:     false,
+			Description: "Formats courts pour résumer les dossiers en moins de deux minutes.",
+		},
+		{
+			ID:          "youtube",
+			Label:       "YouTube",
+			Handle:      "",
+			URL:         "",
+			Enabled:     false,
+			Description: "Enquêtes en vidéo, entretiens longs et rediffusions.",
+		},
+		{
+			ID:          "discord",
+			Label:       "Discord",
+			Handle:      "",
+			URL:         "",
+			Enabled:     false,
+			Description: "Discuter avec l’équipe et proposer des pistes de reportage.",
+		},
+	}
+}
+
+func defaultSupportConfig() *SupportConfig {
+	return &SupportConfig{
+		Mode:           "communaute",
+		Eyebrow:        "Rejoindre L’Assez",
+		Headline:       "Un journal indépendant, ça se porte ensemble.",
+		Intro:          "Nos enquêtes sont en accès libre, sans pub ni actionnaire. Avant l’ouverture des abonnements, la meilleure manière de nous aider est de nous suivre, vous inscrire à la dépêche et partager nos articles.",
+		ShowSocials:    true,
+		ShowNewsletter: true,
+		ShowShareBlock: true,
+		ShowBudget:     false,
+		ShowFaq:        true,
+	}
+}
+
+func defaultSiteSettings() SiteSettings {
+	return SiteSettings{
+		Mode:               "normal",
+		Message:            "Une opération de maintenance est en cours sur nos serveurs. Le site reviendra rapidement.",
+		WindowLabel:        "Reprise estimée prochainement",
+		DisabledServices:   []string{},
+		DisabledCategories: []string{},
+		FeaturedSlugs:      []string{},
+		Banner:             nil,
+		Socials:            defaultSocials(),
+		Support:            defaultSupportConfig(),
+		UpdatedAt:          time.Now().UTC().Format(time.RFC3339),
+	}
+}
+
+func (srv *Server) siteSettingsPath() string {
+	return filepath.Join(filepath.Dir(srv.ConfigPath), "site-settings.json")
+}
+
+func (srv *Server) readSiteSettings() SiteSettings {
+	data, err := os.ReadFile(srv.siteSettingsPath())
+	if err != nil {
+		return defaultSiteSettings()
+	}
+	var out SiteSettings
+	if err := json.Unmarshal(data, &out); err != nil {
+		return defaultSiteSettings()
+	}
+	if !isValidSiteMode(out.Mode) {
+		out.Mode = "normal"
+	}
+	if out.DisabledServices == nil {
+		out.DisabledServices = []string{}
+	}
+	if out.DisabledCategories == nil {
+		out.DisabledCategories = []string{}
+	}
+	if out.FeaturedSlugs == nil {
+		out.FeaturedSlugs = []string{}
+	}
+	if out.Socials == nil {
+		out.Socials = defaultSocials()
+	}
+	if out.Support == nil {
+		out.Support = defaultSupportConfig()
+	} else if !isValidSupportMode(out.Support.Mode) {
+		out.Support.Mode = "communaute"
+	}
+	return out
+}
+
+func (srv *Server) writeSiteSettings(s SiteSettings) error {
+	path := srv.siteSettingsPath()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	payload, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, payload, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+func isValidSiteMode(mode string) bool {
+	switch mode {
+	case "normal", "maintenance", "incident", "degrade":
+		return true
+	default:
+		return false
+	}
+}
+
+func isValidSupportMode(mode string) bool {
+	switch mode {
+	case "communaute", "qoe_tiers", "campagne":
+		return true
+	default:
+		return false
+	}
+}
+
+func isSafeHTTPURL(u string) bool {
+	u = strings.TrimSpace(u)
+	if u == "" {
+		return true
+	}
+	lower := strings.ToLower(u)
+	return strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://")
+}
+
+func normalizeSlugList(in []string) []string {
+	out := make([]string, 0, len(in))
+	seen := make(map[string]struct{}, len(in))
+	for _, raw := range in {
+		clean := strings.ToLower(strings.TrimSpace(raw))
+		if clean == "" {
+			continue
+		}
+		if _, exists := seen[clean]; exists {
+			continue
+		}
+		seen[clean] = struct{}{}
+		out = append(out, clean)
+	}
+	return out
+}
+
+// GET /api/site/settings — lecture publique rapide consommée par apps/web (Astro).
+func (srv *Server) getSiteSettings(w http.ResponseWriter, r *http.Request) {
+	settings := srv.readSiteSettings()
+	w.Header().Set("Cache-Control", "public, max-age=15")
+	writeJSON(w, http.StatusOK, settings)
+}
+
+// PATCH /api/site/settings — mise à jour atomique pilotée par La Régie.
+func (srv *Server) patchSiteSettings(w http.ResponseWriter, r *http.Request) {
+	var patch struct {
+		Mode               *string        `json:"mode"`
+		Message            *string        `json:"message"`
+		WindowLabel        *string        `json:"windowLabel"`
+		DisabledServices   *[]string      `json:"disabledServices"`
+		DisabledCategories *[]string      `json:"disabledCategories"`
+		FeaturedSlugs      *[]string      `json:"featuredSlugs"`
+		Banner             *SiteBanner    `json:"banner"`
+		ClearBanner        bool           `json:"clearBanner"`
+		Socials            *[]SocialLink  `json:"socials"`
+		Support            *SupportConfig `json:"support"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&patch); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "JSON invalide : " + err.Error()})
+		return
+	}
+
+	current := srv.readSiteSettings()
+
+	if patch.Mode != nil {
+		mode := strings.ToLower(strings.TrimSpace(*patch.Mode))
+		if !isValidSiteMode(mode) {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "mode invalide (normal, maintenance, incident, degrade)"})
+			return
+		}
+		current.Mode = mode
+	}
+	if patch.Message != nil {
+		current.Message = strings.TrimSpace(*patch.Message)
+	}
+	if patch.WindowLabel != nil {
+		current.WindowLabel = strings.TrimSpace(*patch.WindowLabel)
+	}
+	if patch.DisabledServices != nil {
+		current.DisabledServices = normalizeSlugList(*patch.DisabledServices)
+	}
+	if patch.DisabledCategories != nil {
+		current.DisabledCategories = normalizeSlugList(*patch.DisabledCategories)
+	}
+	if patch.FeaturedSlugs != nil {
+		slugs := normalizeSlugList(*patch.FeaturedSlugs)
+		if len(slugs) > 3 {
+			slugs = slugs[:3]
+		}
+		current.FeaturedSlugs = slugs
+	}
+	if patch.ClearBanner {
+		current.Banner = nil
+	} else if patch.Banner != nil {
+		level := strings.ToLower(strings.TrimSpace(patch.Banner.Level))
+		if level == "" {
+			level = "info"
+		}
+		if level != "info" && level != "alerte" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "banner.level invalide (info, alerte)"})
+			return
+		}
+		current.Banner = &SiteBanner{
+			Enabled:  patch.Banner.Enabled,
+			Text:     strings.TrimSpace(patch.Banner.Text),
+			Level:    level,
+			StartsAt: strings.TrimSpace(patch.Banner.StartsAt),
+			EndsAt:   strings.TrimSpace(patch.Banner.EndsAt),
+		}
+	}
+	if patch.Socials != nil {
+		cleaned := make([]SocialLink, 0, len(*patch.Socials))
+		for _, item := range *patch.Socials {
+			label := strings.TrimSpace(item.Label)
+			if label == "" {
+				continue
+			}
+			url := strings.TrimSpace(item.URL)
+			if !isSafeHTTPURL(url) {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"error": "socials.url invalide (http:// ou https:// requis)"})
+				return
+			}
+			id := strings.ToLower(strings.TrimSpace(item.ID))
+			if id == "" {
+				id = strings.ToLower(strings.ReplaceAll(label, " ", "-"))
+			}
+			cleaned = append(cleaned, SocialLink{
+				ID:          id,
+				Label:       label,
+				Handle:      strings.TrimSpace(item.Handle),
+				URL:         url,
+				Enabled:     item.Enabled,
+				Description: strings.TrimSpace(item.Description),
+			})
+		}
+		current.Socials = cleaned
+	}
+	if patch.Support != nil {
+		mode := strings.ToLower(strings.TrimSpace(patch.Support.Mode))
+		if mode == "" {
+			mode = "communaute"
+		}
+		if !isValidSupportMode(mode) {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "support.mode invalide (communaute, qoe_tiers, campagne)"})
+			return
+		}
+		campaignURL := strings.TrimSpace(patch.Support.CampaignUrl)
+		if !isSafeHTTPURL(campaignURL) {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "support.campaignUrl invalide (http:// ou https:// requis)"})
+			return
+		}
+		current.Support = &SupportConfig{
+			Mode:             mode,
+			Eyebrow:          strings.TrimSpace(patch.Support.Eyebrow),
+			Headline:         strings.TrimSpace(patch.Support.Headline),
+			Intro:            strings.TrimSpace(patch.Support.Intro),
+			ShowSocials:      patch.Support.ShowSocials,
+			ShowNewsletter:   patch.Support.ShowNewsletter,
+			ShowShareBlock:   patch.Support.ShowShareBlock,
+			ShowBudget:       patch.Support.ShowBudget,
+			ShowFaq:          patch.Support.ShowFaq,
+			CampaignCtaLabel: strings.TrimSpace(patch.Support.CampaignCtaLabel),
+			CampaignUrl:      campaignURL,
+			CampaignNote:     strings.TrimSpace(patch.Support.CampaignNote),
+		}
+	}
+
+	current.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+
+	if err := srv.writeSiteSettings(current); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "écriture impossible : " + err.Error()})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, current)
+}
+
+func isPublicDaemonRoute(method, path string) bool {
+	if method == http.MethodOptions {
+		return true
+	}
+	if method == http.MethodGet && (path == "/api/healthz" || path == "/api/site/settings" || path == "/api/oauth/userinfo" || path == "/api/media/proxy") {
+		return true
+	}
+	if method == http.MethodPost && path == "/api/oauth/token" {
+		return true
+	}
+	return false
+}
+
+// AuthMiddleware protège les routes admin du daemon si DAEMON_API_TOKEN est défini.
+func (srv *Server) AuthMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token := strings.TrimSpace(os.Getenv("DAEMON_API_TOKEN"))
+		if token == "" || isPublicDaemonRoute(r.Method, r.URL.Path) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		auth := r.Header.Get("Authorization")
+		const prefix = "Bearer "
+		if !strings.HasPrefix(auth, prefix) {
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "authentification requise"})
+			return
+		}
+		provided := strings.TrimSpace(strings.TrimPrefix(auth, prefix))
+		if subtle.ConstantTimeCompare([]byte(provided), []byte(token)) != 1 {
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "jeton invalide"})
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// Handler retourne le mux complet entouré du CORS strict et de l'auth middleware.
+func (srv *Server) Handler() http.Handler {
+	return CORS(srv.AuthMiddleware(srv.Mux))
+}

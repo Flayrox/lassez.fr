@@ -1,0 +1,67 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { FinalSoutenirPage } from '@/components/lassez/FinalSoutenirPage';
+import { getQoeBillingTiers, getQoePublisher } from '@/lib/qoe';
+import { DEFAULT_SUPPORT_CONFIG, getActiveSocials } from '@/lib/settings';
+
+const settings = Astro.locals.settings;
+const supportConfig = settings?.support ?? DEFAULT_SUPPORT_CONFIG;
+const activeSocials = getActiveSocials(settings);
+
+const publisher = await getQoePublisher();
+const tiers =
+  supportConfig.mode === 'qoe_tiers' && publisher?.id
+    ? await getQoeBillingTiers(publisher.id)
+    : [];
+const qoeUrl = publisher?.subdomain
+  ? `https://${publisher.subdomain}.qoe.fi`
+  : 'https://assez.qoe.fi';
+
+const faqLd = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: [
+    {
+      '@type': 'Question',
+      name: 'Pourquoi pas de publicité ?',
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: "Pour ne dépendre d'aucun annonceur ni d'aucun groupe industriel. Les lecteurs restent notre seule source de financement.",
+      },
+    },
+    {
+      '@type': 'Question',
+      name: 'Comment arrêter mon abonnement ?',
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: 'En un clic depuis votre espace, à tout moment et sans frais.',
+      },
+    },
+    {
+      '@type': 'Question',
+      name: 'Les articles restent-ils gratuits ?',
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: "Oui. Les dons servent justement à garder nos enquêtes accessibles à tout le monde, y compris à ceux qui ne peuvent pas payer.",
+      },
+    },
+  ],
+};
+---
+
+<BaseLayout
+  title="Soutenir L'Assez"
+  description="Financez un journal indépendant sans publicité ni actionnaire."
+  articleSection="Soutenir"
+  extraJsonLd={[faqLd]}
+>
+  <FinalSoutenirPage
+    client:load
+    embedded
+    homeHref="/"
+    qoeUrl={qoeUrl}
+    tiers={tiers}
+    support={supportConfig}
+    socials={activeSocials}
+  />
+</BaseLayout>

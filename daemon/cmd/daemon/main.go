@@ -115,7 +115,8 @@ type instance struct {
 	client   *store.Client
 	resolver *config.Resolver
 	log      *logger.Logger
-	trigger  chan struct{}
+	trigger        chan struct{}
+	publishTrigger chan struct{}
 }
 
 func newInstance(m config.PipelineMeta, all []config.PipelineMeta, daemonRoot, repoRoot, logDir string, fan *logFan) *instance {
@@ -158,18 +159,26 @@ func newInstance(m config.PipelineMeta, all []config.PipelineMeta, daemonRoot, r
 	log.SetOutput(fan)
 	log.SetFlags(0)
 
-	inst := &instance{meta: m, client: client, resolver: resolver, log: instanceLogger, trigger: make(chan struct{}, 1)}
+	inst := &instance{
+		meta:           m,
+		client:         client,
+		resolver:       resolver,
+		log:            instanceLogger,
+		trigger:        make(chan struct{}, 1),
+		publishTrigger: make(chan struct{}, 1),
+	}
 
-	// API HTTP du studio : un port par instance.
+	// API HTTP de La Planque : un port par instance.
 	{
 		srv := api.New(client, cfgPath, resolver)
 		srv.Trigger = inst.trigger
+		srv.PublishTrigger = inst.publishTrigger
 		srv.LogPath = filepath.Join(logDir, "daemon-"+m.ID+".log")
 		srv.Pipelines = all
 		addr := listenAddr(m.Port)
 		go func() {
 			log.Printf("[Daemon:%s] API studio sur %s (signaux : %s)", m.ID, addr, dbPath)
-			if err := http.ListenAndServe(addr, api.CORS(srv.Mux)); err != nil {
+			if err := http.ListenAndServe(addr, srv.Handler()); err != nil {
 				log.Fatalf("[Daemon:%s] 💥 Impossible de joindre le studio : écoute sur %s échouée (%v).", m.ID, addr, err)
 			}
 		}()
@@ -242,7 +251,11 @@ func (inst *instance) run() {
 				inst.log.Warn("Daemon", "⚠️ Heartbeat updatedAt : "+err.Error())
 			}
 			inst.resolver.Invalidate()
-			time.Sleep(2 * time.Minute)
+			select {
+			case <-inst.publishTrigger:
+				inst.log.Info("Daemon", "⚡ Réveil immédiat Publisher (breaking news validée).")
+			case <-time.After(2 * time.Minute):
+			}
 		}
 	}()
 }

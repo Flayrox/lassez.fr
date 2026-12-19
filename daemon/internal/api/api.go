@@ -30,13 +30,15 @@ type Server struct {
 	Mux        *http.ServeMux
 	ConfigPath string                // config/config.yaml — édité par le studio
 	Resolver   *config.Resolver      // invalidé après chaque écriture
-	Trigger    chan struct{}         // POST /api/scan → réveille la boucle principale (nil = scan désactivé)
-	LogPath    string                // logs/daemon-<id>.log — lu pour le panneau de logs du studio
-	Pipelines  []config.PipelineMeta // registre multi-instances (GET /api/pipelines)
+	Trigger        chan struct{}         // POST /api/scan → réveille la boucle principale (nil = scan désactivé)
+	PublishTrigger chan struct{}         // Entonnoir v2 → réveille immédiatement la boucle publisher
+	Events         *EventHub             // Flux SSE temps réel vers La Planque
+	LogPath        string                // logs/daemon-<id>.log — lu pour le panneau de logs du studio
+	Pipelines      []config.PipelineMeta // registre multi-instances (GET /api/pipelines)
 }
 
 func New(client *store.Client, cfgPath string, resolver *config.Resolver) *Server {
-	srv := &Server{Client: client, Mux: http.NewServeMux(), ConfigPath: cfgPath, Resolver: resolver}
+	srv := &Server{Client: client, Mux: http.NewServeMux(), ConfigPath: cfgPath, Resolver: resolver, Events: NewEventHub()}
 	srv.Mux.HandleFunc("GET /api/healthz", srv.healthz)
 	srv.Mux.HandleFunc("GET /api/signals", srv.listSignals)
 	srv.Mux.HandleFunc("PATCH /api/signals", srv.patchSignals)
@@ -71,6 +73,12 @@ func New(client *store.Client, cfgPath string, resolver *config.Resolver) *Serve
 	srv.Mux.HandleFunc("DELETE /api/slide-templates", srv.deleteSlideTemplate)
 	srv.Mux.HandleFunc("POST /api/oauth/token", srv.oauthToken)
 	srv.Mux.HandleFunc("GET /api/oauth/userinfo", srv.oauthUserInfo)
+	srv.Mux.HandleFunc("GET /api/site/settings", srv.getSiteSettings)
+	srv.Mux.HandleFunc("PATCH /api/site/settings", srv.patchSiteSettings)
+	srv.Mux.HandleFunc("GET /api/events", srv.streamEvents)
+	srv.Mux.HandleFunc("POST /api/ingest/push", srv.ingestPush)
+	srv.Mux.HandleFunc("GET /api/threads", srv.listThreads)
+	srv.Mux.HandleFunc("POST /api/threads/mute", srv.muteThread)
 	return srv
 }
 
@@ -466,14 +474,52 @@ func (srv *Server) patchSignals(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
-// CORS léger pour le dev (studio sur :4405 → daemon sur :4406). En prod, même domaine via reverse-proxy.
+var defaultAllowedOrigins = []string{
+	"http://localhost:4405",
+	"http://127.0.0.1:4405",
+	"http://localhost:4321",
+	"http://127.0.0.1:4321",
+	"http://localhost:2500",
+	"https://lassez.fr",
+	"https://studio.lassez.fr",
+	"https://regie.lassez.fr",
+}
+
+func isAllowedOrigin(origin string) bool {
+	if origin == "" {
+		return false
+	}
+	raw := strings.TrimSpace(os.Getenv("CORS_ALLOWED_ORIGINS"))
+	var allow []string
+	if raw != "" {
+		for _, part := range strings.Split(raw, ",") {
+			if p := strings.TrimSpace(part); p != "" {
+				allow = append(allow, p)
+			}
+		}
+	} else {
+		allow = defaultAllowedOrigins
+	}
+	for _, a := range allow {
+		if a == origin {
+			return true
+		}
+	}
+	return false
+}
+
+// CORS strict par allowlist (CORS_ALLOWED_ORIGINS) avec support DELETE et Authorization.
 func CORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, PATCH, POST, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		origin := r.Header.Get("Origin")
+		w.Header().Add("Vary", "Origin")
+		if isAllowedOrigin(origin) {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+		}
 		if r.Method == http.MethodOptions {
-			w.WriteHeader(204)
+			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 		next.ServeHTTP(w, r)

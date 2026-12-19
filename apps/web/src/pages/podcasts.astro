@@ -1,0 +1,24 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { FinalPodcastsPage } from '@/components/lassez/FinalPodcastsPage';
+
+const podcastLd = {
+  '@context': 'https://schema.org',
+  '@type': 'PodcastSeries',
+  name: "Les podcasts de L'Assez",
+  description:
+    "Chaque semaine, nos journalistes racontent leurs enquêtes au micro avec leurs sources et les acteurs de terrain.",
+  url: 'https://lassez.fr/podcasts',
+  webFeed: 'https://lassez.fr/rss.xml',
+  inLanguage: 'fr-FR',
+};
+---
+
+<BaseLayout
+  title="Podcasts | L'Assez"
+  description="Écoutez les formats audio, entretiens et archives sonores de L'Assez."
+  articleSection="Podcasts"
+  extraJsonLd={[podcastLd]}
+>
+  <FinalPodcastsPage client:load embedded defaultArticleHref="/enquetes" />
+</BaseLayout>

@@ -43,7 +43,7 @@ PIDS+=($!)
 
 # 3) Studio Vite sur :${STUDIO_PORT} (proxy /api → daemon)
 echo "→ Studio (Vue) : http://${STUDIO_HOST}:${STUDIO_PORT}"
-STUDIO_PORT="$STUDIO_PORT" DAEMON_PORT="$DAEMON_PORT" npm --prefix "$ROOT/apps/studio" run dev &
+STUDIO_PORT="$STUDIO_PORT" DAEMON_PORT="$DAEMON_PORT" npm --prefix "$ROOT/apps/planque" run dev &
 PIDS+=($!)
 
 # 4) Front Next.js sur :${NEXT_PORT}

@@ -1,0 +1,182 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { getPublicCategories, getPublicPosts } from '@/lib/qoe';
+import { getArticleUrl } from '@/lib/getArticleUrl';
+import {
+  filterPublicCategories,
+  formatCategoryLabel,
+  formatFrenchDate,
+} from '@/lib/site-helpers';
+
+const [categories, postsRes] = await Promise.all([
+  getPublicCategories(),
+  getPublicPosts({ limit: 40 }),
+]);
+
+const publicCategories = filterPublicCategories(categories);
+
+const mainPages = [
+  { href: '/', label: 'À la une', desc: 'Les dernières enquêtes et dossiers du moment.' },
+  { href: '/enquetes', label: 'Toutes les enquêtes', desc: 'Archive chronologique de nos publications.' },
+  { href: '/podcasts', label: 'Podcasts', desc: 'Formats audio et entretiens.' },
+  { href: '/comprendre', label: 'Comprendre', desc: 'Repères et dossiers thématiques.' },
+  { href: '/soutenir', label: 'Soutenir L’Assez', desc: 'Réseaux, dépêche par e-mail et entraide.' },
+  { href: '/search', label: 'Recherche', desc: 'Rechercher un article ou un sujet.' },
+  { href: '/a-propos', label: 'À propos', desc: 'Notre ligne éditoriale et notre indépendance.' },
+  { href: '/mentions-legales', label: 'Mentions légales', desc: 'Informations légales et contact.' },
+];
+
+const technicalFeeds = [
+  { href: '/rss.xml', label: 'Flux RSS', meta: 'RSS 2.0' },
+  { href: '/sitemap.xml', label: 'Sitemap XML', meta: 'Index moteurs' },
+  { href: '/news-sitemap.xml', label: 'News Sitemap XML', meta: 'Google News' },
+  { href: '/llms.txt', label: 'llms.txt', meta: 'Synthèse IA' },
+  { href: '/llms-full.txt', label: 'llms-full.txt', meta: 'Index IA complet' },
+];
+---
+
+<BaseLayout
+  title="Plan du site | L'Assez"
+  description="Toutes les pages, rubriques, derniers articles et flux techniques du média indépendant L'Assez."
+>
+  <div class="max-w-[1180px] mx-auto px-5 sm:px-8 pt-10 pb-24 space-y-12">
+    <header class="border-b-2 border-[#0B0B0D] pb-6 space-y-2">
+      <span class="text-xs font-bold uppercase tracking-[0.08em] text-[#FF1E00]">
+        Navigation complète
+      </span>
+      <h1 class="font-display font-black text-4xl sm:text-5xl tracking-[-0.03em] text-[#0B0B0D]">
+        Plan du site
+      </h1>
+      <p class="text-sm sm:text-base text-[#45454B] max-w-2xl">
+        Accédez à l’ensemble des rubriques, des pages éditoriales et des derniers articles publiés sur L’Assez.
+      </p>
+    </header>
+
+    <section aria-labelledby="plan-pages" class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+      <div class="lg:col-span-7 space-y-4">
+        <h2
+          id="plan-pages"
+          class="font-display font-black text-2xl tracking-[-0.02em] text-[#0B0B0D]"
+        >
+          Pages principales
+        </h2>
+        <ul class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {mainPages.map((page) => (
+            <li>
+              <a
+                href={page.href}
+                class="block bg-[#FAF9F6] border border-[#0B0B0D]/15 hover:border-[#FF1E00] p-4 transition-[border-color] duration-150 group"
+              >
+                <span class="font-display font-bold text-base text-[#0B0B0D] group-hover:text-[#FF1E00] transition-[color] duration-150">
+                  {page.label}
+                </span>
+                <p class="text-xs text-[#45454B] mt-1">{page.desc}</p>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div class="lg:col-span-5 space-y-4">
+        <h2 class="font-display font-black text-2xl tracking-[-0.02em] text-[#0B0B0D]">
+          Rubriques
+        </h2>
+        {publicCategories.length > 0 ? (
+          <ul class="divide-y divide-[#0B0B0D]/15 border-y border-[#0B0B0D]/15">
+            {publicCategories.map((cat) => (
+              <li>
+                <a
+                  href={`/${cat.slug}`}
+                  class="flex items-center justify-between py-3 text-sm font-bold text-[#0B0B0D] hover:text-[#FF1E00] transition-[color] duration-150"
+                >
+                  <span>{formatCategoryLabel(cat.slug, cat.name)}</span>
+                  <span class="text-xs font-normal text-[#45454B]">/{cat.slug}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p class="text-sm text-[#45454B]">Aucune rubrique disponible pour le moment.</p>
+        )}
+      </div>
+    </section>
+
+    <section aria-labelledby="plan-articles" class="space-y-4">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h2
+          id="plan-articles"
+          class="font-display font-black text-2xl tracking-[-0.02em] text-[#0B0B0D]"
+        >
+          Derniers articles ({postsRes.docs.length})
+        </h2>
+        <a
+          href="/enquetes"
+          class="text-xs font-bold text-[#FF1E00] hover:underline underline-offset-4"
+        >
+          Voir l’archive complète
+        </a>
+      </div>
+
+      {postsRes.docs.length > 0 ? (
+        <ul class="divide-y divide-[#0B0B0D]/12 border-y border-[#0B0B0D]/15">
+          {postsRes.docs.map((post) => {
+            const cat = post.categories[0];
+            return (
+              <li class="py-3 flex flex-col sm:flex-row sm:items-baseline justify-between gap-1.5 sm:gap-6">
+                <a
+                  href={getArticleUrl(post)}
+                  class="text-sm font-semibold text-[#0B0B0D] hover:text-[#FF1E00] transition-[color] duration-150"
+                >
+                  {post.title}
+                </a>
+                <div class="flex items-center gap-3 text-xs text-[#45454B] shrink-0">
+                  {cat && (
+                    <span class="font-bold uppercase tracking-[0.06em] text-[10px]">
+                      {formatCategoryLabel(cat.slug, cat.name)}
+                    </span>
+                  )}
+                  <time datetime={post.publishedAt || post.createdAt}>
+                    {formatFrenchDate(post.publishedAt || post.createdAt)}
+                  </time>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p class="text-sm text-[#45454B]">Les articles apparaîtront ici dès leur publication.</p>
+      )}
+    </section>
+
+    <section
+      aria-labelledby="plan-feeds"
+      class="bg-[#E9E9E5] p-6 sm:p-8 space-y-4"
+      style="clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);"
+    >
+      <div class="space-y-1">
+        <h2
+          id="plan-feeds"
+          class="font-display font-bold text-lg text-[#0B0B0D]"
+        >
+          Flux et index techniques
+        </h2>
+        <p class="text-xs text-[#45454B]">
+          Ressources destinées aux lecteurs RSS, aux moteurs de recherche et aux outils d’indexation.
+        </p>
+      </div>
+      <ul class="flex flex-wrap gap-3">
+        {technicalFeeds.map((feed) => (
+          <li>
+            <a
+              href={feed.href}
+              class="inline-flex items-center gap-2 bg-[#FAF9F6] border border-[#0B0B0D]/15 hover:border-[#FF1E00] px-3.5 py-2 text-xs font-bold text-[#0B0B0D] hover:text-[#FF1E00] transition-[border-color,color] duration-150"
+            >
+              <span>{feed.label}</span>
+              <span class="font-normal text-[#45454B]">{feed.meta}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  </div>
+</BaseLayout>

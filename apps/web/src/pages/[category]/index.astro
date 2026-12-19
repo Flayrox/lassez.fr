@@ -1,0 +1,62 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { SiteCategoryIsland } from '@/components/site/SiteCategoryIsland';
+import { getPublicCategories, getPublicPosts } from '@/lib/qoe';
+import { formatCategoryLabel } from '@/lib/site-helpers';
+
+const { category = '' } = Astro.params;
+const categories = await getPublicCategories();
+const matched = categories.find(
+  (c) => c.slug.toLowerCase() === category.toLowerCase()
+);
+
+if (!matched) {
+  Astro.response.status = 404;
+  return Astro.rewrite('/404');
+}
+
+const postsRes = await getPublicPosts({
+  category: matched.slug,
+  limit: 10,
+});
+const label = formatCategoryLabel(matched.slug, matched.name);
+const description =
+  matched.description ||
+  `Enquêtes, reportages et analyses publiés dans la rubrique ${label}.`;
+
+const siteUrl = 'https://lassez.fr';
+const catLd = {
+  '@context': 'https://schema.org',
+  '@type': 'CollectionPage',
+  name: `${label} — L'Assez`,
+  description,
+  url: `${siteUrl}/${matched.slug}`,
+  inLanguage: 'fr-FR',
+};
+const breadcrumbLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'À la une', item: siteUrl },
+    { '@type': 'ListItem', position: 2, name: label, item: `${siteUrl}/${matched.slug}` },
+  ],
+};
+---
+
+<BaseLayout
+  title={`${label} | L'Assez`}
+  description={description}
+  articleSection={label}
+  extraJsonLd={[catLd, breadcrumbLd]}
+>
+  <SiteCategoryIsland
+    client:load
+    activeSlug={matched.slug}
+    title={label}
+    description={description}
+    categories={categories}
+    initialPosts={postsRes.docs}
+    totalDocs={postsRes.totalDocs}
+    categoryFilterSlug={matched.slug}
+  />
+</BaseLayout>

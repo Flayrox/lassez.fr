@@ -1,0 +1,255 @@
+package nodes
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+)
+
+const defaultDecisionModel = "gemini-decision-2"
+
+// DecisionsEndpointBase peut être surchargé dans les tests (httptest.Server).
+var DecisionsEndpointBase = geminiRESTBase
+
+var decisionsHTTPClient = &http.Client{Timeout: 15 * time.Second}
+
+// DecisionRequest suit le contrat officiel Gemini Decisions API (v1beta/decisions).
+type DecisionRequest struct {
+	Model     string                      `json:"model"`
+	Input     string                      `json:"input"`
+	Questions map[string]DecisionQuestion `json:"questions"`
+}
+
+type DecisionQuestion struct {
+	Type         string `json:"type"` // "noul" | "choice" | "score"
+	Instructions string `json:"instructions"`
+	Criteria     any    `json:"criteria,omitempty"`
+}
+
+type DecisionAnswer struct {
+	Type          string             `json:"type"`
+	Probability   float64            `json:"probability,omitempty"`
+	Choice        string             `json:"choice,omitempty"`
+	Score         float64            `json:"score,omitempty"`
+	Confidence    float64            `json:"confidence,omitempty"`
+	Probabilities map[string]float64 `json:"probabilities,omitempty"`
+}
+
+type DecisionResponse struct {
+	Answers map[string]DecisionAnswer `json:"answers"`
+}
+
+// TriageDecision représente le verdict calibré de l'Étage 1 (Gemini Decision 2).
+type TriageDecision struct {
+	FitsEditorial    bool    `json:"fits_editorial"`
+	FitsProb         float64 `json:"fits_prob"`
+	IsDuplicate      bool    `json:"is_duplicate"`
+	DuplicateProb    float64 `json:"duplicate_prob"`
+	BreaksCooldown   bool    `json:"breaks_cooldown"`
+	HasContradiction bool    `json:"has_contradiction"`
+	Score            float64 `json:"score"` // 0..100 calibré depuis la rubrique 0..4
+	Confidence       float64 `json:"confidence"`
+	Action           string  `json:"action"` // DROP | MERGE_SILENT | UPDATE_NOW | PUBLISH_NOW | QUEUE_SCHEDULE
+	Geo              string  `json:"geo"`    // france | international
+	Taxonomy         string  `json:"taxonomy"`
+	ModelUsed        string  `json:"model_used"`
+}
+
+// CallGeminiDecision2 exécute une évaluation multi-questions en une seule passe
+// (0 output tokens) sur https://generativelanguage.googleapis.com/v1beta/decisions.
+func CallGeminiDecision2(ctx context.Context, apiKey, model string, input string, questions map[string]DecisionQuestion) (*DecisionResponse, error) {
+	if strings.TrimSpace(apiKey) == "" {
+		return nil, fmt.Errorf("clé API Gemini manquante")
+	}
+	if strings.TrimSpace(model) == "" {
+		model = defaultDecisionModel
+	}
+	payload := DecisionRequest{
+		Model:     model,
+		Input:     truncateRunes(input, 12000),
+		Questions: questions,
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+
+	endpoint := strings.TrimRight(DecisionsEndpointBase, "/") + "/decisions"
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(raw))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("x-goog-api-key", apiKey)
+
+	resp, err := decisionsHTTPClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 2*1024*1024))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("decisions HTTP %d: %s", resp.StatusCode, truncateRunes(string(body), 260))
+	}
+
+	var parsed DecisionResponse
+	if err := json.Unmarshal(body, &parsed); err != nil {
+		return nil, fmt.Errorf("décodage réponse decisions: %w", err)
+	}
+	if len(parsed.Answers) == 0 {
+		return nil, fmt.Errorf("réponse decisions sans answers")
+	}
+	return &parsed, nil
+}
+
+// BuildTriageQuestions construit les questions structurées pour l'Étage 1 de L'Assez.
+func BuildTriageQuestions(taxonomies map[string]string, hasThread bool, inCooldown bool) map[string]DecisionQuestion {
+	if len(taxonomies) == 0 {
+		taxonomies = map[string]string{
+			"FLASH":   "Actualité chaude courte et factuelle.",
+			"ENQUETE": "Dossier de fond documenté ou révélation.",
+			"DECRYPT": "Analyse ou décryptage politique/économique.",
+		}
+	}
+
+	q := map[string]DecisionQuestion{
+		"fits_editorial": {
+			Type:         "noul",
+			Instructions: "Ce sujet correspond-il à la ligne éditoriale de L'Assez (politique française, social, travail, pouvoir d'achat, écologie, scandales de pouvoir, médias, international majeur) ?",
+			Criteria: map[string]string{
+				"true_description":  "Sujet majeur d'intérêt public touchant la France, les classes populaires, le pouvoir, ou événement mondial majeur.",
+				"false_description": "Fait divers isolé, people, sport, tech gadget, micro-polémique sans enjeu de pouvoir ou international anecdotique.",
+			},
+		},
+		"is_duplicate": {
+			Type:         "noul",
+			Instructions: "Par rapport aux mémoires éditoriales et au dossier existant fournis, cette dépêche répète-t-elle simplement une information déjà couverte sans fait nouveau significatif ?",
+		},
+		"has_contradiction": {
+			Type:         "noul",
+			Instructions: "Ce sujet contredit-il une promesse, déclaration ou chiffre passé présent dans la mémoire éditoriale ?",
+		},
+		"impact_score": {
+			Type:         "score",
+			Instructions: "Évalue l'importance et l'urgence éditoriale de ce sujet pour L'Assez.",
+			Criteria: []string{
+				"0 — Bruit ou sujet sans intérêt public.",
+				"1 — Faible intérêt, secondaire ou trop technique.",
+				"2 — Bon sujet utile à programmer dans la journée.",
+				"3 — Sujet important avec impact concret ou chiffre marquant.",
+				"4 — Actualité brûlante majeure à traiter immédiatement.",
+			},
+		},
+		"action": {
+			Type:         "choice",
+			Instructions: "Quelle décision de routage prendre pour cette dépêche ?",
+			Criteria: map[string]string{
+				"DROP":           "Rejeter définitivement (hors ligne éditoriale ou bruit).",
+				"MERGE_SILENT":   "Fusionner silencieusement dans le dossier existant comme source complémentaire sans publier de nouveau post.",
+				"UPDATE_NOW":     "Publier une mise à jour immédiate (vrai rebondissement, chiffre inédit ou contradiction majeure sur un dossier existant).",
+				"PUBLISH_NOW":    "Traiter et publier immédiatement (grosse actualité nouvelle à fort impact).",
+				"QUEUE_SCHEDULE": "Garder pour rédaction et publication programmée sur un créneau horaire.",
+			},
+		},
+		"geo": {
+			Type:         "choice",
+			Instructions: "Quelle est la zone géographique principale de ce sujet ?",
+			Criteria: map[string]string{
+				"france":        "France ou impact direct principal en France.",
+				"international": "Événement international majeur.",
+			},
+		},
+		"taxonomy": {
+			Type:         "choice",
+			Instructions: "Quel format éditorial convient le mieux ?",
+			Criteria:     taxonomies,
+		},
+	}
+
+	if hasThread && inCooldown {
+		q["breaks_cooldown"] = DecisionQuestion{
+			Type:         "noul",
+			Instructions: "Le dossier est actuellement en période de cooldown anti-spam. Ce nouveau développement est-il suffisamment majeur (nouveau chiffre clé, décision officielle, revirement ou démenti) pour casser le cooldown ?",
+		}
+	}
+
+	return q
+}
+
+// EvaluateArticleWithDecision2 transforme une réponse Decision 2 en TriageDecision.
+func EvaluateArticleWithDecision2(ctx context.Context, apiKey, model, input string, taxonomies map[string]string, hasThread, inCooldown bool) (*TriageDecision, error) {
+	questions := BuildTriageQuestions(taxonomies, hasThread, inCooldown)
+	resp, err := CallGeminiDecision2(ctx, apiKey, model, input, questions)
+	if err != nil {
+		return nil, err
+	}
+	return parseDecisionResponse(resp, model), nil
+}
+
+func parseDecisionResponse(resp *DecisionResponse, model string) *TriageDecision {
+	fits := resp.Answers["fits_editorial"]
+	dup := resp.Answers["is_duplicate"]
+	brk := resp.Answers["breaks_cooldown"]
+	contra := resp.Answers["has_contradiction"]
+	impact := resp.Answers["impact_score"]
+	action := resp.Answers["action"]
+	geo := resp.Answers["geo"]
+	tax := resp.Answers["taxonomy"]
+
+	// Convertit la rubrique 0..4 en échelle 0..100.
+	score100 := impact.Score * 25.0
+	if score100 < 0 {
+		score100 = 0
+	}
+	if score100 > 100 {
+		score100 = 100
+	}
+
+	chosenAction := strings.ToUpper(strings.TrimSpace(action.Choice))
+	switch chosenAction {
+	case "DROP", "MERGE_SILENT", "UPDATE_NOW", "PUBLISH_NOW", "QUEUE_SCHEDULE":
+	default:
+		if fits.Probability < 0.5 {
+			chosenAction = "DROP"
+		} else if dup.Probability >= 0.7 {
+			chosenAction = "MERGE_SILENT"
+		} else if score100 >= 85 {
+			chosenAction = "PUBLISH_NOW"
+		} else {
+			chosenAction = "QUEUE_SCHEDULE"
+		}
+	}
+
+	chosenGeo := strings.ToLower(strings.TrimSpace(geo.Choice))
+	if chosenGeo != "international" {
+		chosenGeo = "france"
+	}
+
+	if strings.TrimSpace(model) == "" {
+		model = defaultDecisionModel
+	}
+
+	return &TriageDecision{
+		FitsEditorial:    fits.Probability >= 0.5,
+		FitsProb:         fits.Probability,
+		IsDuplicate:      dup.Probability >= 0.65,
+		DuplicateProb:    dup.Probability,
+		BreaksCooldown:   brk.Probability >= 0.70,
+		HasContradiction: contra.Probability >= 0.65,
+		Score:            score100,
+		Confidence:       impact.Confidence,
+		Action:           chosenAction,
+		Geo:              chosenGeo,
+		Taxonomy:         strings.TrimSpace(tax.Choice),
+		ModelUsed:        model,
+	}
+}

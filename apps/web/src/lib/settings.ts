@@ -1,0 +1,200 @@
+import { getEnv } from './env';
+import type { SiteSettings, SocialLink, SupportConfig } from './types';
+
+export const DEFAULT_SOCIALS: SocialLink[] = [
+  {
+    id: 'qoefi',
+    label: 'qoe.fi',
+    handle: 'assez.qoe.fi',
+    url: 'https://assez.qoe.fi',
+    enabled: true,
+    description: 'Nos enquêtes complètes, notes de lecture et la dépêche par e-mail.',
+  },
+  {
+    id: 'instagram',
+    label: 'Instagram',
+    handle: '',
+    url: '',
+    enabled: true,
+    description: 'Nos décryptages en carrousels visuels et coulisses de la rédaction.',
+  },
+  {
+    id: 'bluesky',
+    label: 'Bluesky',
+    handle: '',
+    url: '',
+    enabled: true,
+    description: 'Nos fils d’actu, alertes et sources directes au fil de la journée.',
+  },
+  {
+    id: 'x',
+    label: 'X',
+    handle: '',
+    url: '',
+    enabled: true,
+    description: 'Suivre nos publications et réactions en temps réel.',
+  },
+];
+
+export const DEFAULT_SUPPORT_CONFIG: SupportConfig = {
+  mode: 'communaute',
+  eyebrow: 'Rejoindre L’Assez',
+  headline: 'Un journal indépendant, ça se porte ensemble.',
+  intro:
+    'Nos enquêtes sont en accès libre, sans pub ni actionnaire. Avant l’ouverture des abonnements, la meilleure manière de nous aider est de nous suivre, vous inscrire à la dépêche et partager nos articles.',
+  showSocials: true,
+  showNewsletter: true,
+  showShareBlock: true,
+  showBudget: false,
+  showFaq: true,
+};
+
+function isSafeHttpUrl(raw: string): boolean {
+  const clean = raw.trim().toLowerCase();
+  return clean.startsWith('https://') || clean.startsWith('http://');
+}
+
+const DEFAULT_SETTINGS: SiteSettings = {
+  mode: 'normal',
+  message:
+    'Une opération de maintenance est en cours sur nos serveurs. Le site reviendra rapidement.',
+  windowLabel: 'Reprise estimée prochainement',
+  disabledServices: [],
+  disabledCategories: [],
+  featuredSlugs: [],
+  banner: null,
+  socials: DEFAULT_SOCIALS,
+  support: DEFAULT_SUPPORT_CONFIG,
+};
+
+let cachedSettings: { value: SiteSettings; expiresAt: number } | null = null;
+
+function resolveSettingsUrl(): string {
+  const explicit = getEnv('LASSEZ_SETTINGS_URL', '').trim();
+  if (explicit) return explicit;
+  const studioUrl = getEnv('STUDIO_API_URL', '').trim().replace(/\/+$/, '');
+  if (studioUrl && !studioUrl.includes('studio.lassez.fr')) {
+    return `${studioUrl}/api/site/settings`;
+  }
+  return '';
+}
+
+export async function getSiteSettings(): Promise<SiteSettings> {
+  const envMode = getEnv('LASSEZ_MAINTENANCE_MODE', '').trim().toLowerCase();
+  if (
+    envMode === 'maintenance' ||
+    envMode === 'incident' ||
+    envMode === 'degrade'
+  ) {
+    return {
+      ...DEFAULT_SETTINGS,
+      mode: envMode,
+    };
+  }
+
+  if (cachedSettings && Date.now() < cachedSettings.expiresAt) {
+    return cachedSettings.value;
+  }
+
+  const settingsUrl = resolveSettingsUrl();
+  if (!settingsUrl) {
+    return DEFAULT_SETTINGS;
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 1200);
+  try {
+    const res = await fetch(settingsUrl, { signal: controller.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = (await res.json()) as Partial<SiteSettings>;
+    const value: SiteSettings = {
+      mode:
+        data.mode === 'maintenance' ||
+        data.mode === 'incident' ||
+        data.mode === 'degrade'
+          ? data.mode
+          : 'normal',
+      message: data.message || DEFAULT_SETTINGS.message,
+      windowLabel: data.windowLabel || DEFAULT_SETTINGS.windowLabel,
+      disabledServices: Array.isArray(data.disabledServices)
+        ? data.disabledServices.map((s) => String(s).toLowerCase())
+        : [],
+      disabledCategories: Array.isArray(data.disabledCategories)
+        ? data.disabledCategories.map((s) => String(s).toLowerCase())
+        : [],
+      featuredSlugs: Array.isArray(data.featuredSlugs)
+        ? data.featuredSlugs.map((s) => String(s).trim()).filter(Boolean).slice(0, 3)
+        : [],
+      banner: data.banner ?? null,
+      socials: Array.isArray(data.socials)
+        ? data.socials
+            .filter((s) => s && typeof s.label === 'string' && s.label.trim() !== '')
+            .map((s) => {
+              const rawUrl = String(s.url ?? '').trim();
+              return {
+                id: String(s.id || s.label).toLowerCase().trim(),
+                label: String(s.label).trim(),
+                handle: String(s.handle ?? '').trim(),
+                url: isSafeHttpUrl(rawUrl) ? rawUrl : '',
+                enabled: Boolean(s.enabled),
+                description: s.description ? String(s.description).trim() : '',
+              };
+            })
+        : DEFAULT_SOCIALS,
+      support:
+        data.support && typeof data.support === 'object'
+          ? {
+              mode:
+                data.support.mode === 'qoe_tiers' || data.support.mode === 'campagne'
+                  ? data.support.mode
+                  : 'communaute',
+              eyebrow: String(data.support.eyebrow || DEFAULT_SUPPORT_CONFIG.eyebrow).trim(),
+              headline: String(data.support.headline || DEFAULT_SUPPORT_CONFIG.headline).trim(),
+              intro: String(data.support.intro || DEFAULT_SUPPORT_CONFIG.intro).trim(),
+              showSocials: data.support.showSocials !== false,
+              showNewsletter: data.support.showNewsletter !== false,
+              showShareBlock: data.support.showShareBlock !== false,
+              showBudget: Boolean(data.support.showBudget),
+              showFaq: data.support.showFaq !== false,
+              campaignCtaLabel: data.support.campaignCtaLabel
+                ? String(data.support.campaignCtaLabel).trim()
+                : undefined,
+              campaignUrl:
+                data.support.campaignUrl && isSafeHttpUrl(String(data.support.campaignUrl))
+                  ? String(data.support.campaignUrl).trim()
+                  : undefined,
+              campaignNote: data.support.campaignNote
+                ? String(data.support.campaignNote).trim()
+                : undefined,
+            }
+          : DEFAULT_SUPPORT_CONFIG,
+      updatedAt: data.updatedAt,
+    };
+    cachedSettings = { value, expiresAt: Date.now() + 20_000 };
+    return value;
+  } catch {
+    return cachedSettings?.value ?? DEFAULT_SETTINGS;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export function getActiveSocials(settings?: SiteSettings | null): SocialLink[] {
+  const list = settings?.socials ?? DEFAULT_SOCIALS;
+  return list.filter((s) => s.enabled && s.url.trim() !== '' && isSafeHttpUrl(s.url));
+}
+
+export function isBannerActiveNow(settings: SiteSettings): boolean {
+  const b = settings.banner;
+  if (!b || !b.enabled || !b.text.trim()) return false;
+  const now = Date.now();
+  if (b.startsAt) {
+    const start = new Date(b.startsAt).getTime();
+    if (Number.isFinite(start) && now < start) return false;
+  }
+  if (b.endsAt) {
+    const end = new Date(b.endsAt).getTime();
+    if (Number.isFinite(end) && now > end) return false;
+  }
+  return true;
+}

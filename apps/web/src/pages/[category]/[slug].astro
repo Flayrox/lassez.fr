@@ -1,0 +1,74 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { SiteArticleIsland } from '@/components/site/SiteArticleIsland';
+import { getPublicPostBySlug, getRelatedPosts } from '@/lib/qoe';
+import { formatCategoryLabel } from '@/lib/site-helpers';
+
+const { category = 'article', slug = '' } = Astro.params;
+const post = await getPublicPostBySlug(slug);
+
+if (!post) {
+  Astro.response.status = 404;
+  return Astro.rewrite('/404');
+}
+
+const relatedPosts = await getRelatedPosts(post, 3);
+const siteUrl = 'https://lassez.fr';
+const pageUrl = `${siteUrl}/${category}/${post.slug}`;
+const catLabel = formatCategoryLabel(category, post.categories[0]?.name);
+const imageUrl =
+  post.featuredImage?.url ||
+  `${siteUrl}/api/og?title=${encodeURIComponent(post.title)}&category=${encodeURIComponent(catLabel)}`;
+const description = post.excerpt || "Enquête publiée sur L'Assez.";
+const publishedTime = post.publishedAt || post.createdAt;
+const modifiedTime = post.updatedAt || publishedTime;
+
+const breadcrumbLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'À la une', item: siteUrl },
+    { '@type': 'ListItem', position: 2, name: catLabel, item: `${siteUrl}/${category}` },
+    { '@type': 'ListItem', position: 3, name: post.title, item: pageUrl },
+  ],
+};
+
+const articleLd = {
+  '@context': 'https://schema.org',
+  '@type': 'NewsArticle',
+  mainEntityOfPage: {
+    '@type': 'WebPage',
+    '@id': pageUrl,
+  },
+  url: pageUrl,
+  headline: post.title,
+  image: [imageUrl],
+  datePublished: publishedTime,
+  dateModified: modifiedTime,
+  articleSection: catLabel,
+  inLanguage: 'fr-FR',
+  isAccessibleForFree: !post.isPremium,
+  author: [{ '@type': 'Person', name: post.author?.name || 'La rédaction' }],
+  publisher: {
+    '@type': 'Organization',
+    name: "L'Assez",
+    logo: { '@type': 'ImageObject', url: `${siteUrl}/favicon-mascot.svg` },
+  },
+  description,
+};
+---
+
+<BaseLayout
+  title={`${post.title} | L'Assez`}
+  description={description}
+  canonical={pageUrl}
+  ogImage={imageUrl}
+  ogImageAlt={post.title}
+  ogType="article"
+  publishedTime={publishedTime}
+  modifiedTime={modifiedTime}
+  articleSection={catLabel}
+  extraJsonLd={[breadcrumbLd, articleLd]}
+>
+  <SiteArticleIsland client:load post={post} relatedPosts={relatedPosts} />
+</BaseLayout>

@@ -1,0 +1,44 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { SiteCategoryIsland } from '@/components/site/SiteCategoryIsland';
+import { getPublicCategories, getPublicPosts } from '@/lib/qoe';
+
+const [categories, postsRes] = await Promise.all([
+  getPublicCategories(),
+  getPublicPosts({ limit: 12 }),
+]);
+
+const collectionLd = {
+  '@context': 'https://schema.org',
+  '@type': 'CollectionPage',
+  name: "Enquêtes — L'Assez",
+  url: 'https://lassez.fr/enquetes',
+  inLanguage: 'fr-FR',
+};
+const breadcrumbLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'À la une', item: 'https://lassez.fr' },
+    { '@type': 'ListItem', position: 2, name: 'Enquêtes', item: 'https://lassez.fr/enquetes' },
+  ],
+};
+---
+
+<BaseLayout
+  title="Enquêtes | L'Assez"
+  description="Tous les articles, reportages et dossiers publiés par la rédaction de L'Assez."
+  articleSection="Enquêtes"
+  extraJsonLd={[collectionLd, breadcrumbLd]}
+>
+  <SiteCategoryIsland
+    client:load
+    activeSlug="enquetes"
+    title="Enquêtes"
+    description="Tous les articles, reportages et dossiers publiés par la rédaction de L’Assez."
+    categories={categories}
+    initialPosts={postsRes.docs}
+    totalDocs={postsRes.totalDocs}
+    categoryFilterSlug={null}
+  />
+</BaseLayout>

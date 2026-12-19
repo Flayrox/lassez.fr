@@ -1,0 +1,14 @@
+---
+import { getPublicPostBySlug } from '@/lib/qoe';
+import { getArticleUrl } from '@/lib/getArticleUrl';
+
+const { slug = '' } = Astro.params;
+const post = await getPublicPostBySlug(slug);
+
+if (!post) {
+  Astro.response.status = 404;
+  return Astro.rewrite('/404');
+}
+
+return Astro.redirect(getArticleUrl(post), 301);
+---

@@ -1,0 +1,117 @@
+FAIL  /da-preview/sans-cadre/podcasts  button with no accessible name
+FAIL  /da-preview/sans-cadre/podcasts  button with no accessible name
+FAIL  /da-preview/sans-cadre/podcasts  button with no accessible name
+FAIL  /da-preview/atelier           no <main> landmark
+FAIL  /da-preview                   link with no accessible name: #une
+WARN  /da-preview/sans-cadre        no canonical link
+WARN  /da-preview/sans-cadre        missing og:title
+WARN  /da-preview/sans-cadre        missing og:description
+WARN  /da-preview/sans-cadre        missing og:image
+WARN  /da-preview/sans-cadre        missing twitter:card
+WARN  /da-preview/sans-cadre        no favicon link
+WARN  /da-preview/sans-cadre        img without width/height (layout shift): /da-preview/img/hero-collage.jpg
+WARN  /da-preview/sans-cadre        img without width/height (layout shift): /da-preview/img/paris-defense.jpg
+WARN  /da-preview/sans-cadre        img without width/height (layout shift): /da-preview/img/hero-collage.jpg
+WARN  /da-preview/sans-cadre        img without width/height (layout shift): /da-preview/img/ministry-duotone.jpg
+WARN  /da-preview/sans-cadre        1 em/en dash(es) in visible text (read as AI tell; rewrite)
+WARN  /da-preview/sans-cadre/rubrique  no canonical link
+WARN  /da-preview/sans-cadre/rubrique  missing og:title
+WARN  /da-preview/sans-cadre/rubrique  missing og:description
+WARN  /da-preview/sans-cadre/rubrique  missing og:image
+WARN  /da-preview/sans-cadre/rubrique  missing twitter:card
+WARN  /da-preview/sans-cadre/rubrique  no favicon link
+WARN  /da-preview/sans-cadre/rubrique  img without width/height (layout shift): /da-preview/img/hero-collage.jpg
+WARN  /da-preview/sans-cadre/rubrique  img without width/height (layout shift): /da-preview/img/paris-defense.jpg
+WARN  /da-preview/sans-cadre/rubrique  img without width/height (layout shift): /da-preview/img/ministry-duotone.jpg
+WARN  /da-preview/sans-cadre/rubrique  img without width/height (layout shift): /da-preview/img/hero-collage.jpg
+WARN  /da-preview/sans-cadre/rubrique  img without width/height (layout shift): /da-preview/img/paris-defense.jpg
+WARN  /da-preview/sans-cadre/rubrique  img without width/height (layout shift): /da-preview/img/ministry-duotone.jpg
+WARN  /da-preview/sans-cadre/article  no canonical link
+WARN  /da-preview/sans-cadre/article  missing og:title
+WARN  /da-preview/sans-cadre/article  missing og:description
+WARN  /da-preview/sans-cadre/article  missing og:image
+WARN  /da-preview/sans-cadre/article  missing twitter:card
+WARN  /da-preview/sans-cadre/article  no favicon link
+WARN  /da-preview/sans-cadre/article  img without width/height (layout shift): /da-preview/img/hero-collage.jpg
+WARN  /da-preview/sans-cadre/article  img without width/height (layout shift): /da-preview/img/ministry-duotone.jpg
+WARN  /da-preview/sans-cadre/article  img without width/height (layout shift): /da-preview/img/paris-defense.jpg
+WARN  /da-preview/sans-cadre/article  img without width/height (layout shift): /da-preview/img/hero-collage.jpg
+WARN  /da-preview/sans-cadre/article  img without width/height (layout shift): /da-preview/img/ministry-duotone.jpg
+WARN  /da-preview/sans-cadre/article  img without width/height (layout shift): /da-preview/img/paris-defense.jpg
+WARN  /da-preview/sans-cadre/article  img without width/height (layout shift): /da-preview/img/ministry-duotone.jpg
+WARN  /da-preview/sans-cadre/article  img without width/height (layout shift): /da-preview/img/hero-collage.jpg
+WARN  /da-preview/sans-cadre/article  6 em/en dash(es) in visible text (read as AI tell; rewrite)
+WARN  /da-preview/sans-cadre/article  sentence repeated 2x: "Droit de passage attribué à un train sur une portion précise du réseau"
+WARN  /da-preview/sans-cadre/article  sentence repeated 2x: "La nuit, ces sillons sont prioritairement réservés aux chantiers de ma"
+WARN  /da-preview/sans-cadre/podcasts  no canonical link
+WARN  /da-preview/sans-cadre/podcasts  missing og:title
+WARN  /da-preview/sans-cadre/podcasts  missing og:description
+WARN  /da-preview/sans-cadre/podcasts  missing og:image
+WARN  /da-preview/sans-cadre/podcasts  missing twitter:card
+WARN  /da-preview/sans-cadre/podcasts  no favicon link
+WARN  /da-preview/sans-cadre/podcasts  img without width/height (layout shift): /da-preview/img/hero-collage.jpg
+WARN  /da-preview/sans-cadre/podcasts  img without width/height (layout shift): /da-preview/img/paris-defense.jpg
+WARN  /da-preview/sans-cadre/podcasts  img without width/height (layout shift): /da-preview/img/ministry-duotone.jpg
+WARN  /da-preview/sans-cadre/podcasts  img without width/height (layout shift): /da-preview/img/hero-collage.jpg
+WARN  /da-preview/sans-cadre/podcasts  1 em/en dash(es) in visible text (read as AI tell; rewrite)
+WARN  /da-preview/atelier           no canonical link
+WARN  /da-preview/atelier           missing og:title
+WARN  /da-preview/atelier           missing og:description
+WARN  /da-preview/atelier           missing og:image
+WARN  /da-preview/atelier           missing twitter:card
+WARN  /da-preview/atelier           no favicon link
+WARN  /da-preview/atelier           img without width/height (layout shift): /da-preview/img/hero-collage.jpg
+WARN  /da-preview/atelier           img without width/height (layout shift): /da-preview/img/paris-defense.jpg
+WARN  /da-preview/atelier           img without width/height (layout shift): /da-preview/img/ministry-duotone.jpg
+WARN  /da-preview/atelier           2 em/en dash(es) in visible text (read as AI tell; rewrite)
+WARN  /da-preview                   no canonical link
+WARN  /da-preview                   missing og:title
+WARN  /da-preview                   missing og:description
+WARN  /da-preview                   missing og:image
+WARN  /da-preview                   missing twitter:card
+WARN  /da-preview                   no favicon link
+WARN  /da-preview                   img without width/height (layout shift): /da-preview/img/ministry-duotone.jpg
+WARN  /da-preview                   img without width/height (layout shift): /da-preview/img/paris-defense.jpg
+WARN  /da-preview                   img without width/height (layout shift): /da-preview/img/hero-collage.jpg
+WARN  /da-preview                   img without width/height (layout shift): /da-preview/img/hero-collage.jpg
+WARN  /da-preview                   img without width/height (layout shift): /da-preview/img/paris-defense.jpg
+WARN  /da-preview                   img without width/height (layout shift): /da-preview/img/ministry-duotone.jpg
+WARN  /da-preview                   img without width/height (layout shift): /da-preview/img/ministry-duotone.jpg
+WARN  /da-preview                   img without width/height (layout shift): /da-preview/img/paris-defense.jpg
+WARN  /da-preview                   img without width/height (layout shift): /da-preview/img/hero-collage.jpg
+WARN  /da-preview                   img without width/height (layout shift): /da-preview/img/paris-defense.jpg
+WARN  /da-preview                   img without width/height (layout shift): /da-preview/img/ministry-duotone.jpg
+WARN  /da-preview/lab               no canonical link
+WARN  /da-preview/lab               missing og:title
+WARN  /da-preview/lab               missing og:description
+WARN  /da-preview/lab               missing og:image
+WARN  /da-preview/lab               missing twitter:card
+WARN  /da-preview/lab               no favicon link
+WARN  site                          404 page has no <h1> (design it: a way back, in the site voice)
+WARN  site                          no valid JSON-LD on any page (Person, Organization or WebSite)
+WARN  /da-preview/sans-cadre        image 546 KB: /da-preview/img/hero-collage.jpg (compress, AVIF/WebP, smaller variant)
+WARN  /da-preview/sans-cadre        image 850 KB: /da-preview/img/paris-defense.jpg (compress, AVIF/WebP, smaller variant)
+WARN  /da-preview/sans-cadre        image 768 KB: /da-preview/img/ministry-duotone.jpg (compress, AVIF/WebP, smaller variant)
+WARN  /da-preview/sans-cadre        JS 318 KB gzipped (aim < 300 KB; lazy-load heavy libraries)
+WARN  /da-preview/sans-cadre/rubrique  image 546 KB: /da-preview/img/hero-collage.jpg (compress, AVIF/WebP, smaller variant)
+WARN  /da-preview/sans-cadre/rubrique  image 850 KB: /da-preview/img/paris-defense.jpg (compress, AVIF/WebP, smaller variant)
+WARN  /da-preview/sans-cadre/rubrique  image 768 KB: /da-preview/img/ministry-duotone.jpg (compress, AVIF/WebP, smaller variant)
+WARN  /da-preview/sans-cadre/rubrique  JS 315 KB gzipped (aim < 300 KB; lazy-load heavy libraries)
+WARN  /da-preview/sans-cadre/article  image 546 KB: /da-preview/img/hero-collage.jpg (compress, AVIF/WebP, smaller variant)
+WARN  /da-preview/sans-cadre/article  image 768 KB: /da-preview/img/ministry-duotone.jpg (compress, AVIF/WebP, smaller variant)
+WARN  /da-preview/sans-cadre/article  image 850 KB: /da-preview/img/paris-defense.jpg (compress, AVIF/WebP, smaller variant)
+WARN  /da-preview/sans-cadre/article  JS 315 KB gzipped (aim < 300 KB; lazy-load heavy libraries)
+WARN  /da-preview/sans-cadre/podcasts  image 546 KB: /da-preview/img/hero-collage.jpg (compress, AVIF/WebP, smaller variant)
+WARN  /da-preview/sans-cadre/podcasts  image 850 KB: /da-preview/img/paris-defense.jpg (compress, AVIF/WebP, smaller variant)
+WARN  /da-preview/sans-cadre/podcasts  image 768 KB: /da-preview/img/ministry-duotone.jpg (compress, AVIF/WebP, smaller variant)
+WARN  /da-preview/sans-cadre/podcasts  JS 315 KB gzipped (aim < 300 KB; lazy-load heavy libraries)
+WARN  /da-preview/atelier           image 546 KB: /da-preview/img/hero-collage.jpg (compress, AVIF/WebP, smaller variant)
+WARN  /da-preview/atelier           image 850 KB: /da-preview/img/paris-defense.jpg (compress, AVIF/WebP, smaller variant)
+WARN  /da-preview/atelier           image 768 KB: /da-preview/img/ministry-duotone.jpg (compress, AVIF/WebP, smaller variant)
+WARN  /da-preview                   image 768 KB: /da-preview/img/ministry-duotone.jpg (compress, AVIF/WebP, smaller variant)
+WARN  /da-preview                   image 850 KB: /da-preview/img/paris-defense.jpg (compress, AVIF/WebP, smaller variant)
+WARN  /da-preview                   image 546 KB: /da-preview/img/hero-collage.jpg (compress, AVIF/WebP, smaller variant)
+
+7 pages crawled from http://localhost:4400/da-preview/sans-cadre
+heaviest page /da-preview/sans-cadre: ~2631 KB | html 16 | JS 318 (gz) | CSS 20 (gz) | fonts 113 | images 2163
+5 FAIL, 108 WARN

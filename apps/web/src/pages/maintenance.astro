@@ -1,0 +1,25 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { SiteMaintenanceIsland } from '@/components/site/SiteMaintenanceIsland';
+import { getSiteSettings } from '@/lib/settings';
+
+const settings = await getSiteSettings();
+const initialMode =
+  settings.mode === 'incident' || settings.mode === 'degrade'
+    ? settings.mode
+    : 'maintenance';
+---
+
+<BaseLayout
+  title="Disponibilité et maintenance | L'Assez"
+  description="État des services et continuité éditoriale de L'Assez."
+  minimalLayout
+  noindex
+>
+  <SiteMaintenanceIsland
+    client:load
+    initialMode={initialMode}
+    customMessage={settings.mode !== 'normal' ? settings.message : undefined}
+    customWindow={settings.mode !== 'normal' ? settings.windowLabel : undefined}
+  />
+</BaseLayout>

@@ -144,6 +144,7 @@ func newInstance(m config.PipelineMeta, all []config.PipelineMeta, daemonRoot, r
 	if err != nil {
 		log.Fatalf("[Daemon:%s] 💥 SQLite indisponible (%s) : %v", m.ID, dbPath, err)
 	}
+	nodes.AttachQuotaStore(client)
 
 	// Logger : fichier dédié par instance (logs/daemon-<id>.log).
 	resolver.Invalidate()

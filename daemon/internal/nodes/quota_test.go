@@ -1,6 +1,29 @@
 package nodes
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
+
+type memQuotaStore struct {
+	data map[string]map[string]int
+}
+
+func (m *memQuotaStore) GetQuotaUsage(day string) (map[string]int, error) {
+	out := map[string]int{}
+	for k, v := range m.data[day] {
+		out[k] = v
+	}
+	return out, nil
+}
+
+func (m *memQuotaStore) SetQuotaUsage(day string, keyIndex int, model string, count int) error {
+	if m.data[day] == nil {
+		m.data[day] = map[string]int{}
+	}
+	m.data[day][fmt.Sprintf("%d:%s", keyIndex, model)] = count
+	return nil
+}
 
 func TestQuotaPool4KeysHeliumHydrogenFlashOrder(t *testing.T) {
 	keys := []NamedAPIKey{
@@ -14,7 +37,7 @@ func TestQuotaPool4KeysHeliumHydrogenFlashOrder(t *testing.T) {
 	}
 
 	qt := &quotaTracker{
-		day:      utcDayNow(),
+		day:      ptDayNow(),
 		counts:   map[string]int{},
 		limiters: map[string]*geminiRateLimiter{},
 	}
@@ -57,7 +80,7 @@ func TestQuotaPool4KeysHeliumHydrogenFlashOrder(t *testing.T) {
 
 	// Bascule clé #1 -> clé #2 sur Helium si 429
 	qt2 := &quotaTracker{
-		day:      utcDayNow(),
+		day:      ptDayNow(),
 		counts:   map[string]int{},
 		limiters: map[string]*geminiRateLimiter{},
 	}
@@ -65,5 +88,24 @@ func TestQuotaPool4KeysHeliumHydrogenFlashOrder(t *testing.T) {
 	slot, ok := qt2.pickEditorialSlot(keys, "gemini-helium")
 	if !ok || slot.Model != "gemini-helium" || slot.Key.Index != 2 {
 		t.Fatalf("après markExhaustedKey(1, helium), attendu clé #2 · helium, obtenu %+v", slot)
+	}
+}
+
+func TestQuotaPersistenceReload(t *testing.T) {
+	ms := &memQuotaStore{data: map[string]map[string]int{}}
+	keys := []NamedAPIKey{{Index: 1, Key: "k1"}, {Index: 2, Key: "k2"}}
+
+	qt1 := &quotaTracker{counts: map[string]int{}, limiters: map[string]*geminiRateLimiter{}}
+	qt1.attachStore(ms)
+	for i := 0; i < 20; i++ {
+		qt1.consumeKey(1, "gemini-helium")
+	}
+
+	// Simule un redémarrage du daemon : nouveau tracker rechargé depuis le store.
+	qt2 := &quotaTracker{counts: map[string]int{}, limiters: map[string]*geminiRateLimiter{}}
+	qt2.attachStore(ms)
+	slot, ok := qt2.pickEditorialSlot(keys, "gemini-helium")
+	if !ok || slot.Key.Index != 2 || slot.Model != "gemini-helium" {
+		t.Fatalf("après reload, attendu clé #2 · helium (clé #1 épuisée), obtenu %+v (ok=%v)", slot, ok)
 	}
 }

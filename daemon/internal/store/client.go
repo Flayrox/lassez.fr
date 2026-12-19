@@ -297,6 +297,15 @@ func (c *Client) migrate() error {
 			updated_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_threads_status ON daemon_story_threads(status, updated_at DESC)`,
+		// Suivi persistant des quotas quotidiens Gemini par (jour Pacific Time, clé #i, modèle).
+		`CREATE TABLE IF NOT EXISTS daemon_quota_usage (
+			day TEXT NOT NULL,
+			key_index INTEGER NOT NULL,
+			model TEXT NOT NULL,
+			count INTEGER NOT NULL DEFAULT 0,
+			updated_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+			PRIMARY KEY (day, key_index, model)
+		)`,
 	}
 	for _, s := range stmts {
 		if _, err := c.db.Exec(s); err != nil {

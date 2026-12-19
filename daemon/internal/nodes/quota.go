@@ -2,10 +2,24 @@ package nodes
 
 import (
 	"fmt"
+	"log"
 	"strings"
 	"sync"
 	"time"
 )
+
+// QuotaStore persiste les compteurs quotidiens Gemini (ex: SQLite).
+type QuotaStore interface {
+	GetQuotaUsage(day string) (map[string]int, error)
+	SetQuotaUsage(day string, keyIndex int, model string, count int) error
+}
+
+var pacificLoc = func() *time.Location {
+	if loc, err := time.LoadLocation("America/Los_Angeles"); err == nil {
+		return loc
+	}
+	return time.FixedZone("PST", -8*3600)
+}()
 
 // modelQuota définit les garde-fous prudents sous les plafonds réels AI Studio.
 type modelQuota struct {
@@ -45,8 +59,9 @@ type quotaSlot struct {
 type quotaTracker struct {
 	mu       sync.Mutex
 	day      string
-	counts   map[string]int // "keyIdx:model" -> nb d'appels du jour (UTC)
+	counts   map[string]int // "keyIdx:model" -> nb d'appels du jour (Pacific Time)
 	limiters map[string]*geminiRateLimiter
+	store    QuotaStore
 }
 
 var globalQuota = &quotaTracker{
@@ -54,8 +69,30 @@ var globalQuota = &quotaTracker{
 	limiters: map[string]*geminiRateLimiter{},
 }
 
-func utcDayNow() string {
-	return time.Now().UTC().Format("2006-01-02")
+// AttachQuotaStore branche la persistance SQLite et recharge les compteurs du jour.
+func AttachQuotaStore(st QuotaStore) {
+	globalQuota.attachStore(st)
+}
+
+func (q *quotaTracker) attachStore(st QuotaStore) {
+	if st == nil {
+		return
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.store = st
+	q.day = ptDayNow()
+	if loaded, err := st.GetQuotaUsage(q.day); err == nil {
+		q.counts = loaded
+		log.Printf("[Quota] 💾 Compteurs du jour %s (Pacific Time) rechargés depuis SQLite (%d entrée(s)).", q.day, len(loaded))
+	} else {
+		log.Printf("[Quota] ⚠️ Lecture compteurs SQLite impossible : %v", err)
+	}
+}
+
+// ptDayNow retourne la date courante en heure du Pacifique (reset officiel Google RPD).
+func ptDayNow() string {
+	return time.Now().In(pacificLoc).Format("2006-01-02")
 }
 
 func slotKey(keyIndex int, model string) string {
@@ -63,10 +100,15 @@ func slotKey(keyIndex int, model string) string {
 }
 
 func (q *quotaTracker) resetIfNewDayLocked() {
-	today := utcDayNow()
+	today := ptDayNow()
 	if q.day != today {
 		q.day = today
 		q.counts = map[string]int{}
+		if q.store != nil {
+			if loaded, err := q.store.GetQuotaUsage(today); err == nil {
+				q.counts = loaded
+			}
+		}
 	}
 }
 
@@ -99,16 +141,24 @@ func (q *quotaTracker) consumeKey(keyIndex int, model string) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.resetIfNewDayLocked()
-	sk := slotKey(keyIndex, model)
+	normModel := strings.ToLower(strings.TrimSpace(model))
+	sk := slotKey(keyIndex, normModel)
 	q.counts[sk]++
+	if q.store != nil {
+		_ = q.store.SetQuotaUsage(q.day, keyIndex, normModel, q.counts[sk])
+	}
 }
 
 func (q *quotaTracker) markExhaustedKey(keyIndex int, model string) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.resetIfNewDayLocked()
-	sk := slotKey(keyIndex, model)
-	q.counts[sk] = q.quotaFor(model).RPD
+	normModel := strings.ToLower(strings.TrimSpace(model))
+	sk := slotKey(keyIndex, normModel)
+	q.counts[sk] = q.quotaFor(normModel).RPD
+	if q.store != nil {
+		_ = q.store.SetQuotaUsage(q.day, keyIndex, normModel, q.counts[sk])
+	}
 }
 
 // pickEditorialSlot choisit le meilleur couple (clé #i, modèle) disponible :

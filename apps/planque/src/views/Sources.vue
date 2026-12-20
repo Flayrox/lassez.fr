@@ -1,27 +1,32 @@
 <template>
   <div :class="props.embedded ? 'space-y-3' : 'space-y-5'">
-    <div class="flex items-center justify-end gap-2 flex-wrap">
-      <Button variant="ghost" size="sm" class="h-7 px-2.5 text-xs" @click="importOpen = true"><DownloadIcon class="size-3.5 mr-1" /> Importer</Button>
-      <Button variant="ghost" size="sm" class="h-7 px-2.5 text-xs" :class="editMode ? 'text-emerald-400' : ''" @click="editMode = !editMode">
-        <PencilIcon class="size-3.5 mr-1" /> {{ editMode ? 'Terminer' : 'Éditer' }}
+    <div class="flex flex-wrap items-center justify-end gap-1.5">
+      <Button variant="ghost" size="sm" @click="importOpen = true"><DownloadIcon class="size-3.5" /> Importer</Button>
+      <Button variant="ghost" size="sm" :class="editMode ? 'text-emerald-400' : ''" @click="editMode = !editMode">
+        <PencilIcon class="size-3.5" /> {{ editMode ? 'Terminer' : 'Éditer' }}
       </Button>
-      <Button variant="outline" size="sm" class="h-7 px-2.5 text-xs" :disabled="testingAll" @click="testAllSources">
-        <RadioIcon class="size-3.5 mr-1" /> {{ testingAll ? `${bulkTest?.done ?? 0}/${bulkTest?.total ?? 0}` : 'Tester' }}
+      <Button variant="outline" size="sm" :disabled="testingAll" @click="testAllSources">
+        <RadioIcon class="size-3.5" /> {{ testingAll ? `${bulkTest?.done ?? 0}/${bulkTest?.total ?? 0}` : 'Tester' }}
       </Button>
-      <Button size="sm" class="h-7 px-3 text-xs" @click="startAdd">+ Ajouter</Button>
+      <Button size="sm" @click="startAdd">+ Ajouter</Button>
     </div>
 
-    <div class="overflow-hidden rounded-lg border border-border bg-background">
+    <div class="overflow-hidden rounded-md border border-border bg-background">
       <!-- Toolbar -->
-      <div class="flex flex-wrap items-center gap-2" :class="props.embedded ? 'px-3 py-2.5' : 'px-4 py-3'">
-        <div class="border-input bg-input/30 flex h-8 max-w-xs flex-1 items-center gap-2 rounded-lg border px-2.5 transition-colors focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/40">
-          <SearchIcon class="text-muted-foreground size-3.5" />
-          <input v-model="search" placeholder="Rechercher une source…" class="placeholder:text-muted-foreground w-full bg-transparent text-xs outline-none" />
+      <div class="flex flex-wrap items-center gap-2" :class="props.embedded ? 'px-3 py-2' : 'px-4 py-2.5'">
+        <div class="flex h-7 max-w-xs flex-1 items-center gap-2 rounded-md border border-input bg-input/25 px-2.5 transition-colors focus-within:border-ring focus-within:ring-1 focus-within:ring-ring">
+          <SearchIcon class="size-3.5 text-muted-foreground" />
+          <input v-model="search" placeholder="Rechercher une source…" class="w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground" />
         </div>
-        <div class="bg-input/30 border-input flex overflow-hidden rounded-lg border">
-          <button v-for="f in trustFilters" :key="f.key" @click="trustFilter = f.key"
-            class="inline-flex h-8 items-center gap-1.5 px-2.5 text-[11px] font-medium transition-colors cursor-pointer"
-            :class="trustFilter === f.key ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'">
+        <div class="flex h-7 items-center overflow-hidden rounded-md border border-input bg-input/25 p-0.5">
+          <button
+            v-for="f in trustFilters"
+            :key="f.key"
+            type="button"
+            class="inline-flex h-6 items-center gap-1.5 rounded-sm px-2 text-[11px] font-medium cursor-pointer transition-all duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            :class="trustFilter === f.key ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'"
+            @click="trustFilter = f.key"
+          >
             <span v-if="f.key !== 'all'" class="size-1.5 rounded-full" :class="dotClass(f.key)"></span>{{ f.label }}
           </button>
         </div>
@@ -51,7 +56,7 @@
             <td colspan="6" class="py-2 pl-4 pr-4">
               <div class="flex items-center gap-2">
                 <input ref="addInput" v-model="newUrl" placeholder="https://exemple.com/rss (Entrée pour valider)"
-                  class="border-input placeholder:text-muted-foreground h-8 flex-1 min-w-0 rounded-lg border bg-transparent px-2.5 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                  class="h-8 min-w-0 flex-1 rounded-md border border-input bg-transparent px-2.5 font-mono text-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring"
                   @keydown.enter="confirmAdd" @keydown.esc="adding = false" />
                 <span v-if="newUrl.trim() && !duplicateError" class="text-muted-foreground shrink-0 whitespace-nowrap text-[11px]">
                   <span class="inline-block size-2 rounded-full align-middle" :class="dotClass(detectTrust(newUrl))"></span>
@@ -66,10 +71,10 @@
           <tr v-for="s in filtered" :key="s.id" class="hover:bg-muted/50 focus-within:bg-muted/30 group border-b border-border/50 transition-colors" :class="editMode ? 'bg-emerald-500/5' : ''">
             <!-- Trust dot : clic pour cycler -->
             <td class="py-2 pl-4">
-              <button @click="cycleTrust(s.id)" :title="`Fiabilité ${trustLabel(s.trust)} — cliquer pour changer`"
-                class="hover:bg-muted inline-flex items-center gap-1.5 rounded px-1.5 py-0.5 transition-colors">
+              <button type="button" @click="cycleTrust(s.id)" :title="`Fiabilité ${trustLabel(s.trust)} · cliquer pour changer`"
+                class="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 cursor-pointer transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
                 <span class="size-2 rounded-full" :class="dotClass(s.trust)"></span>
-                <span class="text-muted-foreground text-[11px] capitalize">{{ trustLabel(s.trust) }}</span>
+                <span class="text-[11px] capitalize text-muted-foreground">{{ trustLabel(s.trust) }}</span>
               </button>
             </td>
             <td class="min-w-0 py-2.5 pr-3">
@@ -78,7 +83,7 @@
                 :value="s.url"
                 @input="setUrl(s.id, ($event.target as HTMLInputElement).value)"
                 placeholder="https://…"
-                class="border-input placeholder:text-muted-foreground h-7 w-full rounded-lg border bg-transparent px-2 font-mono text-xs outline-none focus-visible:border-ring"
+                class="h-7 w-full rounded-md border border-input bg-transparent px-2 font-mono text-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring"
               />
               <template v-else>
                 <p class="truncate text-xs font-medium" :title="hostOf(s.url)">{{ hostOf(s.url) }}</p>
@@ -123,9 +128,9 @@
         </tbody>
       </table>
 
-      <div v-if="filtered.length === 0" class="py-14 text-center">
+      <div v-if="filtered.length === 0" class="m-3 rounded-md border border-dashed border-border/70 py-14 text-center">
         <p class="text-sm font-medium">Aucune source</p>
-        <p class="text-muted-foreground mt-1 text-xs">Ajoute des flux RSS ou importe une liste d'un coup.</p>
+        <p class="mt-1 text-xs text-muted-foreground">Ajoute des flux RSS ou importe une liste d’un coup.</p>
         <Button size="sm" class="mt-4" @click="startAdd">+ Ajouter une source</Button>
       </div>
     </div>
@@ -505,7 +510,7 @@ function healthTitle(url: string): string {
   const h = store.sourceHealth[url]
   if (!h) return 'Aucune donnée du daemon'
   const lines = [
-    `Dernier check : ${h.last_check_at ? new Date(h.last_check_at).toLocaleString('fr-FR') : '—'}`,
+    `Dernier check : ${h.last_check_at ? new Date(h.last_check_at).toLocaleString('fr-FR') : 'n/d'}`,
     h.last_status ? `Statut : ${h.last_status}` : '',
     h.last_error ? `Erreur : ${h.last_error}` : '',
   ]

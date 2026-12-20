@@ -1,5 +1,7 @@
 ---
 import BaseLayout from '@/layouts/BaseLayout.astro';
+import { CesureButton } from '@/components/lassez/FinalButtons';
+import { LassezApostropheWalker } from '@/components/lassez/LassezSigneEnMarche';
 ---
 
 <BaseLayout
@@ -7,29 +9,36 @@ import BaseLayout from '@/layouts/BaseLayout.astro';
   description="Les entretiens et formats audio de L'Assez arrivent bientôt."
   articleSection="Podcasts"
 >
-  <div class="max-w-[820px] mx-auto px-5 sm:px-8 pt-12 pb-24 space-y-8">
-    <header class="space-y-4 border-b border-[#0B0B0D]/15 pb-8">
-      <h1 class="font-display font-black text-4xl sm:text-5xl leading-[0.98] tracking-[-0.03em] text-[#0B0B0D]">
-        Podcasts
-      </h1>
-      <p class="text-base sm:text-lg leading-relaxed text-[#45454B]">
-        Les entretiens et formats audio de la rédaction arrivent bientôt. En attendant, retrouvez nos articles et le flux RSS.
-      </p>
+  <div class="max-w-[920px] mx-auto px-5 sm:px-8 pt-12 pb-24 space-y-10">
+    <header class="grid grid-cols-1 sm:grid-cols-12 gap-8 items-center border-b-2 border-[#0B0B0D] pb-10">
+      <div class="sm:col-span-8 space-y-4">
+        <p class="text-xs font-bold text-[#C81700]">
+          À venir
+        </p>
+        <h1 class="font-display font-black text-4xl sm:text-5xl leading-[0.98] tracking-[-0.03em] text-[#0B0B0D]">
+          Podcasts
+        </h1>
+        <p class="text-base sm:text-lg leading-relaxed text-[#45454B]">
+          Les entretiens et formats audio de la rédaction arrivent bientôt. En attendant, retrouvez nos articles et le flux RSS.
+        </p>
+      </div>
+
+      <div class="sm:col-span-4 flex sm:justify-end">
+        <div class="bg-[#EDEBE4] px-7 py-6 inline-flex items-center justify-center">
+          <LassezApostropheWalker
+            client:visible
+            size={108}
+            mode="sprint"
+            trackPointer
+            interactive
+          />
+        </div>
+      </div>
     </header>
 
-    <div class="flex flex-wrap items-center gap-6 text-sm font-bold">
-      <a
-        href="/enquetes"
-        class="text-[#C81700] hover:underline underline-offset-4"
-      >
-        Lire nos articles
-      </a>
-      <a
-        href="/rss.xml"
-        class="text-[#0B0B0D] hover:text-[#C81700] hover:underline underline-offset-4"
-      >
-        Flux RSS
-      </a>
-    </div>
+    <section class="flex flex-wrap items-center gap-3">
+      <CesureButton client:visible label="Lire nos articles" href="/enquetes" variant="primary" />
+      <CesureButton client:visible label="Flux RSS" href="/rss.xml" variant="outline" />
+    </section>
   </div>
 </BaseLayout>

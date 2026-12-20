@@ -3,12 +3,12 @@
 <template>
   <div class="space-y-6">
     <!-- 4 onglets underline plats -->
-    <div class="flex items-center gap-5 border-b text-xs font-medium overflow-x-auto">
+    <div class="flex items-center gap-5 overflow-x-auto border-b text-xs font-medium">
       <button
         v-for="t in TABS"
         :key="t.key"
         type="button"
-        class="relative pb-2.5 transition-colors cursor-pointer whitespace-nowrap"
+        class="relative rounded-t-sm pb-2.5 whitespace-nowrap cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         :class="activeTab === t.key ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'"
         @click="activeTab = t.key"
       >
@@ -538,7 +538,7 @@
               v-for="p in PLATFORMS"
               :key="p.key"
               type="button"
-              class="rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors cursor-pointer"
+              class="rounded-md border px-2 py-0.5 text-[10px] font-medium cursor-pointer transition-all duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               :class="matrixOf(f.id, p.key)
                 ? 'border-foreground/30 bg-muted text-foreground'
                 : 'border-border/60 bg-transparent text-muted-foreground/60 hover:text-foreground'"
@@ -550,7 +550,7 @@
         </div>
       </div>
 
-      <div v-else class="rounded-lg border border-dashed py-12 text-center">
+      <div v-else class="rounded-md border border-dashed border-border/70 py-12 text-center">
         <p class="text-xs font-medium">Aucun format</p>
         <p class="mt-1 text-[11px] text-muted-foreground">Crée ton premier format : Alerte, Décryptage, Flash…</p>
         <Button size="sm" class="mt-3" @click="addFormat">Nouveau format</Button>

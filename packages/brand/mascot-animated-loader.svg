@@ -1,0 +1,184 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 132 132" width="132" height="132" fill="none" role="img" aria-label="L'Assez — Le Signe en Marche (loading)">
+  <defs>
+    <clipPath id="mascot-loader-eye">
+      <path d="M -16 -11 L 14 -2 L 13 10 L -10 10 Z"/>
+    </clipPath>
+    <style>
+      .ml-shadow {
+        transform-origin: 0px 0px;
+        animation: ml-shadow 0.92s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+      }
+      .ml-body {
+        transform-origin: 0px 0px;
+        animation: ml-body 0.92s cubic-bezier(0.42, 0, 0.58, 1) infinite;
+      }
+      .ml-back-thigh {
+        transform-origin: 0px 0px;
+        animation: ml-back-thigh 0.92s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+      }
+      .ml-back-shin {
+        transform-origin: 0px 0px;
+        animation: ml-back-shin 0.92s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+      }
+      .ml-front-thigh {
+        transform-origin: 0px 0px;
+        animation: ml-front-thigh 0.92s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+      }
+      .ml-front-shin {
+        transform-origin: 0px 0px;
+        animation: ml-front-shin 0.92s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+      }
+      .ml-eye {
+        transform-origin: 0px 0px;
+        animation: ml-blink 3.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      }
+      .ml-pupil {
+        transform-origin: 0px 0px;
+        animation: ml-pupil 0.92s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+      }
+
+      @keyframes ml-body {
+        0%   { transform: translate(2px, 0.8px) rotate(4deg); }
+        16%  { transform: translate(2.6px, -2.6px) rotate(5.6deg); }
+        25%  { transform: translate(3px, -4.4px) rotate(6.8deg); }
+        42%  { transform: translate(2.3px, -0.6px) rotate(4.6deg); }
+        50%  { transform: translate(2px, 0.8px) rotate(4deg); }
+        66%  { transform: translate(2.6px, -2.6px) rotate(5.6deg); }
+        75%  { transform: translate(3px, -4.4px) rotate(6.8deg); }
+        92%  { transform: translate(2.3px, -0.6px) rotate(4.6deg); }
+        100% { transform: translate(2px, 0.8px) rotate(4deg); }
+      }
+
+      @keyframes ml-shadow {
+        0%   { transform: scaleX(1.06); opacity: 1; }
+        25%  { transform: scaleX(0.76); opacity: 0.72; }
+        50%  { transform: scaleX(1.06); opacity: 1; }
+        75%  { transform: scaleX(0.76); opacity: 0.72; }
+        100% { transform: scaleX(1.06); opacity: 1; }
+      }
+
+      @keyframes ml-back-thigh {
+        0%   { transform: rotate(-22deg); }
+        25%  { transform: rotate(2deg); }
+        50%  { transform: rotate(24deg); }
+        75%  { transform: rotate(-6deg); }
+        100% { transform: rotate(-22deg); }
+      }
+
+      @keyframes ml-back-shin {
+        0%   { transform: rotate(6deg); }
+        25%  { transform: rotate(4deg); }
+        50%  { transform: rotate(18deg); }
+        75%  { transform: rotate(36deg); }
+        100% { transform: rotate(6deg); }
+      }
+
+      @keyframes ml-front-thigh {
+        0%   { transform: rotate(24deg); }
+        25%  { transform: rotate(-6deg); }
+        50%  { transform: rotate(-22deg); }
+        75%  { transform: rotate(2deg); }
+        100% { transform: rotate(24deg); }
+      }
+
+      @keyframes ml-front-shin {
+        0%   { transform: rotate(18deg); }
+        25%  { transform: rotate(36deg); }
+        50%  { transform: rotate(6deg); }
+        75%  { transform: rotate(4deg); }
+        100% { transform: rotate(18deg); }
+      }
+
+      @keyframes ml-pupil {
+        0%   { transform: translate(0.9px, 0.2px); }
+        25%  { transform: translate(2.1px, -0.4px); }
+        50%  { transform: translate(0.9px, 0.2px); }
+        75%  { transform: translate(2.1px, -0.4px); }
+        100% { transform: translate(0.9px, 0.2px); }
+      }
+
+      @keyframes ml-blink {
+        0%, 89%, 94%, 100% { transform: scaleY(1); }
+        91.5%              { transform: scaleY(0.1); }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .ml-shadow,
+        .ml-body,
+        .ml-back-thigh,
+        .ml-back-shin,
+        .ml-front-thigh,
+        .ml-front-shin,
+        .ml-eye,
+        .ml-pupil {
+          animation: none !important;
+        }
+        .ml-shadow      { transform: scaleX(1); opacity: 1; }
+        .ml-body        { transform: translate(3px, -1px) rotate(5deg); }
+        .ml-back-thigh  { transform: rotate(21deg); }
+        .ml-back-shin   { transform: rotate(14deg); }
+        .ml-front-thigh { transform: rotate(-32deg); }
+        .ml-front-shin  { transform: rotate(6deg); }
+        .ml-eye         { transform: scaleY(1); }
+        .ml-pupil       { transform: translate(1.5px, -0.2px); }
+      }
+    </style>
+  </defs>
+
+  <!-- Synchronized ground shadow -->
+  <g transform="translate(64 121.5)">
+    <g class="ml-shadow">
+      <ellipse cx="0" cy="0" rx="28" ry="3.5" fill="#0B0B0D" fill-opacity="0.14"/>
+    </g>
+  </g>
+
+  <!-- Body pivot at (60, 70) -->
+  <g transform="translate(60 70)">
+    <g class="ml-body" transform="translate(3 -1) rotate(5)">
+      <g transform="translate(-60 -70)">
+        <!-- Back articulated leg (hip at 51, 80) -->
+        <g transform="translate(51 80)">
+          <g class="ml-back-thigh" transform="rotate(21)">
+            <path d="M -6.5 -6 L 7.5 -4 L 5.2 18 A 5.2 5.2 0 0 1 -5.2 18 Z" fill="#0B0B0D"/>
+            <g transform="translate(0 18)">
+              <g class="ml-back-shin" transform="rotate(14)">
+                <path d="M -5.2 0 A 5.2 5.2 0 0 1 5.2 0 L 4.2 13.5 L 14.2 15.5 L 12.5 19.5 L -6.8 19.5 L -4.4 15.5 Z" fill="#0B0B0D"/>
+              </g>
+            </g>
+          </g>
+        </g>
+
+        <!-- Front articulated leg (hip at 67, 71) -->
+        <g transform="translate(67 71)">
+          <g class="ml-front-thigh" transform="rotate(-32)">
+            <path d="M -7.5 -6 L 8.5 -5 L 5.6 22 A 5.6 5.6 0 0 1 -5.6 22 Z" fill="#0B0B0D"/>
+            <g transform="translate(0 22)">
+              <g class="ml-front-shin" transform="rotate(6)">
+                <path d="M -5.6 0 A 5.6 5.6 0 0 1 5.6 0 L 4.6 17.5 L 15.5 20.2 L 13.8 25 L -7.2 25 L -4.8 19 Z" fill="#0B0B0D"/>
+              </g>
+            </g>
+          </g>
+        </g>
+
+        <!-- Under-body ink saddle/cuff -->
+        <path d="M 39 88 L 73 61 L 78 70 L 45 91 Z" fill="#0B0B0D"/>
+
+        <!-- Canonical apostrophe torso (#FF1E00) -->
+        <path d="M 38 15 L 82 15 L 82 59 L 38 93 L 51 64 L 38 64 Z" fill="#FF1E00"/>
+
+        <!-- Slanted paper eye cut-out centered at (64, 38) with BLACK pupil (#0B0B0D) -->
+        <g transform="translate(64 38)">
+          <g class="ml-eye">
+            <path d="M -16 -11 L 14 -2 L 13 10 L -10 10 Z" fill="#FAF9F6"/>
+            <g clip-path="url(#mascot-loader-eye)">
+              <g class="ml-pupil" transform="translate(1.5 -0.2)">
+                <circle cx="3.5" cy="1" r="6.3" fill="#0B0B0D"/>
+                <circle cx="1.6" cy="-1.2" r="1.45" fill="#FAF9F6"/>
+              </g>
+            </g>
+          </g>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

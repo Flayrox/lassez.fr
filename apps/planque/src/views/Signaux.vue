@@ -5,9 +5,9 @@
       Impossible de joindre le robot ({{ store.error }}).
     </div>
 
-    <!-- Barre d'outils unique et fine (zéro boîte encadrée, zéro double rangée d'onglets) -->
+    <!-- Barre d'outils unique et fine -->
     <div class="flex flex-wrap items-center gap-2">
-      <div class="flex h-7 max-w-[240px] flex-1 items-center gap-1.5 rounded-md bg-muted/40 px-2.5">
+      <div class="flex h-7 max-w-[240px] flex-1 items-center gap-1.5 rounded-md border border-transparent bg-muted/40 px-2.5 transition-colors focus-within:border-ring focus-within:ring-1 focus-within:ring-ring">
         <SearchIcon class="size-3.5 shrink-0 text-muted-foreground" />
         <input
           v-model="search"
@@ -17,7 +17,7 @@
         <button
           v-if="search"
           type="button"
-          class="text-muted-foreground hover:text-foreground cursor-pointer"
+          class="rounded-sm text-muted-foreground transition-colors hover:text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           @click="search = ''"
         >
           <XIcon class="size-3" />
@@ -30,7 +30,7 @@
           v-for="g in GEO_OPTIONS"
           :key="g.value"
           type="button"
-          class="rounded-sm px-2 py-0.5 font-medium transition-colors cursor-pointer"
+          class="h-6 rounded-sm px-2 font-medium cursor-pointer transition-all duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           :class="geo === g.value ? 'bg-background text-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground'"
           @click="geo = g.value"
         >
@@ -74,20 +74,18 @@
 
         <Button
           variant="ghost"
-          size="icon-xs"
-          class="size-7 text-muted-foreground hover:text-foreground"
+          size="icon-sm"
           :disabled="store.loading"
           title="Actualiser"
           @click="refresh"
         >
-          <Spinner v-if="store.loading" class="size-3.5" />
-          <RefreshCwIcon v-else class="size-3.5" />
+          <RefreshCwIcon class="size-3.5" :class="store.loading ? 'animate-spin' : ''" />
         </Button>
 
         <div class="inline-flex h-7 items-center rounded-md bg-muted/50 p-0.5 text-[11px]">
           <button
             type="button"
-            class="inline-flex items-center gap-1 rounded-sm px-2 py-0.5 transition-colors cursor-pointer"
+            class="inline-flex h-6 items-center gap-1 rounded-sm px-2 cursor-pointer transition-all duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             :class="layoutMode === 'stream' ? 'bg-background text-foreground font-medium shadow-2xs' : 'text-muted-foreground hover:text-foreground'"
             title="Vue flux groupé"
             @click="layoutMode = 'stream'"
@@ -97,7 +95,7 @@
           </button>
           <button
             type="button"
-            class="inline-flex items-center gap-1 rounded-sm px-2 py-0.5 transition-colors cursor-pointer"
+            class="inline-flex h-6 items-center gap-1 rounded-sm px-2 cursor-pointer transition-all duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             :class="layoutMode === 'board' ? 'bg-background text-foreground font-medium shadow-2xs' : 'text-muted-foreground hover:text-foreground'"
             title="Vue colonnes"
             @click="layoutMode = 'board'"
@@ -107,12 +105,21 @@
           </button>
         </div>
 
-        <Button v-if="!props.embedded" size="sm" class="h-7 px-2.5 text-xs" :disabled="system.scanning" @click="scanOpen = true">
-          <Spinner v-if="system.scanning" class="mr-1 size-3" />
-          <PlayIcon v-else class="mr-1 size-3" />
+        <Button v-if="!props.embedded" size="sm" :disabled="system.scanning" @click="scanOpen = true">
+          <Spinner v-if="system.scanning" class="size-3" />
+          <PlayIcon v-else class="size-3" />
           {{ system.scanning ? 'Scan…' : 'Scan' }}
         </Button>
       </div>
+    </div>
+
+    <!-- Bandeau scan manuel actif -->
+    <div
+      v-if="system.scanning"
+      class="flex items-center gap-2.5 rounded-md border border-border/70 bg-muted/25 px-3 py-2 text-xs text-muted-foreground"
+    >
+      <MascotLoader :size="28" mode="sprint" :on-dark="true" />
+      <span>Analyse des sources RSS en cours…</span>
     </div>
 
     <!-- Section Programmés (affichée uniquement s'il y a des posts datés en attente) -->
@@ -159,22 +166,28 @@
       </div>
     </section>
 
-    <!-- Squelette de chargement -->
-    <div v-if="store.loading && store.all.length === 0" class="space-y-2 rounded-lg border border-border/70 p-3">
-      <div v-for="i in 5" :key="i" class="flex items-center gap-3 py-1.5">
-        <Skeleton class="size-2 rounded-full" />
-        <div class="flex-1 space-y-1.5">
-          <Skeleton class="h-3.5 w-3/4" />
-          <Skeleton class="h-2.5 w-1/2" />
+    <!-- Chargement initial -->
+    <div v-if="store.loading && store.all.length === 0" class="space-y-3 rounded-md border border-border/70 p-4">
+      <div class="flex items-center gap-2.5 text-xs text-muted-foreground">
+        <MascotLoader :size="28" mode="sprint" :on-dark="true" />
+        <span>Chargement des signaux…</span>
+      </div>
+      <div class="space-y-2">
+        <div v-for="i in 4" :key="i" class="flex items-center gap-3 py-1.5">
+          <Skeleton class="size-2 rounded-full" />
+          <div class="flex-1 space-y-1.5">
+            <Skeleton class="h-3.5 w-3/4" />
+            <Skeleton class="h-2.5 w-1/2" />
+          </div>
+          <Skeleton class="h-3 w-12" />
         </div>
-        <Skeleton class="h-3 w-12" />
       </div>
     </div>
 
     <!-- État vide global -->
     <div
       v-else-if="filtered.length === 0"
-      class="rounded-lg border border-border/70 py-14 text-center"
+      class="rounded-md border border-dashed border-border/70 py-14 text-center"
     >
       <p class="text-sm font-medium">Aucun signal</p>
       <p class="mx-auto mt-1 max-w-xs text-xs text-muted-foreground">
@@ -602,12 +615,14 @@
     <!-- Bulk bar -->
     <Teleport to="body">
       <Transition name="fadeup">
-        <div v-if="selected.length > 0" class="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-border bg-card px-4 py-2.5 shadow-2xl">
+        <div v-if="selected.length > 0" class="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-md border border-border bg-card px-3.5 py-2 shadow-2xl">
           <span class="mr-1 text-xs font-medium">{{ selected.length }} sélectionné{{ selected.length > 1 ? 's' : '' }}</span>
           <Button size="sm" @click="bulk(selected, 'QUEUED')">Valider</Button>
           <Button variant="outline" size="sm" @click="bulk(selected, 'REJECTED')">Rejeter</Button>
           <Button variant="destructive" size="sm" @click="delSelected()">Supprimer</Button>
-          <button type="button" @click="selected = []" class="ml-1 px-1 text-sm text-muted-foreground hover:text-foreground cursor-pointer">✕</button>
+          <Button variant="ghost" size="icon-sm" title="Tout désélectionner" @click="selected = []">
+            <XIcon class="size-3.5" />
+          </Button>
         </div>
       </Transition>
     </Teleport>
@@ -696,6 +711,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popove
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
 import { Skeleton } from '../components/ui/skeleton'
 import { Spinner } from '../components/ui/spinner'
+import MascotLoader from '@/components/MascotLoader.vue'
 import { toast } from 'vue-sonner'
 import { useRouter } from 'vue-router'
 import { useSignalsStore, groupOfStatus, type Signal, type SignalGroupKey } from '../stores/signals'

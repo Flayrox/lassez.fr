@@ -1,80 +1,151 @@
-import React, { useEffect, useId, useRef } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useReducedMotion } from 'motion/react';
+import {
+  createEngineState,
+  MAX_SHARDS,
+  setEngineMode,
+  setHoverActive,
+  stepEngine,
+  triggerHop,
+  triggerKickBurst,
+  triggerStartle,
+  type EngineState,
+  type WalkerMode,
+} from './mascot/engine';
+import { getStaticSignaturePose, sampleModePose } from './mascot/poses';
+import {
+  applySpringPoseToRefs,
+  BACK_SHIN_FOOT_PATH,
+  BACK_THIGH_PATH,
+  BODY_PATH,
+  BODY_PIVOT_X,
+  BODY_PIVOT_Y,
+  COLORS,
+  createRefBag,
+  EYE_PUPIL_CX,
+  EYE_PUPIL_CY,
+  EYE_PUPIL_R,
+  EYE_SCLERA_PATH,
+  FRONT_SHIN_FOOT_PATH,
+  FRONT_THIGH_PATH,
+  LEG_BACK_HIP,
+  LEG_BACK_KNEE_OFFSET,
+  LEG_FRONT_HIP,
+  LEG_FRONT_KNEE_OFFSET,
+  LOWER_LID_PATH,
+  ModeBackdropProps,
+  PELVIS_PATH,
+  ShardBurstPool,
+  SQUASH_PIVOT_X,
+  SQUASH_PIVOT_Y,
+  UPPER_LID_PATH,
+  VIEWBOX,
+  type MascotRefBag,
+} from './mascot/svgParts';
 
-export type WalkerMode =
-  | 'idle'
-  | 'walk'
-  | 'sprint'
-  | 'push'
-  | 'kick'
-  | 'alert'
-  | 'squint'
-  | 'celebrate';
+export type { WalkerMode };
+
+export interface LassezApostropheWalkerProps {
+  size?: number;
+  mode?: WalkerMode;
+  trackPointer?: boolean;
+  onDark?: boolean;
+  interactive?: boolean;
+  scrollReactive?: boolean;
+  className?: string;
+}
+
+function hashSeed(input: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0) || 1337;
+}
 
 /**
- * LE SIGNE EN MARCHE — Mascotte constructiviste (rouge #FF1E00, encre #0B0B0D, papier #FAF9F6)
- * Pupille noire expressive, œil découpé incliné et poses architecturales animées 100 % GPU.
- * Pause rAF hors écran (IntersectionObserver) et cache getBoundingClientRect() pour zéro layout thrash.
+ * LE SIGNE EN MARCHE — Mascotte constructiviste L'Assez
+ * Moteur physique à ressorts harmoniques amortis, jambes articulées 2 segments,
+ * paupières découpées (clignements simples/doubles), micro-saccades, suivi du regard,
+ * réactivité au défilement et éclats géométriques en pool sans re-render React.
+ *
+ * Palette stricte : Vermillon #FF1E00, Encre #0B0B0D (pupille toujours noire), Papier #FAF9F6.
  */
 export function LassezApostropheWalker({
   size = 96,
   mode = 'idle',
   trackPointer = false,
   onDark = false,
+  interactive = false,
+  scrollReactive = false,
   className = '',
-}: {
-  size?: number;
-  mode?: WalkerMode;
-  trackPointer?: boolean;
-  onDark?: boolean;
-  className?: string;
-}) {
+}: LassezApostropheWalkerProps) {
   const uid = useId().replace(/:/g, '');
   const eyeClipId = `lassez-walker-eye-${uid}`;
-  const squintClipId = `lassez-walker-squint-${uid}`;
   const prefersReduced = useReducedMotion();
 
   const rootRef = useRef<SVGSVGElement | null>(null);
-  const bodyGroupRef = useRef<SVGGElement | null>(null);
-  const backLegRef = useRef<SVGGElement | null>(null);
-  const frontLegRef = useRef<SVGGElement | null>(null);
-  const eyeScaleRef = useRef<SVGGElement | null>(null);
-  const pupilRef = useRef<SVGGElement | null>(null);
-  const squintPupilRef = useRef<SVGGElement | null>(null);
-  const shadowEllipseRef = useRef<SVGEllipseElement | null>(null);
-
-  const kickBarRef = useRef<SVGLineElement | null>(null);
-  const pushWallRef = useRef<SVGRectElement | null>(null);
-  const alertPackRef = useRef<SVGGElement | null>(null);
+  const refs = useRef<MascotRefBag>(createRefBag());
+  const engineRef = useRef<EngineState | null>(null);
+  if (!engineRef.current) {
+    engineRef.current = createEngineState(mode, hashSeed(uid));
+    const initial = getStaticSignaturePose(mode);
+    const sp = engineRef.current.springs;
+    sp.bodyX.value = initial.bodyX;
+    sp.bodyY.value = initial.bodyY;
+    sp.bodyRot.value = initial.bodyRot;
+    sp.squashX.value = initial.squashX;
+    sp.squashY.value = initial.squashY;
+    sp.hipL.value = initial.hipL;
+    sp.kneeL.value = initial.kneeL;
+    sp.hipR.value = initial.hipR;
+    sp.kneeR.value = initial.kneeR;
+    sp.pupilX.value = initial.pupilX;
+    sp.pupilY.value = initial.pupilY;
+    sp.pupilScale.value = initial.pupilScale;
+    sp.eyelidTop.value = initial.eyelidTop;
+    sp.eyelidBot.value = initial.eyelidBot;
+    sp.propTilt.value = initial.propTilt;
+    sp.propShift.value = initial.propShift;
+    sp.impactEnergy.value = initial.impactEnergy;
+    sp.speedLines.value = initial.speedLines;
+    sp.alertPulse.value = initial.alertPulse;
+  }
 
   const cachedRectRef = useRef<DOMRect | null>(null);
   const isVisibleRef = useRef(true);
-
-  const animRef = useRef({
-    mode,
-    trackPointer,
-    prefersReduced: Boolean(prefersReduced),
-    gazeTargetX: 0,
-    gazeTargetY: 0,
-    gazeX: 0,
-    gazeY: 0,
-    phase: 0,
-    lastTs: 0,
-    nextBlinkAt: 2600,
-    blinkUntil: 0,
-    rafId: 0,
-  });
+  const isDocVisibleRef = useRef(true);
+  const rafIdRef = useRef(0);
+  const trackPointerRef = useRef(trackPointer);
+  const prefersReducedRef = useRef(Boolean(prefersReduced));
+  const onDarkRef = useRef(onDark);
 
   useEffect(() => {
-    animRef.current.mode = mode;
-    animRef.current.trackPointer = trackPointer;
-    animRef.current.prefersReduced = Boolean(prefersReduced);
-  }, [mode, trackPointer, prefersReduced]);
+    trackPointerRef.current = trackPointer;
+    prefersReducedRef.current = Boolean(prefersReduced);
+    onDarkRef.current = onDark;
+  }, [trackPointer, prefersReduced, onDark]);
 
+  // Smooth momentum-preserving mode transitions (never resets springs or tears down rAF)
   useEffect(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    setEngineMode(engine, mode);
+    if (prefersReduced) {
+      applySpringPoseToRefs(refs.current, getStaticSignaturePose(mode), mode);
+    }
+  }, [mode, prefersReduced]);
+
+  // Pointer gaze tracking with cached bounding rect (zero layout thrash per pointermove)
+  useEffect(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+
     if (!trackPointer || prefersReduced) {
-      animRef.current.gazeTargetX = 0;
-      animRef.current.gazeTargetY = 0;
+      engine.hasPointerGaze = false;
+      engine.gazeTargetX = 0;
+      engine.gazeTargetY = 0;
       return;
     }
 
@@ -87,266 +158,167 @@ export function LassezApostropheWalker({
     updateRect();
 
     const onPointerMove = (e: PointerEvent) => {
-      if (!isVisibleRef.current) return;
+      if (!isVisibleRef.current || !isDocVisibleRef.current) return;
       const rect = cachedRectRef.current;
       if (!rect || !rect.width || !rect.height) return;
-      const cx = rect.left + rect.width * 0.52;
+      const cx = rect.left + rect.width * 0.5;
       const cy = rect.top + rect.height * 0.3;
-      const dx = (e.clientX - cx) / Math.max(140, rect.width * 1.4);
-      const dy = (e.clientY - cy) / Math.max(140, rect.height * 1.4);
-      animRef.current.gazeTargetX = Math.max(-5.2, Math.min(3.5, dx * 5.6));
-      animRef.current.gazeTargetY = Math.max(-2.6, Math.min(2.6, dy * 3.4));
+      const dx = (e.clientX - cx) / Math.max(150, rect.width * 1.45);
+      const dy = (e.clientY - cy) / Math.max(150, rect.height * 1.45);
+      engine.hasPointerGaze = true;
+      engine.gazeTargetX = Math.max(-5.8, Math.min(3.6, dx * 6.0));
+      engine.gazeTargetY = Math.max(-2.6, Math.min(2.4, dy * 3.4));
+    };
+
+    const onPointerLeaveWindow = () => {
+      engine.hasPointerGaze = false;
     };
 
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('scroll', updateRect, { passive: true });
     window.addEventListener('resize', updateRect, { passive: true });
+    document.addEventListener('mouseleave', onPointerLeaveWindow);
+
     return () => {
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('scroll', updateRect);
       window.removeEventListener('resize', updateRect);
+      document.removeEventListener('mouseleave', onPointerLeaveWindow);
     };
   }, [trackPointer, prefersReduced]);
 
+  // Optional scroll-velocity reactivity (leans body forward & boosts cadence briefly)
   useEffect(() => {
-    const applyPose = (
-      bodyX: number,
-      bodyY: number,
-      bodyRot: number,
-      backAngle: number,
-      frontAngle: number,
-      pupilX: number,
-      pupilY: number,
-      eyeOpen: number,
-      shadowScale: number,
-      propDeg: number,
-      propShift: number
-    ) => {
-      if (bodyGroupRef.current) {
-        bodyGroupRef.current.setAttribute(
-          'transform',
-          `translate(${bodyX.toFixed(2)} ${bodyY.toFixed(2)}) rotate(${bodyRot.toFixed(2)} 60 70)`
-        );
-      }
-      if (backLegRef.current) {
-        backLegRef.current.setAttribute(
-          'transform',
-          `rotate(${backAngle.toFixed(2)} 51 84)`
-        );
-      }
-      if (frontLegRef.current) {
-        frontLegRef.current.setAttribute(
-          'transform',
-          `rotate(${frontAngle.toFixed(2)} 67 74)`
-        );
-      }
-      if (eyeScaleRef.current) {
-        eyeScaleRef.current.setAttribute(
-          'transform',
-          `translate(64 38) scale(1 ${eyeOpen.toFixed(3)}) translate(-64 -38)`
-        );
-      }
-      if (pupilRef.current) {
-        pupilRef.current.setAttribute(
-          'transform',
-          `translate(${pupilX.toFixed(2)} ${pupilY.toFixed(2)})`
-        );
-      }
-      if (squintPupilRef.current) {
-        squintPupilRef.current.setAttribute(
-          'transform',
-          `translate(${pupilX.toFixed(2)} 0)`
-        );
-      }
-      if (shadowEllipseRef.current) {
-        shadowEllipseRef.current.setAttribute(
-          'rx',
-          (23 * shadowScale).toFixed(2)
-        );
-      }
-      if (kickBarRef.current) {
-        kickBarRef.current.setAttribute(
-          'transform',
-          `rotate(${propDeg.toFixed(2)} 99 116)`
-        );
-      }
-      if (pushWallRef.current) {
-        pushWallRef.current.setAttribute(
-          'transform',
-          `translate(${propShift.toFixed(2)} 0)`
-        );
-      }
-      if (alertPackRef.current) {
-        alertPackRef.current.setAttribute(
-          'transform',
-          `translate(0 ${(-propShift).toFixed(2)}) rotate(${(propDeg * 0.5).toFixed(2)} 28 50)`
-        );
-      }
+    const engine = engineRef.current;
+    if (!engine || !scrollReactive || prefersReduced) {
+      if (engine) engine.scrollVelocity = 0;
+      return;
+    }
+
+    let lastY = window.scrollY;
+    let lastT = performance.now();
+
+    const onScroll = () => {
+      const now = performance.now();
+      const dt = Math.max(0.016, (now - lastT) / 1000);
+      const dy = window.scrollY - lastY;
+      lastY = window.scrollY;
+      lastT = now;
+
+      const normalized = Math.max(-1.6, Math.min(1.6, dy / (dt * 1100)));
+      engine.scrollVelocity =
+        engine.scrollVelocity * 0.45 + normalized * 0.55;
     };
 
-    const getStaticDefaults = (m: WalkerMode) => {
-      switch (m) {
-        case 'sprint':
-          return { bx: -4, by: -3, br: 13, ba: 26, fa: -26, pd: 0, ps: 0 };
-        case 'push':
-          return { bx: -9, by: 0, br: 8, ba: 16, fa: -18, pd: 0, ps: 0 };
-        case 'kick':
-          return { bx: -11, by: 0, br: -13, ba: 20, fa: -62, pd: 2, ps: 0 };
-        case 'alert':
-          return { bx: 8, by: 0, br: 0, ba: 9, fa: -10, pd: 0, ps: 0 };
-        case 'squint':
-          return { bx: 5, by: 0, br: 0, ba: -4, fa: 6, pd: 0, ps: 0 };
-        default:
-          return { bx: 3, by: 0, br: 0, ba: 0, fa: 0, pd: 0, ps: 0 };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, [scrollReactive, prefersReduced]);
+
+  // Main 60/120fps rAF loop — direct DOM attribute updates, zero React setState
+  useEffect(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+
+    const flushShards = () => {
+      const inkHex = onDarkRef.current ? COLORS.paper : COLORS.ink;
+      for (let i = 0; i < MAX_SHARDS; i++) {
+        const el = refs.current.shards[i];
+        if (!el) continue;
+        const s = engine.shards[i];
+        if (!s.active) {
+          el.setAttribute('opacity', '0');
+          continue;
+        }
+        const progress = s.life / s.maxLife;
+        const fade = progress < 0.7 ? 1 : Math.max(0, 1 - (progress - 0.7) / 0.3);
+        const curScale = s.scale * (1 - progress * 0.25);
+        el.setAttribute(
+          'transform',
+          `translate(${s.x.toFixed(2)} ${s.y.toFixed(2)}) rotate(${s.rot.toFixed(1)}) scale(${curScale.toFixed(2)})`
+        );
+        el.setAttribute('fill', s.tone === 'red' ? COLORS.vermilion : inkHex);
+        el.setAttribute('opacity', fade.toFixed(2));
       }
     };
 
     if (prefersReduced) {
-      const d = getStaticDefaults(mode);
-      applyPose(d.bx, d.by, d.br, d.ba, d.fa, 0, 0, 1, 1, d.pd, d.ps);
+      applySpringPoseToRefs(refs.current, getStaticSignaturePose(engine.mode), engine.mode);
+      flushShards();
       return;
     }
 
     const tick = (ts: number) => {
-      const st = animRef.current;
-      if (!isVisibleRef.current) {
-        st.rafId = 0;
-        st.lastTs = 0;
+      if (!isVisibleRef.current || !isDocVisibleRef.current) {
+        rafIdRef.current = 0;
+        engine.lastTs = 0;
         return;
       }
 
-      const dt = st.lastTs ? Math.min(0.032, (ts - st.lastTs) / 1000) : 1 / 60;
-      st.lastTs = ts;
+      const dt = engine.lastTs
+        ? Math.min(0.032, (ts - engine.lastTs) / 1000)
+        : 1 / 60;
+      engine.lastTs = ts;
 
-      const lerpFactor = 1 - Math.exp(-10 * dt);
-      let targetX = st.trackPointer ? st.gazeTargetX : 0;
-      let targetY = st.trackPointer ? st.gazeTargetY : 0;
+      const target = sampleModePose(engine, dt);
+      const sp = stepEngine(engine, target, dt);
 
-      let bodyX = 3;
-      let bodyY = 0;
-      let bodyRot = 0;
-      let backAngle = 0;
-      let frontAngle = 0;
-      let shadowScale = 1;
-      let propDeg = 0;
-      let propShift = 0;
-
-      if (st.mode === 'walk') {
-        st.phase += dt * 7.2;
-        const swing = Math.sin(st.phase);
-        const doubleBounce = Math.abs(Math.sin(st.phase));
-        backAngle = swing * 20;
-        frontAngle = -swing * 20;
-        bodyY = -doubleBounce * 3.0;
-        bodyRot = 2.4 + Math.cos(st.phase) * 1.4;
-        shadowScale = 1 - doubleBounce * 0.14;
-      } else if (st.mode === 'sprint') {
-        st.phase += dt * 11.2;
-        const swing = Math.sin(st.phase);
-        const hover = Math.abs(Math.cos(st.phase));
-        bodyX = -4 + Math.sin(st.phase * 0.5) * 1.8;
-        bodyY = -4 - hover * 4.5;
-        bodyRot = 13 + Math.sin(st.phase) * 2.2;
-        backAngle = swing * 32;
-        frontAngle = -swing * 32;
-        shadowScale = 1 - hover * 0.25;
-      } else if (st.mode === 'push') {
-        st.phase += dt * 4.6;
-        const surge = Math.max(0, Math.sin(st.phase));
-        bodyX = -10 + surge * 3.8;
-        bodyY = Math.sin(st.phase * 2) * 0.9;
-        bodyRot = 7 + surge * 5.2;
-        backAngle = 14 + surge * 8;
-        frontAngle = -16 - surge * 6;
-        propShift = surge * 1.8;
-      } else if (st.mode === 'kick') {
-        st.phase += dt * 4.8;
-        const impulse = Math.pow(Math.max(0, Math.sin(st.phase)), 1.6);
-        bodyX = -11 - impulse * 1.5;
-        bodyY = -impulse * 1.8;
-        bodyRot = -11 - impulse * 4.5;
-        backAngle = 18 + impulse * 5;
-        frontAngle = -54 - impulse * 14;
-        propDeg = impulse * 6.5;
-      } else if (st.mode === 'alert') {
-        st.phase += dt * 5.2;
-        const pulse = Math.abs(Math.sin(st.phase));
-        bodyX = 8;
-        bodyY = -pulse * 2.2;
-        bodyRot = Math.sin(st.phase * 0.5) * 1.6;
-        backAngle = 8 + Math.sin(st.phase) * 3;
-        frontAngle = -9 - Math.sin(st.phase) * 3;
-        propShift = pulse * 2.6;
-        propDeg = Math.sin(st.phase * 0.5) * 3.2;
-      } else if (st.mode === 'squint') {
-        st.phase += dt * 2.0;
-        const scan = Math.sin(st.phase);
-        bodyX = 5;
-        bodyRot = scan * 2.0;
-        bodyY = Math.sin(st.phase * 2) * 0.6;
-        backAngle = -4;
-        frontAngle = 6;
-        if (!st.trackPointer) {
-          targetX = scan * 5.4;
-          targetY = 0;
-        }
-      } else if (st.mode === 'celebrate') {
-        st.phase += dt * 9.8;
-        const hop = Math.abs(Math.sin(st.phase));
-        backAngle = Math.sin(st.phase * 1.2) * 24;
-        frontAngle = -Math.sin(st.phase * 1.2) * 24;
-        bodyY = -hop * 7.5;
-        bodyRot = Math.sin(st.phase * 0.5) * 4.5;
-        shadowScale = 1 - hop * 0.24;
-      } else {
-        st.phase += dt * 2.2;
-        bodyY = Math.sin(st.phase) * 0.9;
-        bodyRot = Math.sin(st.phase * 0.5) * 0.7;
-      }
-
-      st.gazeX += (targetX - st.gazeX) * lerpFactor;
-      st.gazeY += (targetY - st.gazeY) * lerpFactor;
-
-      let eyeOpen = 1;
-      if (ts > st.nextBlinkAt && st.mode !== 'squint') {
-        st.blinkUntil = ts + 125;
-        st.nextBlinkAt = ts + 3600 + ((ts * 17) % 1800);
-      }
-      if (ts < st.blinkUntil) {
-        const u = (st.blinkUntil - ts) / 125;
-        eyeOpen = Math.max(0.12, Math.abs(u - 0.5) * 2);
-      }
-
-      applyPose(
-        bodyX,
-        bodyY,
-        bodyRot,
-        backAngle,
-        frontAngle,
-        st.gazeX,
-        st.gazeY,
-        eyeOpen,
-        shadowScale,
-        propDeg,
-        propShift
+      applySpringPoseToRefs(
+        refs.current,
+        {
+          bodyX: sp.bodyX.value,
+          bodyY: sp.bodyY.value,
+          bodyRot: sp.bodyRot.value,
+          squashX: sp.squashX.value,
+          squashY: sp.squashY.value,
+          hipL: sp.hipL.value,
+          kneeL: sp.kneeL.value,
+          hipR: sp.hipR.value,
+          kneeR: sp.kneeR.value,
+          pupilX: sp.pupilX.value,
+          pupilY: sp.pupilY.value,
+          pupilScale: sp.pupilScale.value,
+          eyelidTop: sp.eyelidTop.value,
+          eyelidBot: sp.eyelidBot.value,
+          propTilt: sp.propTilt.value,
+          propShift: sp.propShift.value,
+          impactEnergy: sp.impactEnergy.value,
+          speedLines: sp.speedLines.value,
+          alertPulse: sp.alertPulse.value,
+        },
+        engine.mode
       );
+      flushShards();
 
-      st.rafId = requestAnimationFrame(tick);
+      rafIdRef.current = requestAnimationFrame(tick);
     };
 
     const startLoop = () => {
-      if (!animRef.current.rafId && isVisibleRef.current) {
-        animRef.current.lastTs = 0;
-        animRef.current.rafId = requestAnimationFrame(tick);
+      if (!rafIdRef.current && isVisibleRef.current && isDocVisibleRef.current) {
+        engine.lastTs = 0;
+        rafIdRef.current = requestAnimationFrame(tick);
       }
     };
 
     const stopLoop = () => {
-      if (animRef.current.rafId) {
-        cancelAnimationFrame(animRef.current.rafId);
-        animRef.current.rafId = 0;
+      if (rafIdRef.current) {
+        cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = 0;
       }
     };
+
+    const onVisibilityChange = () => {
+      isDocVisibleRef.current = document.visibilityState !== 'hidden';
+      if (isDocVisibleRef.current) {
+        startLoop();
+      } else {
+        stopLoop();
+      }
+    };
+    isDocVisibleRef.current =
+      typeof document === 'undefined' || document.visibilityState !== 'hidden';
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     const svgEl = rootRef.current;
     let observer: IntersectionObserver | null = null;
@@ -372,105 +344,125 @@ export function LassezApostropheWalker({
     }
 
     return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       observer?.disconnect();
       stopLoop();
     };
-  }, [prefersReduced, mode]);
+  }, [prefersReduced]);
 
-  const ink = onDark ? '#FAF9F6' : '#0B0B0D';
+  const fireImpulse = useCallback(() => {
+    const engine = engineRef.current;
+    if (!engine || prefersReducedRef.current) return;
+    if (engine.mode === 'kick') {
+      triggerKickBurst(engine);
+    } else if (engine.mode === 'alert') {
+      triggerStartle(engine);
+    } else {
+      triggerHop(engine);
+    }
+  }, []);
+
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent<SVGSVGElement>) => {
+      if (!interactive) return;
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        fireImpulse();
+      }
+    },
+    [interactive, fireImpulse]
+  );
+
+  const handlePointerEnter = useCallback(() => {
+    if (!interactive || prefersReducedRef.current || !engineRef.current) return;
+    setHoverActive(engineRef.current, true);
+  }, [interactive]);
+
+  const handlePointerLeave = useCallback(() => {
+    if (!interactive || !engineRef.current) return;
+    setHoverActive(engineRef.current, false);
+  }, [interactive]);
+
+  // SSR/initial hydration signature pose (zero flash before rAF tick 1)
+  const initPose = getStaticSignaturePose(mode);
+  const ink = onDark ? COLORS.paper : COLORS.ink;
   const shadowFill = onDark
-    ? 'rgba(255, 255, 255, 0.14)'
-    : 'rgba(11, 11, 13, 0.12)';
+    ? 'rgba(255, 255, 255, 0.16)'
+    : 'rgba(11, 11, 13, 0.14)';
   const showShadow =
-    mode === 'idle' || mode === 'walk' || mode === 'celebrate';
+    mode === 'idle' || mode === 'walk' || mode === 'celebrate' || mode === 'sprint';
+
+  const initBodyTransform = `translate(${initPose.bodyX.toFixed(2)} ${initPose.bodyY.toFixed(2)}) translate(${SQUASH_PIVOT_X} ${SQUASH_PIVOT_Y}) scale(${initPose.squashX.toFixed(3)} ${initPose.squashY.toFixed(3)}) translate(${-SQUASH_PIVOT_X} ${-SQUASH_PIVOT_Y}) rotate(${initPose.bodyRot.toFixed(2)} ${BODY_PIVOT_X} ${BODY_PIVOT_Y})`;
+  const initBackThigh = `translate(${LEG_BACK_HIP.x} ${LEG_BACK_HIP.y}) rotate(${initPose.hipL.toFixed(2)})`;
+  const initBackShin = `translate(${LEG_BACK_KNEE_OFFSET.x} ${LEG_BACK_KNEE_OFFSET.y}) rotate(${Math.max(0, initPose.kneeL).toFixed(2)})`;
+  const initFrontThigh = `translate(${LEG_FRONT_HIP.x} ${LEG_FRONT_HIP.y}) rotate(${initPose.hipR.toFixed(2)})`;
+  const initFrontShin = `translate(${LEG_FRONT_KNEE_OFFSET.x} ${LEG_FRONT_KNEE_OFFSET.y}) rotate(${Math.max(0, initPose.kneeR).toFixed(2)})`;
+  const initPupil = `translate(${(EYE_PUPIL_CX + initPose.pupilX).toFixed(2)} ${(EYE_PUPIL_CY + initPose.pupilY).toFixed(2)}) scale(${initPose.pupilScale.toFixed(3)}) translate(${-EYE_PUPIL_CX} ${-EYE_PUPIL_CY})`;
+  const initUpperLidTy = Math.max(-2, Math.min(22, initPose.eyelidTop * 19.5));
+  const initUpperTilt = mode === 'squint' ? -2.2 : mode === 'push' ? 1.8 : 0;
+  const initLowerLidTy = Math.max(0, Math.min(12, initPose.eyelidBot * 16.0));
 
   return (
     <svg
       ref={rootRef}
       width={size}
       height={size}
-      viewBox="0 0 132 132"
+      viewBox={VIEWBOX}
       fill="none"
-      aria-hidden="true"
-      focusable="false"
-      className={`block shrink-0 select-none overflow-visible ${className}`}
+      role={interactive ? 'button' : undefined}
+      tabIndex={interactive ? 0 : undefined}
+      aria-label={interactive ? "Mascotte L'Assez — cliquer pour animer" : undefined}
+      aria-hidden={interactive ? undefined : true}
+      focusable={interactive ? true : false}
+      onClick={interactive ? fireImpulse : undefined}
+      onKeyDown={interactive ? handleKeyDown : undefined}
+      onPointerEnter={interactive ? handlePointerEnter : undefined}
+      onPointerLeave={interactive ? handlePointerLeave : undefined}
+      data-mode={mode}
+      className={`block shrink-0 select-none overflow-visible ${
+        interactive
+          ? 'cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#FF1E00]'
+          : ''
+      } ${className}`}
     >
       <defs>
         <clipPath id={eyeClipId}>
-          <path d="M 48 27 L 78 36 L 77 48 L 54 48 Z" />
-        </clipPath>
-        <clipPath id={squintClipId}>
-          <path d="M 47 34 L 78 38 L 77 43 L 49 43 Z" />
+          <path d={EYE_SCLERA_PATH} />
         </clipPath>
       </defs>
 
-      {mode === 'squint' && (
-        <circle cx="66" cy="68" r="43" stroke={ink} strokeWidth="2.8" />
-      )}
-
-      {mode === 'sprint' && (
-        <line
-          x1="18"
-          y1="117"
-          x2="114"
-          y2="117"
-          stroke={ink}
-          strokeWidth="4.2"
-        />
-      )}
-
-      {mode === 'alert' && (
-        <line
-          x1="20"
-          y1="118"
-          x2="114"
-          y2="118"
-          stroke={ink}
-          strokeWidth="3.2"
-        />
-      )}
-
-      {mode === 'push' && (
-        <rect
-          ref={pushWallRef}
-          x="87"
-          y="14"
-          width="21"
-          height="104"
-          fill={ink}
-        />
-      )}
-
-      {mode === 'kick' && (
-        <line
-          ref={kickBarRef}
-          x1="99"
-          y1="116"
-          x2="117"
-          y2="24"
-          stroke={ink}
-          strokeWidth="4.5"
-        />
-      )}
+      <ModeBackdropProps mode={mode} ink={ink} refs={refs} initialPropTilt={initPose.propTilt} />
 
       {showShadow && (
         <ellipse
-          ref={shadowEllipseRef}
-          cx="63"
+          ref={(el) => {
+            refs.current.shadowEllipse = el;
+          }}
+          cx={(61 + initPose.bodyX * 0.72).toFixed(2)}
           cy="122"
-          rx="23"
-          ry="3.8"
+          rx="24"
+          ry="3.6"
           fill={shadowFill}
         />
       )}
 
-      <g ref={bodyGroupRef}>
+      {/* Articulated character group */}
+      <g
+        ref={(el) => {
+          refs.current.bodyGroup = el;
+        }}
+        transform={initBodyTransform}
+      >
         {mode === 'alert' && (
-          <g ref={alertPackRef}>
-            <rect x="19" y="13" width="13" height="49" fill="#FF1E00" />
-            <rect x="19" y="69" width="13" height="13" fill="#FF1E00" />
+          <g
+            ref={(el) => {
+              refs.current.alertPack = el;
+            }}
+          >
+            <rect x="18" y="13" width="12.5" height="48" fill={COLORS.vermilion} />
+            <rect x="18" y="68" width="12.5" height="12.5" fill={COLORS.vermilion} />
             <path
-              d="M 32 19 L 38 19 L 38 56 L 32 56"
+              d="M 30.5 19 L 36.5 19 L 36.5 55 L 30.5 55"
               stroke={ink}
               strokeWidth="3.2"
               fill="none"
@@ -478,50 +470,208 @@ export function LassezApostropheWalker({
           </g>
         )}
 
-        <g ref={backLegRef}>
-          <path
-            d="M 45 79 L 59 82 L 50 109 L 57 114 L 53 120 L 37 110 Z"
-            fill={ink}
-          />
+        {/* Back articulated leg (thigh -> knee -> shin/boot) */}
+        <g
+          ref={(el) => {
+            refs.current.backThigh = el;
+          }}
+          transform={initBackThigh}
+        >
+          <path d={BACK_THIGH_PATH} fill={ink} />
+          <g
+            ref={(el) => {
+              refs.current.backShin = el;
+            }}
+            transform={initBackShin}
+          >
+            <path d={BACK_SHIN_FOOT_PATH} fill={ink} />
+          </g>
         </g>
 
-        <g ref={frontLegRef}>
-          <path
-            d="M 59 71 L 75 65 L 82 107 L 91 108 L 86 118 L 67 115 Z"
-            fill={ink}
-          />
+        {/* Front articulated leg (thigh -> knee -> shin/boot) */}
+        <g
+          ref={(el) => {
+            refs.current.frontThigh = el;
+          }}
+          transform={initFrontThigh}
+        >
+          <path d={FRONT_THIGH_PATH} fill={ink} />
+          <g
+            ref={(el) => {
+              refs.current.frontShin = el;
+            }}
+            transform={initFrontShin}
+          >
+            <path d={FRONT_SHIN_FOOT_PATH} fill={ink} />
+          </g>
         </g>
 
-        <path d="M 39 88 L 73 61 L 78 70 L 45 91 Z" fill={ink} />
+        {/* Structural pelvis wedge */}
+        <path d={PELVIS_PATH} fill={ink} />
 
-        {/* Torse Apostrophe signature (#FF1E00) */}
-        <path
-          d="M 38 15 L 82 15 L 82 59 L 38 93 L 51 64 L 38 64 Z"
-          fill="#FF1E00"
-        />
+        {/* Iconic Apostrophe torso (#FF1E00) */}
+        <path d={BODY_PATH} fill={COLORS.vermilion} />
 
-        {/* Œil découpé avec pupille noire (#0B0B0D) nette & éclat */}
-        {mode === 'squint' ? (
-          <g>
-            <path d="M 47 34 L 78 38 L 77 43 L 49 43 Z" fill="#FAF9F6" />
-            <g clipPath={`url(#${squintClipId})`}>
-              <g ref={squintPupilRef}>
-                <circle cx="63" cy="38.5" r="4.3" fill="#0B0B0D" />
-              </g>
+        {/* Slanted constructivist eye cutout (#FAF9F6), BLACK pupil (#0B0B0D) & articulated shutters */}
+        <g>
+          <path d={EYE_SCLERA_PATH} fill={COLORS.paper} />
+          <g clipPath={`url(#${eyeClipId})`}>
+            <g
+              ref={(el) => {
+                refs.current.pupilGroup = el;
+              }}
+              transform={initPupil}
+            >
+              {/* Pupil MUST ALWAYS remain crisp ink black #0B0B0D */}
+              <circle
+                cx={EYE_PUPIL_CX}
+                cy={EYE_PUPIL_CY}
+                r={EYE_PUPIL_R}
+                fill={COLORS.ink}
+              />
+              {/* Razor-sharp angled geometric specular notch */}
+              <polygon
+                points="64.2,35.8 66.2,36.8 65.2,38.7 63.2,37.7"
+                fill={COLORS.paper}
+              />
             </g>
+
+            {/* Movable vermilion upper eyelid shutter */}
+            <path
+              ref={(el) => {
+                refs.current.upperLid = el;
+              }}
+              d={UPPER_LID_PATH}
+              fill={COLORS.vermilion}
+              transform={`translate(0 ${initUpperLidTy.toFixed(2)}) rotate(${initUpperTilt} 64 34)`}
+            />
+
+            {/* Movable vermilion lower eyelid shutter */}
+            <path
+              ref={(el) => {
+                refs.current.lowerLid = el;
+              }}
+              d={LOWER_LID_PATH}
+              fill={COLORS.vermilion}
+              transform={`translate(0 ${(-initLowerLidTy).toFixed(2)})`}
+            />
           </g>
-        ) : (
-          <g ref={eyeScaleRef}>
-            <path d="M 48 27 L 78 36 L 77 48 L 54 48 Z" fill="#FAF9F6" />
-            <g clipPath={`url(#${eyeClipId})`}>
-              <g ref={pupilRef}>
-                <circle cx="67.5" cy="39" r="6.3" fill="#0B0B0D" />
-                <circle cx="65.6" cy="36.8" r="1.45" fill="#FAF9F6" />
-              </g>
-            </g>
-          </g>
-        )}
+        </g>
       </g>
+
+      {/* Pooled world-space geometric impact/celebration shards */}
+      <ShardBurstPool ink={ink} refs={refs} />
     </svg>
+  );
+}
+
+const STAGE_MODES: ReadonlyArray<{ id: WalkerMode; label: string }> = [
+  { id: 'idle', label: 'Veille' },
+  { id: 'walk', label: 'Marche' },
+  { id: 'sprint', label: 'Course' },
+  { id: 'push', label: 'Effort' },
+  { id: 'kick', label: 'Impact' },
+  { id: 'alert', label: 'Alerte' },
+  { id: 'squint', label: 'Scrutin' },
+  { id: 'celebrate', label: 'Élan' },
+];
+
+export interface LassezMascotStageProps {
+  initialMode?: WalkerMode;
+  size?: number;
+  onDark?: boolean;
+  showControls?: boolean;
+  showCaption?: boolean;
+  caption?: string;
+  trackPointer?: boolean;
+  scrollReactive?: boolean;
+  className?: string;
+}
+
+/**
+ * Minimal constructivist showcase stage for Le Signe en Marche.
+ * Crisp hairline baseline, zero rounded slop, optional French editorial mode controls.
+ */
+export function LassezMascotStage({
+  initialMode = 'idle',
+  size = 132,
+  onDark = false,
+  showControls = true,
+  showCaption = true,
+  caption = 'Le Signe en Marche',
+  trackPointer = true,
+  scrollReactive = false,
+  className = '',
+}: LassezMascotStageProps) {
+  const [activeMode, setActiveMode] = useState<WalkerMode>(initialMode);
+
+  useEffect(() => {
+    setActiveMode(initialMode);
+  }, [initialMode]);
+
+  const surface = onDark
+    ? 'bg-[#0B0B0D] text-[#FAF9F6] border-[#FAF9F6]/20'
+    : 'bg-[#FAF9F6] text-[#0B0B0D] border-[#0B0B0D]';
+  const baselineColor = onDark ? 'bg-[#FAF9F6]/25' : 'bg-[#0B0B0D]';
+  const inactiveBtn = onDark
+    ? 'text-[#FAF9F6]/70 border-[#FAF9F6]/20 hover:text-[#FAF9F6] hover:border-[#FAF9F6]'
+    : 'text-[#0B0B0D]/70 border-[#0B0B0D]/25 hover:text-[#0B0B0D] hover:border-[#0B0B0D]';
+
+  return (
+    <div
+      className={`border p-5 sm:p-6 ${surface} ${className}`}
+      data-mascot-stage={activeMode}
+    >
+      <div className="relative flex min-h-[168px] items-end justify-center pb-3">
+        <LassezApostropheWalker
+          size={size}
+          mode={activeMode}
+          trackPointer={trackPointer}
+          onDark={onDark}
+          interactive
+          scrollReactive={scrollReactive}
+        />
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-x-0 bottom-0 h-px ${baselineColor}`}
+        />
+      </div>
+
+      {showCaption && (
+        <div className="mt-3 flex items-baseline justify-between gap-4 font-mono text-[11px] uppercase tracking-[0.14em]">
+          <span className="font-semibold">{caption}</span>
+          <span className="opacity-60">
+            {STAGE_MODES.find((m) => m.id === activeMode)?.label ?? activeMode}
+          </span>
+        </div>
+      )}
+
+      {showControls && (
+        <div
+          className="mt-4 flex flex-wrap gap-1.5"
+          role="group"
+          aria-label="Postures de la mascotte"
+        >
+          {STAGE_MODES.map((m) => {
+            const active = m.id === activeMode;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setActiveMode(m.id)}
+                aria-pressed={active}
+                className={`cursor-pointer border px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.12em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF1E00] ${
+                  active
+                    ? 'border-[#FF1E00] bg-[#FF1E00] text-[#FAF9F6]'
+                    : inactiveBtn
+                }`}
+              >
+                {m.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }

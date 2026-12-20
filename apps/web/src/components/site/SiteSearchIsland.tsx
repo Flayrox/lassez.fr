@@ -35,7 +35,7 @@ function SearchResultRow({ post }: { post: Post }) {
       }
       onMouseMove={(e) => moveCover(e.clientX, e.clientY)}
       onMouseLeave={hideCover}
-      className="group grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-6 py-5 items-start hover:bg-[#EDEBE4]/50 transition-[background-color] duration-150 px-2 -mx-2"
+      className="group grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-6 py-5 items-start hover:bg-[#EDEBE4]/50 transition-[background-color] duration-150 px-2 -mx-2 lassez-focus"
     >
       <div className="md:col-span-2 flex md:flex-col items-center md:items-start gap-2 text-xs">
         <span className="font-bold text-[#C81700]">
@@ -126,8 +126,8 @@ export function SiteSearchIsland({
             onSubmit={handleSubmit}
             className="flex flex-col sm:flex-row gap-3"
           >
-            <div className="flex-1 flex items-center gap-3 bg-[#EDEBE4] px-4 py-3 border-l-2 border-[#FF1E00]">
-              <IconSearch size={19} className="text-[#C81700] shrink-0" />
+            <div className="flex-1 flex items-center gap-3 bg-[#EDEBE4] px-4 min-h-[2.75rem] border-l-2 border-[#FF1E00] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#FF1E00]">
+              <IconSearch size={19} className="text-[#C81700] shrink-0" aria-hidden="true" />
               <input
                 type="text"
                 value={query}
@@ -139,7 +139,10 @@ export function SiteSearchIsland({
             </div>
             <button
               type="submit"
-              className="bg-[#0B0B0D] hover:bg-[#FF1E00] text-[#FAF9F6] px-7 py-3 text-sm font-bold transition-[background-color] duration-150 cursor-pointer shrink-0"
+              disabled={loading}
+              data-loading={loading || undefined}
+              aria-busy={loading || undefined}
+              className="lassez-btn lassez-btn-primary lassez-btn-md shrink-0 px-7"
             >
               Rechercher
             </button>
@@ -150,11 +153,7 @@ export function SiteSearchIsland({
               type="button"
               aria-pressed={selectedSlug === 'all'}
               onClick={() => setSelectedSlug('all')}
-              className={`px-3.5 py-1.5 text-xs font-bold cursor-pointer ${
-                selectedSlug === 'all'
-                  ? 'bg-[#0B0B0D] text-[#FAF9F6]'
-                  : 'bg-[#E9E9E5] text-[#0B0B0D] hover:bg-[#FF1E00] hover:text-[#FAF9F6]'
-              }`}
+              className="lassez-filter-tab"
             >
               Tout
             </button>
@@ -164,11 +163,7 @@ export function SiteSearchIsland({
                 type="button"
                 aria-pressed={selectedSlug === cat.slug}
                 onClick={() => setSelectedSlug(cat.slug)}
-                className={`px-3.5 py-1.5 text-xs font-bold cursor-pointer ${
-                  selectedSlug === cat.slug
-                    ? 'bg-[#0B0B0D] text-[#FAF9F6]'
-                    : 'bg-[#E9E9E5] text-[#0B0B0D] hover:bg-[#FF1E00] hover:text-[#FAF9F6]'
-                }`}
+                className="lassez-filter-tab"
               >
                 {formatCategoryLabel(cat.slug, cat.name)}
               </button>
@@ -187,7 +182,7 @@ export function SiteSearchIsland({
 
           {!loading && results.length === 0 ? (
             <div className="py-12 flex flex-col items-center text-center gap-4 bg-[#EDEBE4]/60">
-              <LassezApostropheWalker size={80} mode="squint" />
+              <LassezApostropheWalker size={88} mode="squint" trackPointer interactive />
               <p className="font-display font-bold text-2xl">
                 Aucun résultat trouvé
               </p>

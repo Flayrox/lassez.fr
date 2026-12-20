@@ -1,0 +1,606 @@
+/**
+ * LE SIGNE EN MARCHE — Articulated 2-Segment Procedural Pose Cycles
+ * Sign convention (SVG +x right, +y down):
+ * - Negative hip angle swings thigh FORWARD (+x).
+ * - Positive hip angle swings thigh BACKWARD (-x).
+ * - Positive knee angle folds shin BACKWARD naturally behind thigh.
+ */
+
+import type { EngineState, PoseTarget, WalkerMode } from './engine';
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+function easeOutCubic(x: number): number {
+  const t = Math.max(0, Math.min(1, x));
+  return 1 - Math.pow(1 - t, 3);
+}
+
+function easeInOutQuad(x: number): number {
+  const t = Math.max(0, Math.min(1, x));
+  return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+}
+
+/** Smooth 1-period normalized wave in [0, 1]. */
+function wrap01(rad: number): number {
+  const tau = Math.PI * 2;
+  return (((rad % tau) + tau) % tau) / tau;
+}
+
+/**
+ * Returns the scroll-reactive cadence boost multiplier [1.0..1.75].
+ */
+function getCadenceBoost(engine: EngineState): number {
+  return 1 + Math.min(0.75, Math.abs(engine.scrollVelocity) * 0.48);
+}
+
+/**
+ * Computes the next procedural PoseTarget for the active mode.
+ * Advances engine.phase in-place using mode cadence + scroll velocity boost.
+ */
+export function sampleModePose(
+  engine: EngineState,
+  dt: number
+): PoseTarget {
+  const mode = engine.mode;
+  const boost = getCadenceBoost(engine);
+
+  switch (mode) {
+    case 'walk': {
+      engine.phase += dt * 7.2 * boost;
+      const p = engine.phase;
+      const swing = Math.sin(p);
+      const liftR = Math.max(0, Math.cos(p));
+      const liftL = Math.max(0, -Math.cos(p));
+      const bounce = Math.abs(Math.sin(p));
+
+      // Contact squash when feet cross ground (bounce near 0), subtle stretch at passing peak
+      const contact = 1 - bounce;
+      const squashX = 1 + contact * 0.045 - bounce * 0.025;
+      const squashY = 1 / squashX;
+
+      return {
+        bodyX: 2.5 + Math.sin(p * 0.5) * 1.4,
+        bodyY: -bounce * 4.4 + contact * 1.1,
+        bodyRot: 3.4 + Math.cos(p * 2) * 1.3 + Math.sin(p) * 1.1,
+        squashX,
+        squashY,
+        // Positive hip = back, negative hip = forward; knees fold cleanly on swing lift
+        hipL: swing * 24 + 2,
+        kneeL: 4 + liftL * 42 + Math.max(0, swing) * 12,
+        hipR: -swing * 24 - 2,
+        kneeR: 4 + liftR * 44 + Math.max(0, -swing) * 12,
+        pupilX: 1.2 + Math.sin(p * 0.5) * 0.5,
+        pupilY: -0.2,
+        pupilScale: 1,
+        eyelidTop: 0.06,
+        eyelidBot: 0.02,
+        propTilt: 0,
+        propShift: 0,
+        impactEnergy: 0,
+        speedLines: 0,
+        alertPulse: 0,
+      };
+    }
+
+    case 'sprint': {
+      engine.phase += dt * 11.4 * boost;
+      const p = engine.phase;
+      const swing = Math.sin(p);
+      const flight = Math.abs(Math.cos(p));
+      const driveR = Math.max(0, Math.cos(p));
+      const driveL = Math.max(0, -Math.cos(p));
+
+      const stretch = flight * 0.065;
+      const contactSquash = (1 - flight) * 0.06;
+      const squashY = 1 + stretch - contactSquash;
+      const squashX = 1 / squashY;
+
+      return {
+        bodyX: -3.5 + Math.sin(p * 0.5) * 2.2,
+        bodyY: -3.2 - flight * 6.8 + (1 - flight) * 1.4,
+        bodyRot: 14.5 + Math.sin(p) * 3.0,
+        squashX,
+        squashY,
+        // High-knee athletic sprint stride with crisp deep rear heel recovery
+        hipL: swing * 40 + 4,
+        kneeL: 10 + driveL * 62 + Math.max(0, swing) * 32,
+        hipR: -swing * 40 - 4,
+        kneeR: 10 + driveR * 66 + Math.max(0, -swing) * 30,
+        pupilX: 2.8,
+        pupilY: -0.35,
+        pupilScale: 0.96,
+        eyelidTop: 0.22,
+        eyelidBot: 0.08,
+        propTilt: 0,
+        propShift: Math.sin(p * 2) * 1.2,
+        impactEnergy: 0.25 + flight * 0.35,
+        speedLines: 0.72 + flight * 0.28,
+        alertPulse: 0,
+      };
+    }
+
+    case 'push': {
+      engine.phase += dt * 4.8 * boost;
+      const p = engine.phase;
+      const surgeWave = Math.sin(p);
+      const surge = Math.pow(Math.max(0, surgeWave), 1.35);
+      // High-frequency strain jitter when peaking against the vertical ink wall
+      const jitter = surge > 0.45 ? Math.sin(engine.timeMs * 0.075) * (surge * 0.85) : 0;
+
+      const squashX = 1 + surge * 0.055;
+      const squashY = 1 / squashX;
+
+      return {
+        bodyX: -6.2 + surge * 3.6 + jitter,
+        bodyY: 1.8 - surge * 1.2 + Math.sin(p * 2) * 0.6,
+        bodyRot: 10.5 + surge * 4.8 + jitter * 0.45,
+        squashX,
+        squashY,
+        // Braced back push leg drives hard; front knee locks down and strains
+        hipL: 24 + surge * 11,
+        kneeL: 16 - surge * 9,
+        hipR: -22 - surge * 8,
+        kneeR: 28 + surge * 10,
+        pupilX: 2.9,
+        pupilY: 0.45,
+        pupilScale: 0.92,
+        eyelidTop: 0.24 + surge * 0.06,
+        eyelidBot: 0.1 + surge * 0.05,
+        propTilt: surge * 1.3,
+        propShift: surge * 2.8 + jitter * 0.75,
+        impactEnergy: surge * 0.85,
+        speedLines: surge * 0.35,
+        alertPulse: 0,
+      };
+    }
+
+    case 'kick': {
+      // 3-act martial cycle (~1.6s period)
+      engine.phase += dt * 3.9;
+      const tau = Math.PI * 2;
+      const currentCycle = Math.floor(engine.phase / tau);
+      const u = wrap01(engine.phase);
+
+      let bodyX = -10;
+      let bodyY = 0;
+      let bodyRot = -3;
+      let squashX = 1;
+      let squashY = 1;
+      let hipL = 16;
+      let kneeL = 14;
+      let hipR = -18;
+      let kneeR = 32;
+      let propTilt = 0;
+      let impactEnergy = 0;
+      let eyelidTop = 0.24;
+      let eyelidBot = 0.1;
+      let emitKickBurst = false;
+
+      if (u < 0.34) {
+        // Act 1: Anticipation coil & chambered high knee
+        const t = easeInOutQuad(u / 0.34);
+        bodyX = -9 - t * 6.5;
+        bodyY = t * 2.4;
+        bodyRot = -2 + t * 5;
+        squashX = 1 + t * 0.065;
+        squashY = 1 / squashX;
+        hipL = 14 + t * 6;
+        kneeL = 14 + t * 14;
+        hipR = -16 - t * 22;
+        kneeR = 26 + t * 58; // Deep chamber fold
+        eyelidTop = 0.22 + t * 0.14;
+      } else if (u < 0.48) {
+        // Act 2: Explosive whip kick straight into the vertical ink barrier
+        const t = easeOutCubic((u - 0.34) / 0.14);
+        bodyX = -15.5 + t * 5.2;
+        bodyY = 2.4 - t * 5.2;
+        bodyRot = 3 - t * 16.5;
+        squashX = 1.06 - t * 0.11;
+        squashY = 1 / squashX;
+        hipL = 20 + t * 9;
+        kneeL = 28 - t * 18;
+        hipR = -38 - t * 42; // Whip to -80° horizontal!
+        kneeR = 84 - t * 84; // Full razor-straight snap lock
+        propTilt = t * 11.5;
+        impactEnergy = t;
+        eyelidTop = 0.18;
+        eyelidBot = 0.16;
+
+        if (u >= 0.41 && currentCycle !== engine.lastKickFiredCycle) {
+          engine.lastKickFiredCycle = currentCycle;
+          emitKickBurst = true;
+        }
+      } else if (u < 0.72) {
+        // Act 3: Recoil hold & elastic snap-back
+        const t = smoothstep(0.48, 0.72, u);
+        bodyX = -10.3 - Math.sin(t * Math.PI) * 1.4;
+        bodyY = -2.8 + t * 2.8;
+        bodyRot = -13.5 + t * 10.5;
+        squashX = 0.95 + t * 0.08;
+        squashY = 1 / squashX;
+        hipL = 29 - t * 13;
+        kneeL = 10 + t * 6;
+        hipR = -80 + t * 46;
+        kneeR = t * 52;
+        propTilt = (1 - t) * 8;
+        impactEnergy = 1 - t;
+        eyelidTop = 0.28 - t * 0.08;
+      } else {
+        // Recovery back to coiled ready guard
+        const t = easeInOutQuad((u - 0.72) / 0.28);
+        bodyX = -10.3 + t * 1.3;
+        bodyY = 0;
+        bodyRot = -3 + t * 1;
+        squashX = 1.03 - t * 0.03;
+        squashY = 1 / squashX;
+        hipL = 16 - t * 2;
+        kneeL = 16 - t * 2;
+        hipR = -34 + t * 18;
+        kneeR = 52 - t * 26;
+        propTilt = 0;
+        impactEnergy = 0;
+      }
+
+      return {
+        bodyX,
+        bodyY,
+        bodyRot,
+        squashX,
+        squashY,
+        hipL,
+        kneeL,
+        hipR,
+        kneeR,
+        pupilX: 3.1,
+        pupilY: -0.25,
+        pupilScale: 0.95,
+        eyelidTop,
+        eyelidBot,
+        propTilt,
+        propShift: 0,
+        impactEnergy,
+        speedLines: u > 0.34 && u < 0.56 ? 0.65 : 0,
+        alertPulse: 0,
+        emitKickBurst,
+      };
+    }
+
+    case 'alert': {
+      engine.phase += dt * 5.0;
+      const u = wrap01(engine.phase);
+      const step = Math.floor(engine.phase / (Math.PI * 2));
+      const pop = Math.sin(Math.min(1, u * 2.2) * Math.PI);
+      const quickBounce = Math.abs(Math.sin(engine.phase));
+      const emitAlertBurst = u > 0.04 && u < 0.14 && step !== engine.lastAlertBurstStep;
+      if (emitAlertBurst) {
+        engine.lastAlertBurstStep = step;
+      }
+
+      const stretch = pop * 0.06;
+      const squashY = 1 + stretch;
+      const squashX = 1 / squashY;
+
+      return {
+        bodyX: 7.5,
+        bodyY: -pop * 7.2 - quickBounce * 1.4,
+        bodyRot: -2.2 + Math.sin(engine.phase * 0.5) * 2.4,
+        squashX,
+        squashY,
+        hipL: 12 + pop * 8,
+        kneeL: 8 + pop * 18,
+        hipR: -14 - pop * 8,
+        kneeR: 10 + pop * 20,
+        pupilX: 0.6 + Math.sin(engine.phase * 1.5) * 0.9,
+        pupilY: -0.6,
+        pupilScale: 0.82, // Wide startled sclera around tight focused black pupil!
+        eyelidTop: -0.06,
+        eyelidBot: 0,
+        propTilt: Math.sin(engine.phase * 2) * 5.5,
+        propShift: pop * 3.8 + quickBounce * 1.8,
+        impactEnergy: pop * 0.8,
+        speedLines: 0,
+        alertPulse: 0.6 + pop * 0.4,
+        emitAlertBurst,
+      };
+    }
+
+    case 'squint': {
+      engine.phase += dt * 1.85;
+      const p = engine.phase;
+      const scan = Math.sin(p);
+      // Pause briefly at left and right scan extremes for skeptical editorial read
+      const shapedScan = Math.sign(scan) * Math.pow(Math.abs(scan), 0.72);
+
+      return {
+        bodyX: 3.5 + shapedScan * 1.6,
+        bodyY: 1.6 + Math.sin(p * 2) * 0.65,
+        bodyRot: 2.2 + shapedScan * 2.6,
+        squashX: 1.03,
+        squashY: 0.97,
+        hipL: -4 + shapedScan * 2.5,
+        kneeL: 14,
+        hipR: 4 - shapedScan * 2.5,
+        kneeR: 12,
+        pupilX: shapedScan * 4.8,
+        pupilY: 0.15,
+        pupilScale: 0.86,
+        eyelidTop: 0.31, // Razor-sharp asymmetric skeptical slit
+        eyelidBot: 0.22,
+        propTilt: shapedScan * 2.5,
+        propShift: 0,
+        impactEnergy: 0,
+        speedLines: 0,
+        alertPulse: 0,
+      };
+    }
+
+    case 'celebrate': {
+      engine.phase += dt * 4.4;
+      const u = wrap01(engine.phase);
+      const cycle = Math.floor(engine.phase / (Math.PI * 2));
+
+      // Double-hop choreography inside each cycle
+      let bodyY = 0;
+      let bodyRot = 0;
+      let squashX = 1;
+      let squashY = 1;
+      let hipL = 8;
+      let kneeL = 12;
+      let hipR = -8;
+      let kneeR = 12;
+      let emitCelebrateBurst = false;
+
+      if (u < 0.14) {
+        // Anticipation crouch 1
+        const t = easeInOutQuad(u / 0.14);
+        bodyY = t * 4.2;
+        squashX = 1 + t * 0.11;
+        squashY = 1 / squashX;
+        hipL = 10 + t * 10;
+        kneeL = 12 + t * 28;
+        hipR = -10 - t * 10;
+        kneeR = 12 + t * 28;
+        bodyRot = -2 * t;
+      } else if (u < 0.44) {
+        // Hop 1 (right-tilted joyful jump)
+        const t = (u - 0.14) / 0.3;
+        const arc = Math.sin(t * Math.PI);
+        bodyY = -arc * 16.5;
+        bodyRot = 5.5 * arc;
+        squashY = 1 + arc * 0.095 - (1 - arc) * 0.05;
+        squashX = 1 / squashY;
+        hipL = 22 * arc;
+        kneeL = 44 * arc;
+        hipR = -28 * arc;
+        kneeR = 52 * arc;
+      } else if (u < 0.56) {
+        // Cushioned landing crouch -> anticipation 2
+        const t = Math.sin(((u - 0.44) / 0.12) * Math.PI);
+        bodyY = t * 4.8;
+        squashX = 1 + t * 0.13;
+        squashY = 1 / squashX;
+        hipL = 14 * t;
+        kneeL = 34 * t;
+        hipR = -14 * t;
+        kneeR = 34 * t;
+      } else if (u < 0.9) {
+        // Hop 2 (higher exuberant hop + shard confetti burst!)
+        const t = (u - 0.56) / 0.34;
+        const arc = Math.sin(t * Math.PI);
+        bodyY = -arc * 20.5;
+        bodyRot = -7 * arc;
+        squashY = 1 + arc * 0.11;
+        squashX = 1 / squashY;
+        hipL = -16 * arc;
+        kneeL = 56 * arc;
+        hipR = 22 * arc;
+        kneeR = 48 * arc;
+        if (t > 0.25 && cycle !== engine.lastCelebrateBurstStep) {
+          engine.lastCelebrateBurstStep = cycle;
+          emitCelebrateBurst = true;
+        }
+      } else {
+        // Elastic landing recovery
+        const t = 1 - (u - 0.9) / 0.1;
+        bodyY = t * 3.0;
+        squashX = 1 + t * 0.08;
+        squashY = 1 / squashX;
+        hipL = 10 * t;
+        kneeL = 20 * t;
+        hipR = -10 * t;
+        kneeR = 20 * t;
+      }
+
+      return {
+        bodyX: Math.sin(engine.phase) * 2.2,
+        bodyY,
+        bodyRot,
+        squashX,
+        squashY,
+        hipL,
+        kneeL,
+        hipR,
+        kneeR,
+        pupilX: Math.sin(engine.phase) * 1.4,
+        pupilY: -0.9,
+        pupilScale: 1.05,
+        eyelidTop: -0.02,
+        eyelidBot: 0.24, // Happy sharp raised lower lid!
+        propTilt: 0,
+        propShift: 0,
+        impactEnergy: 0,
+        speedLines: 0,
+        alertPulse: 0,
+        emitCelebrateBurst,
+      };
+    }
+
+    default: {
+      // 'idle' — subtle editorial breathing, grounded weight shift, attentive tilt
+      engine.phase += dt * 2.1 * Math.min(1.3, boost);
+      const p = engine.phase;
+      const breath = Math.sin(p);
+      const sway = Math.sin(p * 0.5);
+
+      return {
+        bodyX: 2.5 + sway * 1.15,
+        bodyY: breath * 1.1,
+        bodyRot: sway * 1.15,
+        squashX: 1 - breath * 0.012,
+        squashY: 1 + breath * 0.012,
+        // Gentle knee flex compensating for subtle vertical breathing
+        hipL: 2 + sway * 1.2,
+        kneeL: 6 + Math.max(0, breath) * 2.5,
+        hipR: -3 - sway * 1.2,
+        kneeR: 4 + Math.max(0, breath) * 2.5,
+        pupilX: 0.5,
+        pupilY: 0,
+        pupilScale: 1,
+        eyelidTop: 0,
+        eyelidBot: 0,
+        propTilt: 0,
+        propShift: 0,
+        impactEnergy: 0,
+        speedLines: 0,
+        alertPulse: 0,
+      };
+    }
+  }
+}
+
+/**
+ * Crisp static signature pose for `prefers-reduced-motion: reduce`.
+ * Every mode reads unmistakably even frozen in a single printed frame.
+ */
+export function getStaticSignaturePose(mode: WalkerMode): PoseTarget {
+  const base: PoseTarget = {
+    bodyX: 2.5,
+    bodyY: 0,
+    bodyRot: 0,
+    squashX: 1,
+    squashY: 1,
+    hipL: 2,
+    kneeL: 6,
+    hipR: -3,
+    kneeR: 4,
+    pupilX: 0.5,
+    pupilY: 0,
+    pupilScale: 1,
+    eyelidTop: 0,
+    eyelidBot: 0,
+    propTilt: 0,
+    propShift: 0,
+    impactEnergy: 0,
+    speedLines: 0,
+    alertPulse: 0,
+  };
+
+  switch (mode) {
+    case 'walk':
+      return {
+        ...base,
+        bodyY: -1.8,
+        bodyRot: 3.5,
+        hipL: 18,
+        kneeL: 18,
+        hipR: -20,
+        kneeR: 8,
+        pupilX: 1.5,
+      };
+    case 'sprint':
+      return {
+        ...base,
+        bodyX: -3.5,
+        bodyY: -5.5,
+        bodyRot: 15,
+        hipL: 34,
+        kneeL: 48,
+        hipR: -38,
+        kneeR: 28,
+        pupilX: 2.8,
+        eyelidTop: 0.22,
+        speedLines: 0.85,
+      };
+    case 'push':
+      return {
+        ...base,
+        bodyX: -5,
+        bodyY: 1.2,
+        bodyRot: 13.5,
+        hipL: 29,
+        kneeL: 12,
+        hipR: -25,
+        kneeR: 32,
+        pupilX: 2.9,
+        pupilY: 0.4,
+        eyelidTop: 0.25,
+        eyelidBot: 0.12,
+        propShift: 1.5,
+      };
+    case 'kick':
+      return {
+        ...base,
+        bodyX: -10.5,
+        bodyY: -2.2,
+        bodyRot: -12.5,
+        hipL: 26,
+        kneeL: 12,
+        hipR: -78,
+        kneeR: 0,
+        pupilX: 3.1,
+        eyelidTop: 0.2,
+        eyelidBot: 0.14,
+        propTilt: 8,
+        impactEnergy: 0.8,
+      };
+    case 'alert':
+      return {
+        ...base,
+        bodyX: 7.5,
+        bodyY: -2.5,
+        bodyRot: -1.5,
+        hipL: 14,
+        kneeL: 14,
+        hipR: -15,
+        kneeR: 16,
+        pupilScale: 0.82,
+        eyelidTop: -0.05,
+        alertPulse: 1,
+        propShift: 1.8,
+      };
+    case 'squint':
+      return {
+        ...base,
+        bodyX: 3.5,
+        bodyY: 1.4,
+        bodyRot: 2.2,
+        hipL: -4,
+        kneeL: 14,
+        hipR: 4,
+        kneeR: 12,
+        pupilX: -1.2,
+        pupilScale: 0.86,
+        eyelidTop: 0.31,
+        eyelidBot: 0.22,
+      };
+    case 'celebrate':
+      return {
+        ...base,
+        bodyY: -10,
+        bodyRot: -4.5,
+        squashX: 0.96,
+        squashY: 1.04,
+        hipL: -14,
+        kneeL: 46,
+        hipR: 18,
+        kneeR: 42,
+        pupilY: -0.8,
+        eyelidBot: 0.24,
+      };
+    default:
+      return base;
+  }
+}

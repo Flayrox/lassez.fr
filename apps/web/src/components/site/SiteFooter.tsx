@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { IconCheck } from '@tabler/icons-react';
+import { IconCheck, IconLoader2 } from '@tabler/icons-react';
 import { LassezStandaloneLogo } from '@/components/lassez/LassezRibbonLogo';
 import { LassezApostropheWalker } from '@/components/lassez/LassezSigneEnMarche';
 import type { Category, SocialLink } from '@/lib/types';
@@ -88,7 +88,7 @@ export function SiteFooter({
                       href={s.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center border border-white/20 hover:border-[#FF1E00] hover:bg-[#FF1E00] px-2.5 py-1 text-[11px] font-bold text-white/85 hover:text-[#FAF9F6] transition-[border-color,background-color,color] duration-150"
+                      className="inline-flex items-center min-h-[32px] border border-white/20 hover:border-[#FF1E00] hover:bg-[#FF1E00] px-2.5 py-1 text-xs font-bold text-white/85 hover:text-[#FAF9F6] transition-[border-color,background-color,color] duration-150 lassez-focus-dark"
                     >
                       {s.label}
                     </a>
@@ -102,6 +102,7 @@ export function SiteFooter({
                 onDark
                 mode="idle"
                 trackPointer
+                interactive
               />
             </div>
           </div>
@@ -251,14 +252,19 @@ export function SiteFooter({
                           if (errorMsg) setErrorMsg(null);
                         }}
                         placeholder="vous@exemple.fr"
-                        className="flex-1 min-w-0 bg-white/10 border border-white/20 focus:border-[#FF1E00] px-3.5 py-2.5 text-sm text-[#FAF9F6] placeholder:text-white/50 focus:outline-none disabled:opacity-60"
+                        className="lassez-input lassez-input-dark flex-1 min-w-0"
                       />
                       <button
                         type="submit"
                         disabled={submitting}
-                        className="inline-flex items-center justify-center gap-2 bg-[#FF1E00] hover:bg-[#FAF9F6] text-[#FAF9F6] hover:text-[#0B0B0D] px-5 py-2.5 text-sm font-bold transition-[background-color,color] duration-150 cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-60 disabled:cursor-wait"
+                        data-loading={submitting || undefined}
+                        aria-busy={submitting || undefined}
+                        className="lassez-btn lassez-btn-accent lassez-btn-md shrink-0"
                       >
-                        {submitting ? 'Envoi…' : 'S’inscrire'}
+                        {submitting && (
+                          <IconLoader2 size={15} className="shrink-0 lassez-spin" aria-hidden="true" />
+                        )}
+                        <span>{submitting ? 'Envoi…' : 'S’inscrire'}</span>
                       </button>
                     </div>
                     {errorMsg && (

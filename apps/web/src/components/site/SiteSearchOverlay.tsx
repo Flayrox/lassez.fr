@@ -184,10 +184,10 @@ export function SiteSearchOverlay({
                 type="button"
                 onClick={onClose}
                 aria-label="Fermer la recherche"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-white/80 hover:text-[#FAF9F6] cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
+                className="inline-flex items-center gap-1.5 min-h-[32px] px-2 text-xs font-semibold text-white/80 hover:text-[#FAF9F6] active:scale-[0.97] transition-[color,transform] duration-150 cursor-pointer lassez-focus-dark"
               >
                 <span className="hidden sm:inline">Échap</span>
-                <IconX size={18} />
+                <IconX size={18} aria-hidden="true" />
               </button>
             </div>
 
@@ -201,9 +201,9 @@ export function SiteSearchOverlay({
                     )}`;
                   }
                 }}
-                className="flex items-center gap-3 bg-[#EDEBE4] px-4 py-3 border-l-2 border-[#FF1E00]"
+                className="flex items-center gap-3 bg-[#EDEBE4] px-4 py-3 border-l-2 border-[#FF1E00] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#FF1E00]"
               >
-                <IconSearch size={20} className="text-[#C81700] shrink-0" />
+                <IconSearch size={20} className="text-[#C81700] shrink-0" aria-hidden="true" />
                 <input
                   ref={inputRef}
                   type="text"
@@ -221,7 +221,7 @@ export function SiteSearchOverlay({
                       inputRef.current?.focus();
                     }}
                     aria-label="Effacer la recherche"
-                    className="text-xs font-bold text-[#45454B] hover:text-[#C81700] cursor-pointer"
+                    className="lassez-btn lassez-btn-ghost lassez-btn-sm shrink-0"
                   >
                     Effacer
                   </button>
@@ -233,11 +233,7 @@ export function SiteSearchOverlay({
                   type="button"
                   aria-pressed={selectedSlug === 'all'}
                   onClick={() => setSelectedSlug('all')}
-                  className={`px-3 py-1 text-xs font-bold transition-[background-color,color] duration-150 cursor-pointer ${
-                    selectedSlug === 'all'
-                      ? 'bg-[#0B0B0D] text-[#FAF9F6]'
-                      : 'bg-[#E9E9E5] text-[#0B0B0D] hover:bg-[#FF1E00] hover:text-[#FAF9F6]'
-                  }`}
+                  className="lassez-filter-tab"
                 >
                   Tout
                 </button>
@@ -247,11 +243,7 @@ export function SiteSearchOverlay({
                     type="button"
                     aria-pressed={selectedSlug === cat.slug}
                     onClick={() => setSelectedSlug(cat.slug)}
-                    className={`px-3 py-1 text-xs font-bold transition-[background-color,color] duration-150 cursor-pointer ${
-                      selectedSlug === cat.slug
-                        ? 'bg-[#0B0B0D] text-[#FAF9F6]'
-                        : 'bg-[#E9E9E5] text-[#0B0B0D] hover:bg-[#FF1E00] hover:text-[#FAF9F6]'
-                    }`}
+                    className="lassez-filter-tab"
                   >
                     {formatCategoryLabel(cat.slug, cat.name)}
                   </button>
@@ -268,7 +260,7 @@ export function SiteSearchOverlay({
                       key={s}
                       type="button"
                       onClick={() => setQuery(s)}
-                      className="px-2.5 py-1 bg-[#EDEBE4] hover:bg-[#0B0B0D] hover:text-[#FAF9F6] font-semibold text-[#0B0B0D] transition-[background-color,color] duration-150 cursor-pointer"
+                      className="lassez-btn lassez-btn-editorial lassez-btn-sm font-semibold"
                     >
                       {s}
                     </button>
@@ -296,7 +288,7 @@ export function SiteSearchOverlay({
 
               {!loading && results.length === 0 ? (
                 <div className="py-10 flex flex-col items-center text-center gap-4">
-                  <LassezApostropheWalker size={72} mode="squint" />
+                  <LassezApostropheWalker size={76} mode="squint" trackPointer interactive />
                   <div className="space-y-1">
                     <p className="font-display font-bold text-xl text-[#0B0B0D]">
                       Aucun article trouvé
@@ -317,7 +309,7 @@ export function SiteSearchOverlay({
                         <a
                           href={href}
                           onMouseEnter={() => setActiveIdx(idx)}
-                          className={`group flex items-center gap-4 py-3.5 px-2 -mx-2 transition-[background-color] duration-150 ${
+                          className={`group flex items-center gap-4 py-3.5 px-2 -mx-2 transition-[background-color] duration-150 lassez-focus ${
                             isActive ? 'bg-[#EDEBE4]' : 'hover:bg-[#EDEBE4]/70'
                           }`}
                         >

@@ -10,14 +10,14 @@
           v-for="v in MAIN_VIEWS"
           :key="v.key"
           type="button"
-          class="relative inline-flex items-center gap-1.5 pb-2.5 transition-colors cursor-pointer whitespace-nowrap"
+          class="relative inline-flex items-center gap-1.5 rounded-t-sm pb-2.5 whitespace-nowrap cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           :class="mainView === v.key ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'"
           @click="selectMainView(v.key)"
         >
           <span>{{ v.label }}</span>
           <span
             v-if="v.key === 'signaux' && pendingCount > 0"
-            class="rounded-full bg-warning/15 px-1.5 font-mono text-[10px] text-warning"
+            class="rounded-md bg-warning/15 px-1.5 font-mono text-[10px] text-warning"
           >
             {{ pendingCount }}
           </span>
@@ -29,10 +29,19 @@
       </div>
 
       <div class="flex flex-wrap items-center gap-1.5 pb-1.5">
+        <span
+          v-if="system.scanning"
+          class="inline-flex h-7 items-center gap-1.5 rounded-md border border-border/70 bg-muted/30 px-2 text-[11px] font-medium text-muted-foreground"
+          title="Scan en cours"
+        >
+          <MascotLoader :size="20" mode="walk" :on-dark="true" />
+          <span class="hidden sm:inline">Scan…</span>
+        </span>
+
         <!-- Bascule simple : Veille RSS continue / planning réel -->
         <button
           type="button"
-          class="inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium transition-colors cursor-pointer"
+          class="inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-[11px] font-medium cursor-pointer transition-all duration-150 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           :class="watchActive
             ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/15'
             : 'border-border bg-muted/40 text-muted-foreground hover:text-foreground'"
@@ -48,7 +57,7 @@
           <PopoverTrigger as-child>
             <button
               type="button"
-              class="inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 font-mono text-[11px] transition-colors cursor-pointer"
+              class="inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 font-mono text-[11px] cursor-pointer transition-all duration-150 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               :class="quotaPillClass"
               title="Quotas IA en direct (4 clés)"
             >
@@ -96,7 +105,7 @@
         <!-- Bascule simple : Publication auto / Validation manuelle -->
         <button
           type="button"
-          class="inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium transition-colors cursor-pointer"
+          class="inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-[11px] font-medium cursor-pointer transition-all duration-150 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           :class="autoPublish
             ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/15'
             : 'border-amber-500/35 bg-amber-500/10 text-amber-400 hover:bg-amber-500/15'"
@@ -108,36 +117,16 @@
 
         <span class="mx-0.5 hidden h-4 w-px bg-border sm:inline-block"></span>
 
-        <Button
-          variant="ghost"
-          size="sm"
-          class="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
-          @click="openDrawer('sources')"
-        >
+        <Button variant="ghost" size="sm" @click="openDrawer('sources')">
           Sources
         </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          class="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
-          @click="openDrawer('diffusion')"
-        >
+        <Button variant="ghost" size="sm" @click="openDrawer('diffusion')">
           Diffusion
         </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          class="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
-          @click="openDrawer('robot')"
-        >
+        <Button variant="ghost" size="sm" @click="openDrawer('robot')">
           Robot
         </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          class="ml-0.5 h-7 gap-1.5 px-2.5 text-xs"
-          @click="openDrawer('ai')"
-        >
+        <Button variant="outline" size="sm" class="ml-0.5" @click="openDrawer('ai')">
           <SparklesIcon class="size-3.5" />
           <span>Pilote IA</span>
         </Button>
@@ -228,6 +217,7 @@ import { Button } from '../components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover'
 import { Progress } from '../components/ui/progress'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '../components/ui/sheet'
+import MascotLoader from '@/components/MascotLoader.vue'
 import Signaux from './Signaux.vue'
 const Dossiers = defineAsyncComponent(() => import('./Dossiers.vue'))
 const Sources = defineAsyncComponent(() => import('./Sources.vue'))

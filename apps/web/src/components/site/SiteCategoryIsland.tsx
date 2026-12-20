@@ -37,7 +37,7 @@ function CategoryIndexRow({ post }: { post: Post }) {
       }
       onMouseMove={(e) => moveCover(e.clientX, e.clientY)}
       onMouseLeave={hideCover}
-      className="group grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-6 py-6 items-start hover:bg-[#EDEBE4]/50 transition-[background-color] duration-150 px-2 -mx-2"
+      className="group grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-6 py-6 items-start hover:bg-[#EDEBE4]/50 transition-[background-color] duration-150 px-2 -mx-2 lassez-focus"
     >
       <div className="md:col-span-2 flex md:flex-col items-center md:items-start gap-3 md:gap-1">
         <span className="text-xs font-bold text-[#C81700]">
@@ -130,11 +130,7 @@ export function SiteCategoryIsland({
             <a
               href="/enquetes"
               aria-current={activeSlug === 'enquetes' ? 'page' : undefined}
-              className={`px-4 py-2 text-xs sm:text-sm font-bold transition-[background-color,color] duration-150 ${
-                activeSlug === 'enquetes'
-                  ? 'bg-[#0B0B0D] text-[#FAF9F6]'
-                  : 'bg-[#E9E9E5] text-[#0B0B0D] hover:bg-[#FF1E00] hover:text-[#FAF9F6]'
-              }`}
+              className="lassez-filter-tab"
             >
               Toutes les enquêtes
             </a>
@@ -147,11 +143,7 @@ export function SiteCategoryIsland({
                     key={cat.slug}
                     href={`/${cat.slug}`}
                     aria-current={isActive ? 'page' : undefined}
-                    className={`px-4 py-2 text-xs sm:text-sm font-bold transition-[background-color,color] duration-150 ${
-                      isActive
-                        ? 'bg-[#0B0B0D] text-[#FAF9F6]'
-                        : 'bg-[#E9E9E5] text-[#0B0B0D] hover:bg-[#FF1E00] hover:text-[#FAF9F6]'
-                    }`}
+                    className="lassez-filter-tab"
                   >
                     {formatCategoryLabel(cat.slug, cat.name)}
                   </a>
@@ -228,7 +220,6 @@ export function SiteCategoryIsland({
                   label="Lire l’article"
                   href={getArticleUrl(lead)}
                   variant="primary"
-                  icon="arrow"
                 />
               </div>
             </div>
@@ -271,7 +262,8 @@ export function SiteCategoryIsland({
                       loadingMore ? 'Chargement…' : 'Charger plus d’articles'
                     }
                     variant="editorial"
-                    icon="arrow"
+                    loading={loadingMore}
+                    disabled={loadingMore}
                     onClick={handleLoadMore}
                   />
                   {loadError && (
@@ -298,7 +290,6 @@ export function SiteCategoryIsland({
             label="Soutenir L’Assez"
             href="/soutenir"
             variant="primary"
-            icon="arrow"
             compact
             className="shrink-0"
           />

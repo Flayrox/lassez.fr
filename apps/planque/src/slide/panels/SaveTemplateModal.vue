@@ -1,42 +1,57 @@
-// Sauvegarde de la slide active comme template custom (nom + catégorie).
+<!-- Sauvegarde de la slide active comme template custom (nom + catégorie). -->
 <template>
-  <div v-if="show" class="fixed inset-0 z-[200] bg-black/80 flex items-center justify-center p-8" style="backdrop-filter: blur(4px);">
+  <div
+    v-if="show"
+    class="fixed inset-0 z-[200] flex items-center justify-center bg-black/75 p-6 backdrop-blur-sm"
+    @click.self="emit('close')"
+  >
     <div
-      class="border shadow-2xl flex flex-col w-full max-w-md overflow-hidden rounded-xl"
-      style="background: #131313; border-color: #2a2a2a; font-family: Inter, sans-serif;"
+      class="flex w-full max-w-md flex-col overflow-hidden rounded-lg border border-white/[0.12] bg-[#0e0e10] shadow-2xl"
+      role="dialog"
+      aria-modal="true"
     >
-      <div class="px-6 py-5 border-b flex justify-between items-center bg-[#111]" style="border-color: #2a2a2a;">
+      <div class="flex items-start justify-between gap-4 border-b border-white/[0.08] px-5 py-3.5">
         <div>
-          <h3 class="text-[13px] font-bold text-white uppercase tracking-wider">💾 Sauver comme template</h3>
-          <p class="text-[11px] mt-1 font-medium" style="color: #666;">La slide active (état + couches + format) devient réutilisable.</p>
+          <h3 class="flex items-center gap-2 text-sm font-semibold tracking-tight text-zinc-100">
+            <BookmarkPlusIcon class="size-4 text-zinc-400" />
+            <span>Sauver comme template</span>
+          </h3>
+          <p class="mt-0.5 text-xs text-zinc-500">La slide active (état, couches et format) devient réutilisable.</p>
         </div>
-        <button class="text-[#666] hover:text-white transition-colors p-1 rounded-full" @click="emit('close')">✕</button>
+        <button
+          type="button"
+          class="flex size-7 items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-white/[0.08] hover:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E00]/50"
+          aria-label="Fermer"
+          @click="emit('close')"
+        >
+          <XIcon class="size-4" />
+        </button>
       </div>
 
-      <div class="p-6 flex flex-col gap-4">
-        <div class="flex flex-col gap-2">
-          <label class="text-[11px] font-bold uppercase tracking-tight ml-1" style="color: #999;">Nom du template</label>
+      <div class="flex flex-col gap-3.5 p-5">
+        <div class="flex flex-col gap-1.5">
+          <label class="text-[11px] font-medium text-zinc-400">Nom du template</label>
           <input
             v-model="name"
             type="text"
-            class="w-full p-3 text-[13px] text-white rounded-lg"
-            style="background: #1a1a1a; border: 1px solid #2a2a2a; font-family: Inter, sans-serif;"
+            class="h-8 w-full rounded-md border border-white/[0.1] bg-[#09090b] px-2.5 text-xs text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-white/30"
             placeholder="Ex : Ma couverture enquête"
             maxlength="60"
             @keydown.enter="save"
           />
         </div>
-        <div class="flex flex-col gap-2">
-          <label class="text-[11px] font-bold uppercase tracking-tight ml-1" style="color: #999;">Catégorie</label>
+        <div class="flex flex-col gap-1.5">
+          <label class="text-[11px] font-medium text-zinc-400">Catégorie</label>
           <select
             v-model="category"
-            class="w-full p-3 text-[12px] rounded-lg cursor-pointer"
-            style="background: #1a1a1a; border: 1px solid #2a2a2a; color: #fff;"
+            class="h-8 w-full cursor-pointer rounded-md border border-white/[0.1] bg-[#09090b] px-2.5 text-xs text-zinc-100 outline-none focus:border-white/30"
           >
             <option v-for="c in categories" :key="c" :value="c">{{ c }}</option>
           </select>
         </div>
-        <button class="modal-cta" :disabled="!name.trim()" @click="save">Sauver le template</button>
+        <button type="button" class="modal-cta mt-1" :disabled="!name.trim()" @click="save">
+          Sauver le template
+        </button>
       </div>
     </div>
   </div>
@@ -44,6 +59,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { BookmarkPlusIcon, XIcon } from '@lucide/vue'
 import { getTemplateGroups } from '../registry'
 
 defineProps<{ show?: boolean }>()
@@ -69,10 +85,25 @@ function save() {
 
 <style scoped>
 .modal-cta {
-  width: 100%; background: #fff; color: #000; border: none;
-  font-size: 12px; font-weight: 700; padding: 10px; cursor: pointer;
-  border-radius: 8px; text-transform: uppercase; letter-spacing: 0.04em;
+  width: 100%;
+  height: 34px;
+  background: #fafafa;
+  color: #09090b;
+  border: 1px solid #fafafa;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: 6px;
+  transition: background-color 0.12s ease, transform 0.08s ease;
 }
-.modal-cta:hover:not(:disabled) { background: #e0e0e0; }
-.modal-cta:disabled { opacity: 0.4; cursor: not-allowed; }
+.modal-cta:hover:not(:disabled) {
+  background: #e4e4e7;
+}
+.modal-cta:active:not(:disabled) {
+  transform: scale(0.985);
+}
+.modal-cta:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
 </style>

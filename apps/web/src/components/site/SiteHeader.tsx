@@ -234,7 +234,7 @@ export function SiteHeader({
               ref={logoHitRef}
               href="/"
               aria-label="L'Assez, retour à la Une"
-              className="pointer-events-auto absolute top-0 z-20 block focus-visible:outline-2 focus-visible:outline-[#FF1E00]"
+              className="pointer-events-auto absolute top-0 z-20 block lassez-focus"
             />
 
             <div
@@ -255,7 +255,7 @@ export function SiteHeader({
                       key={entry.key}
                       href={entry.href}
                       aria-current={active ? 'page' : undefined}
-                      className={`group relative h-full inline-flex items-center px-0.5 font-semibold tracking-[-0.01em] snap-settle-type cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#FF1E00] ${
+                      className={`group relative h-full inline-flex items-center px-0.5 font-semibold tracking-[-0.01em] snap-settle-type cursor-pointer whitespace-nowrap lassez-focus ${
                         isScrolled
                           ? 'text-[12.5px] xl:text-[13px]'
                           : 'text-[13px] xl:text-[14px]'
@@ -293,9 +293,9 @@ export function SiteHeader({
                   type="button"
                   onClick={() => setSearchOpen(true)}
                   aria-label="Rechercher dans L'Assez"
-                  className="inline-flex items-center gap-1.5 min-h-[32px] px-1.5 text-xs sm:text-sm font-semibold text-[#0B0B0D] hover:text-[#FF1E00] transition-[color] duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#FF1E00]"
+                  className="inline-flex items-center gap-1.5 min-h-[36px] px-2 text-xs sm:text-sm font-semibold text-[#0B0B0D] hover:text-[#C81700] active:scale-[0.97] transition-[color,transform] duration-150 cursor-pointer lassez-focus"
                 >
-                  <IconSearch size={17} stroke={2.1} />
+                  <IconSearch size={17} stroke={2.1} aria-hidden="true" />
                   <span
                     aria-hidden={isScrolled}
                     className={`hidden lg:inline-flex items-center gap-1.5 overflow-hidden transition-[max-width,opacity] duration-200 ease-out ${
@@ -315,9 +315,9 @@ export function SiteHeader({
                   aria-label="Ouvrir le menu"
                   aria-expanded={mobileMenuOpen}
                   aria-controls="mobile-nav-dialog"
-                  className="lg:hidden inline-flex items-center justify-center w-11 h-11 text-[#0B0B0D] hover:text-[#C81700] transition-[color] duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#FF1E00]"
+                  className="lg:hidden inline-flex items-center justify-center w-11 h-11 text-[#0B0B0D] hover:text-[#C81700] active:scale-[0.96] transition-[color,transform] duration-150 cursor-pointer lassez-focus"
                 >
-                  <IconMenu2 size={21} />
+                  <IconMenu2 size={21} aria-hidden="true" />
                 </button>
               </div>
             </div>
@@ -332,7 +332,7 @@ export function SiteHeader({
                 href="/soutenir"
                 aria-label="Soutenir L'Assez"
                 tabIndex={showDropTab ? 0 : -1}
-                className={`group relative inline-flex items-center gap-2 overflow-hidden bg-[#FF1E00] text-[#FAF9F6] h-[30px] md:h-[34px] px-3.5 md:px-4 text-xs md:text-[13px] font-bold tracking-[-0.01em] focus-visible:outline-2 focus-visible:outline-[#0B0B0D] transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                className={`group relative inline-flex items-center gap-2 overflow-hidden bg-[#FF1E00] text-[#FAF9F6] h-[30px] md:h-[34px] px-3.5 md:px-4 text-xs md:text-[13px] font-bold tracking-[-0.01em] active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B0B0D] transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                   showDropTab
                     ? 'pointer-events-auto translate-y-0 opacity-100'
                     : 'pointer-events-none -translate-y-full opacity-0'
@@ -396,9 +396,9 @@ export function SiteHeader({
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
                   aria-label="Fermer le menu"
-                  className="w-10 h-10 inline-flex items-center justify-center text-[#0B0B0D] cursor-pointer focus-visible:outline-2 focus-visible:outline-[#FF1E00]"
+                  className="w-10 h-10 inline-flex items-center justify-center text-[#0B0B0D] hover:text-[#C81700] active:scale-[0.96] transition-[color,transform] duration-150 cursor-pointer lassez-focus"
                 >
-                  <IconX size={22} />
+                  <IconX size={22} aria-hidden="true" />
                 </button>
               </div>
 

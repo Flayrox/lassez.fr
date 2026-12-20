@@ -105,12 +105,12 @@ export function SiteMaintenanceIsland({
     <div className="min-h-screen flex flex-col bg-[#FAF9F6] text-[#0B0B0D] font-body antialiased">
       <header className="w-full border-b border-[#0B0B0D]/15 bg-[#EDEBE4]">
         <div className="max-w-[1160px] mx-auto px-5 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-4">
-          <a href="/" aria-label="Retour à la Une de L'Assez" className="inline-flex items-center">
+          <a href="/" aria-label="Retour à la Une de L'Assez" className="inline-flex items-center lassez-focus">
             <LassezStandaloneLogo height={26} />
           </a>
           <a
             href="/"
-            className="text-xs font-bold text-[#0B0B0D] hover:text-[#C81700] hover:underline underline-offset-4 transition-[color] duration-150"
+            className="lassez-btn lassez-btn-ghost lassez-btn-sm"
           >
             Retour à la Une
           </a>
@@ -137,7 +137,12 @@ export function SiteMaintenanceIsland({
 
             <div className="lg:col-span-4 flex items-center lg:justify-end">
               <div className="bg-[#EDEBE4] p-8 flex items-center justify-center w-full max-w-[260px]">
-                <LassezApostropheWalker size={112} mode={current.mascotMode} />
+                <LassezApostropheWalker
+                  size={120}
+                  mode={current.mascotMode}
+                  trackPointer
+                  interactive
+                />
               </div>
             </div>
           </section>
@@ -173,16 +178,16 @@ export function SiteMaintenanceIsland({
             <div className="flex flex-wrap items-center gap-3 shrink-0">
               <a
                 href="/rss.xml"
-                className="inline-flex items-center gap-2 px-4 py-2.5 bg-white/10 hover:bg-[#FF1E00] text-xs font-bold text-[#FAF9F6] transition-[background-color] duration-150"
+                className="lassez-btn lassez-btn-inverse-outline lassez-btn-sm"
               >
-                <IconRss size={15} />
+                <IconRss size={15} aria-hidden="true" />
                 <span>Flux RSS</span>
               </a>
               <a
                 href="mailto:redaction@lassez.fr"
-                className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#FAF9F6] hover:bg-[#FF1E00] text-[#0B0B0D] hover:text-[#FAF9F6] text-xs font-bold transition-[background-color,color] duration-150"
+                className="lassez-btn lassez-btn-inverse lassez-btn-sm"
               >
-                <IconMail size={15} />
+                <IconMail size={15} aria-hidden="true" />
                 <span>redaction@lassez.fr</span>
               </a>
             </div>

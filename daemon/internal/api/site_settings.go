@@ -80,6 +80,21 @@ type ElectionsConfig struct {
 	FeaturedLinks []ElectionsLink `json:"featuredLinks"`
 }
 
+// LegalConfig regroupe les mentions légales (LCEN / RGPD) éditables depuis La Planque.
+type LegalConfig struct {
+	SiteName            string `json:"siteName"`
+	Domain              string `json:"domain"`
+	LegalForm           string `json:"legalForm"`
+	RegistrationNumber  string `json:"registrationNumber"`
+	PublicationDirector string `json:"publicationDirector"`
+	EditorialEmail      string `json:"editorialEmail"`
+	HostName            string `json:"hostName"`
+	HostAddress         string `json:"hostAddress"`
+	HostPhone           string `json:"hostPhone"`
+	RgpdEmail           string `json:"rgpdEmail"`
+	ExtraNotice         string `json:"extraNotice"`
+}
+
 // SiteSettings pilote la disponibilité du front public Astro (apps/web).
 type SiteSettings struct {
 	Mode                 string           `json:"mode"` // "normal" | "maintenance" | "incident" | "degrade"
@@ -94,6 +109,7 @@ type SiteSettings struct {
 	Banner               *SiteBanner      `json:"banner"`
 	Socials              []SocialLink     `json:"socials"`
 	Support              *SupportConfig   `json:"support"`
+	Legal                *LegalConfig     `json:"legal"`
 	UpdatedAt            string           `json:"updatedAt"`
 }
 
@@ -199,6 +215,22 @@ func defaultElectionsConfig() *ElectionsConfig {
 	}
 }
 
+func defaultLegalConfig() *LegalConfig {
+	return &LegalConfig{
+		SiteName:            "L’Assez",
+		Domain:              "lassez.fr",
+		LegalForm:           "",
+		RegistrationNumber:  "",
+		PublicationDirector: "",
+		EditorialEmail:      "redaction@lassez.fr",
+		HostName:            "",
+		HostAddress:         "",
+		HostPhone:           "",
+		RgpdEmail:           "redaction@lassez.fr",
+		ExtraNotice:         "",
+	}
+}
+
 func defaultSiteSettings() SiteSettings {
 	return SiteSettings{
 		Mode:                 "normal",
@@ -213,6 +245,7 @@ func defaultSiteSettings() SiteSettings {
 		Banner:               nil,
 		Socials:              defaultSocials(),
 		Support:              defaultSupportConfig(),
+		Legal:                defaultLegalConfig(),
 		UpdatedAt:            time.Now().UTC().Format(time.RFC3339),
 	}
 }
@@ -221,15 +254,19 @@ func (srv *Server) siteSettingsPath() string {
 	return filepath.Join(filepath.Dir(srv.ConfigPath), "site-settings.json")
 }
 
-func (srv *Server) readSiteSettings() SiteSettings {
-	data, err := os.ReadFile(srv.siteSettingsPath())
-	if err != nil {
-		return defaultSiteSettings()
+func trimBounded(s string, maxRunes int) string {
+	s = strings.TrimSpace(s)
+	if maxRunes <= 0 {
+		return ""
 	}
-	var out SiteSettings
-	if err := json.Unmarshal(data, &out); err != nil {
-		return defaultSiteSettings()
+	runes := []rune(s)
+	if len(runes) > maxRunes {
+		return string(runes[:maxRunes])
 	}
+	return s
+}
+
+func normalizeSiteSettings(out *SiteSettings) {
 	if !isValidSiteMode(out.Mode) {
 		out.Mode = "normal"
 	}
@@ -266,6 +303,46 @@ func (srv *Server) readSiteSettings() SiteSettings {
 	} else if !isValidSupportMode(out.Support.Mode) {
 		out.Support.Mode = "communaute"
 	}
+	if out.Legal == nil {
+		out.Legal = defaultLegalConfig()
+	} else {
+		defaults := defaultLegalConfig()
+		out.Legal.SiteName = trimBounded(out.Legal.SiteName, 160)
+		if out.Legal.SiteName == "" {
+			out.Legal.SiteName = defaults.SiteName
+		}
+		out.Legal.Domain = trimBounded(out.Legal.Domain, 160)
+		if out.Legal.Domain == "" {
+			out.Legal.Domain = defaults.Domain
+		}
+		out.Legal.LegalForm = trimBounded(out.Legal.LegalForm, 160)
+		out.Legal.RegistrationNumber = trimBounded(out.Legal.RegistrationNumber, 160)
+		out.Legal.PublicationDirector = trimBounded(out.Legal.PublicationDirector, 160)
+		out.Legal.EditorialEmail = trimBounded(out.Legal.EditorialEmail, 160)
+		if out.Legal.EditorialEmail == "" {
+			out.Legal.EditorialEmail = defaults.EditorialEmail
+		}
+		out.Legal.HostName = trimBounded(out.Legal.HostName, 160)
+		out.Legal.HostAddress = trimBounded(out.Legal.HostAddress, 320)
+		out.Legal.HostPhone = trimBounded(out.Legal.HostPhone, 160)
+		out.Legal.RgpdEmail = trimBounded(out.Legal.RgpdEmail, 160)
+		if out.Legal.RgpdEmail == "" {
+			out.Legal.RgpdEmail = defaults.RgpdEmail
+		}
+		out.Legal.ExtraNotice = trimBounded(out.Legal.ExtraNotice, 2000)
+	}
+}
+
+func (srv *Server) readSiteSettings() SiteSettings {
+	data, err := os.ReadFile(srv.siteSettingsPath())
+	if err != nil {
+		return defaultSiteSettings()
+	}
+	var out SiteSettings
+	if err := json.Unmarshal(data, &out); err != nil {
+		return defaultSiteSettings()
+	}
+	normalizeSiteSettings(&out)
 	return out
 }
 
@@ -360,6 +437,7 @@ func (srv *Server) patchSiteSettings(w http.ResponseWriter, r *http.Request) {
 		ClearBanner          bool             `json:"clearBanner"`
 		Socials              *[]SocialLink    `json:"socials"`
 		Support              *SupportConfig   `json:"support"`
+		Legal                *LegalConfig     `json:"legal"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&patch); err != nil {
 		if writeMaxBytesIfTooLarge(w, err) {
@@ -531,7 +609,12 @@ func (srv *Server) patchSiteSettings(w http.ResponseWriter, r *http.Request) {
 			CampaignNote:        strings.TrimSpace(patch.Support.CampaignNote),
 		}
 	}
+	if patch.Legal != nil {
+		copied := *patch.Legal
+		current.Legal = &copied
+	}
 
+	normalizeSiteSettings(&current)
 	current.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 
 	if err := srv.writeSiteSettings(current); err != nil {

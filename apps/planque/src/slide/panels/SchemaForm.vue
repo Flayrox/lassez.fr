@@ -1,14 +1,16 @@
-// Formulaire généré depuis le schema template (port du SidebarForm legacy),
-// groupé par sections. Texte = RichText (aucune perte de mise en forme),
-// contrôles discrets = patch (1 undo par geste).
+<!-- Formulaire généré depuis le schema template, groupé en sections plates séparées par un hairline. -->
 <template>
-  <div class="flex flex-col gap-5">
-    <div v-for="[group, fields] in groups" :key="group">
-      <div class="flex items-center gap-2 mb-2.5">
-        <span class="text-[10px] font-bold uppercase tracking-[0.1em] shrink-0" style="color: #666;">{{ group }}</span>
-        <div class="flex-1 h-px" style="background: #2a2a2a;" />
-      </div>
-      <div class="flex flex-col gap-3.5">
+  <div class="flex flex-col">
+    <section
+      v-for="([group, fields], idx) in groups"
+      :key="group"
+      class="py-3.5"
+      :class="idx === 0 ? 'pt-3.5' : 'border-t border-white/[0.08]'"
+    >
+      <h4 class="mb-2.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-zinc-500">
+        {{ group }}
+      </h4>
+      <div class="flex flex-col gap-3">
         <SchemaField
           v-for="field in fields"
           :key="field.key"
@@ -18,7 +20,7 @@
           @live="(v) => onFieldLive(field.key, v)"
         />
       </div>
-    </div>
+    </section>
   </div>
 </template>
 

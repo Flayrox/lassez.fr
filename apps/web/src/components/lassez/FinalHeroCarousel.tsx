@@ -168,9 +168,9 @@ export function FinalHeroCarousel({
                 type="button"
                 onClick={() => goTo(idx - 1)}
                 aria-label="Sujet précédent"
-                className="w-10 h-10 sm:w-8 sm:h-8 inline-flex items-center justify-center text-white/90 hover:text-white hover:bg-[#FF1E00] transition-[background-color,color] duration-150 cursor-pointer"
+                className="w-10 h-10 sm:w-8 sm:h-8 inline-flex items-center justify-center text-white/90 hover:text-white hover:bg-[#FF1E00] active:scale-95 transition-[background-color,color,transform] duration-150 cursor-pointer lassez-focus-dark"
               >
-                <IconChevronLeft size={16} />
+                <IconChevronLeft size={16} aria-hidden="true" />
               </button>
               <span className="px-1.5 text-xs font-semibold tabular-nums text-white">
                 0{idx + 1} / 0{totalSlides}
@@ -179,9 +179,9 @@ export function FinalHeroCarousel({
                 type="button"
                 onClick={() => goTo(idx + 1)}
                 aria-label="Sujet suivant"
-                className="w-10 h-10 sm:w-8 sm:h-8 inline-flex items-center justify-center text-white/90 hover:text-white hover:bg-[#FF1E00] transition-[background-color,color] duration-150 cursor-pointer"
+                className="w-10 h-10 sm:w-8 sm:h-8 inline-flex items-center justify-center text-white/90 hover:text-white hover:bg-[#FF1E00] active:scale-95 transition-[background-color,color,transform] duration-150 cursor-pointer lassez-focus-dark"
               >
-                <IconChevronRight size={15} />
+                <IconChevronRight size={15} aria-hidden="true" />
               </button>
             </div>
 
@@ -301,7 +301,7 @@ export function FinalHeroCarousel({
                             setSupportTier(tier);
                             triggerCelebrate();
                           }}
-                          className={`py-2.5 text-xs font-bold tabular-nums transition-[background-color,color] duration-150 cursor-pointer ${
+                          className={`py-2.5 text-xs font-bold tabular-nums transition-[background-color,color,transform] duration-150 active:scale-[0.985] cursor-pointer lassez-focus-dark ${
                             selected
                               ? 'bg-[#FF1E00] text-white'
                               : 'bg-transparent text-white/85 hover:bg-white/10'
@@ -365,7 +365,7 @@ export function FinalHeroCarousel({
                   key={preview.slideIdx}
                   type="button"
                   onClick={() => goTo(preview.slideIdx)}
-                  className="group relative w-full h-[106px] overflow-hidden bg-[#0B0B0D] text-left text-white cursor-pointer focus-visible:outline-2 focus-visible:outline-[#FF1E00]"
+                  className="group relative w-full h-[106px] overflow-hidden bg-[#0B0B0D] text-left text-white cursor-pointer active:scale-[0.99] transition-[transform] duration-150 lassez-focus"
                 >
                   <img
                     src={preview.image}

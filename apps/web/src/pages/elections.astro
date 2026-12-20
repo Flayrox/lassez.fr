@@ -74,11 +74,11 @@ const collectionLd = {
           {electionsCfg.featuredLinks.map((lnk) => (
             <a
               href={lnk.href}
-              class="inline-flex items-center gap-2 bg-[#FAF9F6] hover:bg-[#FF1E00] text-[#0B0B0D] hover:text-[#FAF9F6] px-5 py-2.5 text-sm font-bold transition-[background-color,color] duration-150"
+              class="lassez-btn lassez-btn-inverse lassez-btn-md"
             >
               <span>{lnk.label}</span>
               {lnk.badge && (
-                <span class="text-[10px] px-1.5 py-0.5 bg-[#FF1E00] text-[#FAF9F6]">
+                <span class="text-[11px] font-bold px-1.5 py-0.5 bg-[#FF1E00] text-[#FAF9F6]">
                   {lnk.badge}
                 </span>
               )}
@@ -106,7 +106,7 @@ const collectionLd = {
             const excerpt = post.excerpt ? stripHtml(post.excerpt) : '';
             const image = getPostImageUrl(post);
             return (
-              <a href={href} class="group block space-y-3">
+              <a href={href} class="group block space-y-3 lassez-focus">
                 <div class="aspect-[16/10] w-full overflow-hidden bg-[#0B0B0D]">
                   <img
                     src={image}
@@ -139,16 +139,16 @@ const collectionLd = {
           })}
         </div>
       ) : (
-        <div class="bg-[#E9E9E5] p-8 space-y-3">
-          <p class="text-base font-bold text-[#0B0B0D]">
+        <div class="bg-[#E9E9E5] p-8 space-y-4 border-l-4 border-[#FF1E00]">
+          <p class="font-display font-bold text-xl text-[#0B0B0D]">
             Nos prochains dossiers électoraux paraîtront ici.
           </p>
-          <p class="text-sm text-[#45454B] max-w-2xl">
-            En attendant nos premières analyses locales et nationales sur les scrutins à venir, retrouvez toutes nos enquêtes en accès libre.
+          <p class="text-sm leading-relaxed text-[#45454B] max-w-2xl">
+            En attendant nos premières analyses locales et nationales sur les scrutins à venir, retrouvez l’ensemble de nos enquêtes.
           </p>
           <a
             href="/enquetes"
-            class="inline-flex items-center py-2 text-xs font-bold text-[#C81700] hover:underline underline-offset-4"
+            class="lassez-btn lassez-btn-primary lassez-btn-sm"
           >
             Lire nos enquêtes
           </a>

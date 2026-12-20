@@ -1,10 +1,9 @@
-<!-- Slide — studio de création visuelle (transposition Vue du legacy).
-     Look legacy à l'identique, moteur premium : viewport pan/zoom,
-     couches Tiptap, assets derrière/devant, exports multi-format. -->
+<!-- Slide : studio de création visuelle Linear-flat + DA L'Assez.
+     Moteur préservé : viewport pan/zoom, couches Tiptap, assets, exports multi-format. -->
 <template>
   <div
-    class="slide-root -m-6 lg:-m-8 flex flex-col overflow-hidden"
-    style="height: calc(100dvh - 56px);"
+    class="slide-root -mx-5 -my-4 flex flex-col overflow-hidden sm:-mx-6"
+    style="height: calc(100dvh - 48px);"
   >
     <SlideToolbar
       :deck-count="store.slides.length"
@@ -25,32 +24,15 @@
       @export-png="onExportPNG"
     />
 
-    <div class="flex flex-1 overflow-hidden relative">
-      <!-- Sidebar deck -->
-      <div :style="{ width: `${sidebarWidth}px`, minWidth: '200px', display: 'flex' }">
+    <div class="relative flex flex-1 overflow-hidden">
+      <!-- Rail gauche : deck & templates -->
+      <div class="flex shrink-0" :style="{ width: `${sidebarWidth}px`, minWidth: '200px' }">
         <DeckSidebar :ai-loading="aiLoading" class="flex-1" @generate="showArticle = true" @save-template="showSaveTpl = true" />
       </div>
-      <div class="slide-resizer" @mousedown="(e) => startResize(e, 'sidebar')" />
+      <div class="slide-resizer" aria-hidden="true" @mousedown="(e) => startResize(e, 'sidebar')" />
 
-      <!-- Canvas central -->
-      <main class="flex-1 overflow-hidden flex flex-col" style="background: #111;">
-        <div class="flex items-center px-6 gap-3 shrink-0" style="background: #1a1a1a; border-bottom: 1px solid #2a2a2a; height: 40px;">
-          <span class="text-[11px]" style="color: #666; font-family: Inter, sans-serif;">Studio</span>
-          <span style="color: #333;">/</span>
-          <span class="text-[11px]" style="color: #999; font-family: Inter, sans-serif;">Slide Editor</span>
-          <div class="ml-auto flex items-center gap-1.5">
-            <button class="zoom-btn" title="Zoom arrière" @click="viewportRef?.zoomStep(-1)">−</button>
-            <button class="zoom-btn zoom-value" :title="`Zoom ${zoomPercent ?? 100}% — cliquer pour ajuster`" @click="viewportRef?.fit()">
-              {{ zoomPercent ?? 100 }}%
-            </button>
-            <button class="zoom-btn" title="Zoom avant" @click="viewportRef?.zoomStep(1)">+</button>
-            <button class="zoom-btn" title="Ajuster à l’écran" @click="viewportRef?.fit()">⛶</button>
-            <span class="text-[10px] ml-2" style="color: #444; font-family: Inter, sans-serif;">
-              {{ formatLabel }}
-            </span>
-          </div>
-        </div>
-
+      <!-- Scène centrale : desk mat #09090b + dock flottant minimal -->
+      <main class="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-[#09090b]">
         <Viewport
           v-if="store.activeSlide"
           ref="viewportRef"
@@ -64,22 +46,129 @@
             :slide="store.activeSlide"
           />
         </Viewport>
+
+        <!-- Popover raccourcis clavier -->
+        <div
+          v-if="showShortcuts"
+          class="absolute bottom-14 left-1/2 z-40 w-72 -translate-x-1/2 rounded-lg border border-white/[0.12] bg-[#0e0e10]/95 p-3 shadow-2xl backdrop-blur-md"
+          role="dialog"
+          aria-label="Raccourcis clavier"
+        >
+          <div class="mb-2 flex items-center justify-between border-b border-white/[0.08] pb-1.5">
+            <span class="text-[10px] font-semibold uppercase tracking-[0.08em] text-zinc-400">Raccourcis</span>
+            <button
+              type="button"
+              class="flex size-5 items-center justify-center rounded text-zinc-500 hover:bg-white/[0.08] hover:text-zinc-100"
+              aria-label="Fermer les raccourcis"
+              @click="showShortcuts = false"
+            >
+              <XIcon class="size-3" />
+            </button>
+          </div>
+          <dl class="space-y-1.5 text-[11px]">
+            <div v-for="sc in SHORTCUTS" :key="sc.keys" class="flex items-center justify-between gap-3">
+              <dt class="text-zinc-400">{{ sc.label }}</dt>
+              <dd class="rounded border border-white/[0.1] bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] text-zinc-200">{{ sc.keys }}</dd>
+            </div>
+          </dl>
+        </div>
+
+        <!-- Dock flottant minimal en bas de scène -->
+        <div class="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex justify-center px-4">
+          <div class="pointer-events-auto flex h-9 items-center gap-1 rounded-full border border-white/[0.1] bg-[#0c0c0e]/90 px-2 shadow-xl backdrop-blur-md">
+            <button
+              type="button"
+              class="dock-btn"
+              title="Slide précédente"
+              aria-label="Slide précédente"
+              :disabled="!canPrevSlide"
+              @click="goSlide(-1)"
+            >
+              <ChevronLeftIcon class="size-3.5" />
+            </button>
+            <span class="min-w-[42px] text-center font-mono text-[11px] tabular-nums text-zinc-300">
+              {{ activeSlideNumber }} / {{ store.slides.length }}
+            </span>
+            <button
+              type="button"
+              class="dock-btn"
+              title="Slide suivante"
+              aria-label="Slide suivante"
+              :disabled="!canNextSlide"
+              @click="goSlide(1)"
+            >
+              <ChevronRightIcon class="size-3.5" />
+            </button>
+            <button
+              type="button"
+              class="dock-btn"
+              title="Ajouter une slide"
+              aria-label="Ajouter une slide"
+              @click="onQuickAddSlide"
+            >
+              <PlusIcon class="size-3.5" />
+            </button>
+
+            <span class="mx-1 h-4 w-px bg-white/[0.1]" aria-hidden="true" />
+
+            <span class="hidden px-1.5 font-mono text-[10px] tabular-nums text-zinc-500 sm:inline">
+              {{ formatLabel }}
+            </span>
+
+            <span class="mx-1 hidden h-4 w-px bg-white/[0.1] sm:inline-block" aria-hidden="true" />
+
+            <button type="button" class="dock-btn" title="Zoom arrière" aria-label="Zoom arrière" @click="viewportRef?.zoomStep(-1)">
+              <MinusIcon class="size-3.5" />
+            </button>
+            <button
+              type="button"
+              class="dock-btn dock-zoom"
+              :title="`Zoom ${zoomPercent ?? 100}% : cliquer pour ajuster`"
+              @click="viewportRef?.fit()"
+            >
+              {{ zoomPercent ?? 100 }}%
+            </button>
+            <button type="button" class="dock-btn" title="Zoom avant" aria-label="Zoom avant" @click="viewportRef?.zoomStep(1)">
+              <PlusIcon class="size-3.5" />
+            </button>
+            <button type="button" class="dock-btn" title="Ajuster à l'écran" aria-label="Ajuster à l'écran" @click="viewportRef?.fit()">
+              <Maximize2Icon class="size-3" />
+            </button>
+
+            <span class="mx-1 h-4 w-px bg-white/[0.1]" aria-hidden="true" />
+
+            <button
+              type="button"
+              class="dock-btn"
+              :class="{ 'text-zinc-100 bg-white/[0.1]': showShortcuts }"
+              title="Raccourcis clavier"
+              aria-label="Raccourcis clavier"
+              @click="showShortcuts = !showShortcuts"
+            >
+              <KeyboardIcon class="size-3.5" />
+            </button>
+          </div>
+        </div>
       </main>
 
-      <div class="slide-resizer" @mousedown="(e) => startResize(e, 'props')" />
+      <div class="slide-resizer" aria-hidden="true" @mousedown="(e) => startResize(e, 'props')" />
 
-      <!-- Panneau droit : onglets Propriétés / Calques -->
-      <div :style="{ width: `${propsWidth}px`, minWidth: '240px', display: 'flex', flexDirection: 'column', background: '#141414' }">
-        <div class="flex shrink-0" style="border-bottom: 1px solid #2a2a2a;">
+      <!-- Inspecteur droit : onglets Propriétés / Calques -->
+      <div
+        class="flex shrink-0 flex-col border-l border-white/[0.08] bg-[#0c0c0e]"
+        :style="{ width: `${propsWidth}px`, minWidth: '256px' }"
+      >
+        <div class="flex h-9 shrink-0 border-b border-white/[0.08]">
           <button
             v-for="tab in (['props', 'layers'] as const)"
             :key="tab"
+            type="button"
             class="right-tab"
             :class="{ 'is-active': rightTab === tab }"
             @click="rightTab = tab"
           >{{ tab === 'props' ? 'Propriétés' : `Calques (${layerCount})` }}</button>
         </div>
-        <div class="flex-1 overflow-hidden flex flex-col">
+        <div class="flex flex-1 flex-col overflow-hidden">
           <PropsPanel v-show="rightTab === 'props'" class="flex-1 overflow-hidden" />
           <LayersPanel v-show="rightTab === 'layers'" class="flex-1 overflow-hidden" @import-image="showAssets = true" />
         </div>
@@ -89,11 +178,10 @@
     <!-- Barre de progression export -->
     <div
       v-if="exportProgress"
-      class="flex items-center justify-center gap-3 shrink-0 text-[12px] font-semibold"
-      style="height: 36px; background: #0f0f0f; border-top: 1px solid #2a2a2a; color: #fff;"
+      class="flex h-8 shrink-0 items-center justify-center gap-2.5 border-t border-white/[0.08] bg-[#0c0c0e] text-xs font-medium text-zinc-100"
     >
-      <span class="w-2 h-2 rounded-full bg-white animate-ping" />
-      {{ exportProgress }}
+      <span class="size-1.5 animate-ping rounded-full bg-[#FF1E00]" />
+      <span>{{ exportProgress }}</span>
     </div>
 
     <SlideModals
@@ -126,12 +214,20 @@
 import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { toast } from 'vue-sonner'
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  KeyboardIcon,
+  Maximize2Icon,
+  MinusIcon,
+  PlusIcon,
+  XIcon,
+} from '@lucide/vue'
 import '../slide/slide.css'
 import { useSlideDeckStore } from '../slide/store/deck'
 import { getFormat } from '../slide/formats'
-import type { FormatId } from '../slide/types'
+import type { FormatId, SlideType } from '../slide/types'
 import { buildDeckFromSpecs, type DeckSpec } from '../slide/article'
-import type { SlideType } from '../slide/types'
 import { ASSETS_KEY, createAssetStore, type AssetStore } from '../slide/assets'
 import {
   buildDeckZip,
@@ -154,6 +250,17 @@ import SaveTemplateModal from '../slide/panels/SaveTemplateModal.vue'
 import AssetsModal from '../slide/panels/AssetsModal.vue'
 import { useUserTemplatesStore } from '../slide/store/userTemplates'
 
+const SHORTCUTS = [
+  { label: 'Annuler / Rétablir', keys: 'Ctrl+Z / Y' },
+  { label: 'Dupliquer calques', keys: 'Ctrl+D' },
+  { label: 'Supprimer sélection', keys: 'Suppr' },
+  { label: 'Éditer le texte', keys: 'Entrée' },
+  { label: 'Déplacer (10px avec Maj)', keys: 'Flèches' },
+  { label: 'Quitter / désélectionner', keys: 'Échap' },
+  { label: 'Déplacer la vue', keys: 'Espace + glisser' },
+  { label: 'Zoom au curseur', keys: 'Ctrl + molette' },
+]
+
 const store = useSlideDeckStore()
 const tplStore = useUserTemplatesStore()
 const route = useRoute()
@@ -165,6 +272,7 @@ const showArticle = ref(false)
 const showJson = ref(false)
 const showAssets = ref(false)
 const showSaveTpl = ref(false)
+const showShortcuts = ref(false)
 const aiLoading = ref(false)
 const exportProgress = ref<string | null>(null)
 const zoomPercent = ref<number | null>(null)
@@ -173,9 +281,9 @@ const assetStore = ref<AssetStore | null>(null)
 // Bibliothèque partagée (champs image des templates + panneau calques).
 provide(ASSETS_KEY, assetStore)
 
-// Panneaux redimensionnables (comme le legacy).
-const sidebarWidth = ref(300)
-const propsWidth = ref(340)
+// Panneaux redimensionnables compacts (discipline Linear).
+const sidebarWidth = ref(232)
+const propsWidth = ref(288)
 let resizing: 'sidebar' | 'props' | null = null
 
 const stageW = computed(() => getFormat(store.activeSlide?.format ?? '4:5').width)
@@ -185,6 +293,22 @@ const formatLabel = computed(() => {
   return `${f.width} × ${f.height} px`
 })
 const layerCount = computed(() => store.activeSlide?.layers.length ?? 0)
+
+const activeIndex = computed(() =>
+  Math.max(0, store.slides.findIndex((s) => s.id === store.activeId)),
+)
+const activeSlideNumber = computed(() => (store.slides.length > 0 ? activeIndex.value + 1 : 0))
+const canPrevSlide = computed(() => activeIndex.value > 0)
+const canNextSlide = computed(() => activeIndex.value < store.slides.length - 1)
+
+function goSlide(delta: -1 | 1) {
+  const next = store.slides[activeIndex.value + delta]
+  if (next) store.setActiveId(next.id)
+}
+
+function onQuickAddSlide() {
+  store.addSlide(store.activeSlide?.type ?? 'NEWS')
+}
 
 useSlideShortcuts({
   onDeleteSlide: () => {
@@ -205,9 +329,10 @@ function startResize(e: MouseEvent, which: 'sidebar' | 'props') {
 
 function onResizeMove(e: MouseEvent) {
   if (resizing === 'sidebar') {
-    sidebarWidth.value = Math.max(200, Math.min(500, e.clientX))
+    const parentLeft = document.querySelector('.slide-root')?.getBoundingClientRect().left ?? 0
+    sidebarWidth.value = Math.max(200, Math.min(420, e.clientX - parentLeft))
   } else if (resizing === 'props') {
-    propsWidth.value = Math.max(240, Math.min(600, window.innerWidth - e.clientX))
+    propsWidth.value = Math.max(256, Math.min(460, window.innerWidth - e.clientX))
   }
 }
 
@@ -217,7 +342,7 @@ function onResizeUp() {
   window.removeEventListener('mousemove', onResizeMove)
 }
 
-// ── Persistance (debounce 600ms) ──────────────────────────────
+// Persistance (debounce 600ms)
 let saveTimer: number | null = null
 let quotaWarned = false
 watch(
@@ -227,14 +352,14 @@ watch(
     saveTimer = window.setTimeout(() => {
       if (!store.saveToStorage() && !quotaWarned) {
         quotaWarned = true
-        toast.error('Stockage local plein — exporte ton deck en JSON pour ne rien perdre')
+        toast.error('Stockage local plein : exporte ton deck en JSON pour ne rien perdre')
       }
     }, 600)
   },
   { deep: true },
 )
 
-// ── Actions ───────────────────────────────────────────────────
+// Actions
 function onDeckFormat(format: string) {
   store.setDeckFormat(format as FormatId)
   toast.success(`Format du deck : ${format}`)
@@ -266,10 +391,9 @@ function onGenerate(payload: { text: string; types: SlideType[]; customs?: strin
         .map((template) => ({ kind: 'user' as const, template })),
     ]
     const { slides, activeId } = buildDeckFromSpecs(specs, payload.text)
-    // Remplace le deck (avec undo possible : checkpoint manuel via une slide).
     store.loadDoc({ deck: slides.map((s) => ({ ...s, state: s.templateState })), activeId })
     showArticle.value = false
-    toast.success(`${slides.length} slides générées — l'IA Gemini prendra le relais`)
+    toast.success(`${slides.length} slides générées : l'IA Gemini prendra le relais`)
   } finally {
     aiLoading.value = false
   }
@@ -297,7 +421,7 @@ async function onSaveTemplate(payload: { name: string; category: string }) {
   const tpl = await tplStore.saveFromSlide(slide, { ...payload, thumbnail })
   showSaveTpl.value = false
   if (tpl) toast.success(`Template « ${tpl.name} » sauvé`)
-  else toast.error('Nom invalide — template non sauvé')
+  else toast.error('Nom invalide : template non sauvé')
 }
 
 function onImportJson(payload: { raw: string }) {
@@ -307,7 +431,7 @@ function onImportJson(payload: { raw: string }) {
       showJson.value = false
       toast.success('Deck importé')
     } else {
-      toast.error("Deck vide ou format non reconnu (attendu : {deck:[…]} ou {slides:[…]})")
+      toast.error('Deck vide ou format non reconnu (attendu : {deck:[…]} ou {slides:[…]})')
     }
   } catch {
     toast.error('JSON invalide')
@@ -319,7 +443,6 @@ function stageEl(): HTMLElement | null {
 }
 
 async function settleEditors(ms = 250) {
-  // Les éditeurs Tiptap montent en async (rAF) : on attend avant de capturer.
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
   await new Promise((r) => window.setTimeout(r, ms))
 }
@@ -397,12 +520,12 @@ async function onInsertAsset(url: string) {
   const layer = store.addImageLayer(url)
   if (layer) {
     rightTab.value = 'layers'
-    toast.success('Image insérée — déplace-la, redimensionne-la, passe-la derrière')
+    toast.success('Image insérée : déplace-la, redimensionne-la ou passe-la derrière')
   }
   showAssets.value = false
 }
 
-// ── Init ──────────────────────────────────────────────────────
+// Init
 onMounted(async () => {
   const restored = store.loadFromStorage()
   if (!restored) store.ensureInit()
@@ -423,24 +546,101 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .right-tab {
-  flex: 1; background: transparent; border: none; cursor: pointer;
-  font-size: 11px; font-weight: 700; color: #666; padding: 10px 0;
-  text-transform: uppercase; letter-spacing: 0.06em;
-  border-bottom: 2px solid transparent;
+  flex: 1;
+  position: relative;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 500;
+  color: #71717a;
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.12s ease;
 }
-.right-tab.is-active { color: #fff; border-bottom-color: #fff; }
+.right-tab:hover {
+  color: #d4d4d8;
+}
+.right-tab:focus-visible {
+  outline: 2px solid rgba(255, 30, 0, 0.55);
+  outline-offset: -2px;
+}
+.right-tab.is-active {
+  color: #fafafa;
+  font-weight: 600;
+}
+.right-tab.is-active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: #ff1e00;
+}
+
 .slide-resizer {
-  width: 8px; margin-left: -4px; margin-right: -4px;
-  cursor: col-resize; z-index: 100; position: relative;
+  width: 6px;
+  margin-left: -3px;
+  margin-right: -3px;
+  cursor: col-resize;
+  z-index: 50;
+  position: relative;
+  transition: background-color 0.12s ease;
 }
-.slide-resizer:hover { background: rgba(255, 255, 255, 0.1); }
-.zoom-btn {
-  min-width: 26px; height: 24px; padding: 0 6px;
-  background: #252525; border: 1px solid #2a2a2a; color: #aaa;
-  font-size: 12px; font-weight: 700; cursor: pointer; border-radius: 6px;
-  font-family: 'Inter', system-ui, sans-serif;
-  display: inline-flex; align-items: center; justify-content: center;
+.slide-resizer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  background: transparent;
+  transition: background-color 0.12s ease;
 }
-.zoom-btn:hover { border-color: #555; color: #fff; }
-.zoom-btn.zoom-value { font-family: 'Inter', monospace; font-size: 10px; font-weight: 600; }
+.slide-resizer:hover::after {
+  background: rgba(255, 30, 0, 0.65);
+}
+
+.dock-btn {
+  min-width: 26px;
+  height: 26px;
+  padding: 0 5px;
+  background: transparent;
+  border: none;
+  color: #a1a1aa;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.12s ease, color 0.12s ease, transform 0.08s ease;
+}
+.dock-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fafafa;
+}
+.dock-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+.dock-btn:focus-visible {
+  outline: 2px solid rgba(255, 30, 0, 0.55);
+  outline-offset: 0;
+}
+.dock-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+.dock-btn.dock-zoom {
+  min-width: 44px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: #e4e4e7;
+}
 </style>

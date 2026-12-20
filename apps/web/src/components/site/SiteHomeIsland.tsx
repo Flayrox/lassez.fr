@@ -45,7 +45,7 @@ function InvestigationCard({
 
   if (showImage) {
     return (
-      <a href={href} className={`group block space-y-3 ${positionClass}`}>
+      <a href={href} className={`group block space-y-3 lassez-focus ${positionClass}`}>
         <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#0B0B0D]">
           <img
             src={image}
@@ -104,7 +104,7 @@ function InvestigationCard({
         );
       }}
       onBlur={hideCover}
-      className={`group block space-y-2 ${positionClass}`}
+      className={`group block space-y-2 lassez-focus ${positionClass}`}
     >
       <p className="text-xs font-bold text-[#C81700]">
         {cat ? cat.name : 'Enquête'}
@@ -142,7 +142,7 @@ function MoreArticleRow({ post, index }: { post: Post; index: number }) {
       }
       onMouseMove={(e) => moveCover(e.clientX, e.clientY)}
       onMouseLeave={hideCover}
-      className="group grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-6 py-5 items-center hover:bg-[#EDEBE4]/50 transition-[background-color] duration-150 px-2 -mx-2"
+      className="group grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-6 py-5 items-center hover:bg-[#EDEBE4]/50 transition-[background-color] duration-150 px-2 -mx-2 lassez-focus"
     >
       <div className="md:col-span-2 flex md:flex-col items-center md:items-start gap-2 md:gap-0.5 text-xs">
         <span className="font-bold text-[#C81700]">
@@ -225,7 +225,7 @@ export function SiteHomeIsland({
             </span>
             <a
               href={`/${featuredCategory.slug}`}
-              className="text-xs font-bold text-[#C81700] hover:underline underline-offset-4"
+              className="text-xs font-bold text-[#C81700] hover:underline underline-offset-4 lassez-focus"
             >
               Voir toute la rubrique
             </a>
@@ -245,7 +245,7 @@ export function SiteHomeIsland({
                   <a
                     key={item.key}
                     href={item.href}
-                    className="block py-3.5 group space-y-1"
+                    className="block py-3.5 group space-y-1 lassez-focus"
                   >
                     <div className="flex items-center justify-between text-xs font-semibold">
                       <span className="text-[#C81700]">{item.category}</span>
@@ -300,7 +300,7 @@ export function SiteHomeIsland({
               </h2>
               <a
                 href="/enquetes"
-                className="text-xs font-semibold text-[#C81700] hover:underline underline-offset-4"
+                className="text-xs font-semibold text-[#C81700] hover:underline underline-offset-4 lassez-focus"
               >
                 Tout voir
               </a>
@@ -329,7 +329,7 @@ export function SiteHomeIsland({
               </h2>
               <a
                 href="/enquetes"
-                className="text-xs font-semibold text-[#0B0B0D] hover:text-[#C81700] underline underline-offset-4"
+                className="text-xs font-semibold text-[#0B0B0D] hover:text-[#C81700] underline underline-offset-4 lassez-focus"
               >
                 Parcourir les archives
               </a>

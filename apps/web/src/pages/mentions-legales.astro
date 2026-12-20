@@ -1,74 +1,174 @@
 ---
 import BaseLayout from '@/layouts/BaseLayout.astro';
+import { getSiteSettings } from '@/lib/settings';
+
+const { legal } = await getSiteSettings();
+
+const hasPublisherDetails = Boolean(
+  legal.legalForm || legal.registrationNumber || legal.publicationDirector
+);
+const hasHostDetails = Boolean(
+  legal.hostName || legal.hostAddress || legal.hostPhone
+);
+const extraParagraphs = legal.extraNotice
+  ? legal.extraNotice
+      .split(/\n{2,}/)
+      .map((block) => block.trim())
+      .filter(Boolean)
+  : [];
 ---
 
 <BaseLayout
-  title="Mentions légales | L'Assez"
-  description="Informations légales (LCEN), hébergement, cookies et protection des données personnelles (RGPD) de L'Assez."
+  title={`Mentions légales | ${legal.siteName}`}
+  description={`Informations légales (LCEN), hébergement, cookies et protection des données personnelles (RGPD) de ${legal.siteName}.`}
 >
   <div class="max-w-[920px] mx-auto px-5 sm:px-8 pt-10 pb-20 space-y-10">
-    <header class="space-y-3 border-b border-[#0B0B0D]/15 pb-8">
+    <header class="space-y-3 border-b-2 border-[#0B0B0D] pb-8">
       <p class="text-xs font-bold text-[#C81700]">
         Informations légales
       </p>
       <h1 class="font-display font-black text-4xl sm:text-5xl leading-[0.98] tracking-[-0.035em] text-[#0B0B0D]">
         Mentions légales
       </h1>
-      <p class="text-sm sm:text-base text-[#45454B]">
+      <p class="text-sm sm:text-base leading-relaxed text-[#45454B] max-w-[66ch]">
         Conformément aux dispositions de la loi n° 2004-575 du 21 juin 2004 pour la confiance dans l’économie numérique (LCEN) et du Règlement général sur la protection des données (RGPD).
       </p>
     </header>
 
     <div class="divide-y divide-[#0B0B0D]/15 border-b border-[#0B0B0D]/15 lassez-prose">
-      <section class="py-8 space-y-2">
+      <section class="py-8 space-y-3">
         <h2>01 · Éditeur et direction de publication</h2>
-        <p>
-          <strong>Dénomination :</strong> L’Assez — média indépendant en ligne (<code>lassez.fr</code>).
-        </p>
-        <p>
-          <strong>Statut juridique et siège social :</strong> [à compléter — forme juridique, adresse postale et numéro d’immatriculation si applicable].
-        </p>
-        <p>
-          <strong>Directeur de publication :</strong> [à compléter — nom et prénom du responsable de la publication].
-        </p>
-        <p>
-          <strong>Contact :</strong> <a href="mailto:redaction@lassez.fr">redaction@lassez.fr</a>.
-        </p>
+        <dl class="space-y-2 text-base">
+          <div class="flex flex-col sm:flex-row sm:gap-2">
+            <dt class="font-bold text-[#0B0B0D] shrink-0">Dénomination :</dt>
+            <dd class="text-[#0B0B0D]">
+              {legal.siteName} · {legal.domain}
+            </dd>
+          </div>
+          {legal.legalForm && (
+            <div class="flex flex-col sm:flex-row sm:gap-2">
+              <dt class="font-bold text-[#0B0B0D] shrink-0">Statut juridique et siège :</dt>
+              <dd class="text-[#0B0B0D]">{legal.legalForm}</dd>
+            </div>
+          )}
+          {legal.registrationNumber && (
+            <div class="flex flex-col sm:flex-row sm:gap-2">
+              <dt class="font-bold text-[#0B0B0D] shrink-0">Immatriculation :</dt>
+              <dd class="text-[#0B0B0D] tabular-nums">{legal.registrationNumber}</dd>
+            </div>
+          )}
+          {legal.publicationDirector && (
+            <div class="flex flex-col sm:flex-row sm:gap-2">
+              <dt class="font-bold text-[#0B0B0D] shrink-0">Direction de publication :</dt>
+              <dd class="text-[#0B0B0D]">{legal.publicationDirector}</dd>
+            </div>
+          )}
+          <div class="flex flex-col sm:flex-row sm:gap-2">
+            <dt class="font-bold text-[#0B0B0D] shrink-0">Contact rédaction :</dt>
+            <dd>
+              <a href={`mailto:${legal.editorialEmail}`} class="lassez-focus">
+                {legal.editorialEmail}
+              </a>
+            </dd>
+          </div>
+        </dl>
+        {!hasPublisherDetails && (
+          <p class="text-sm text-[#45454B]">
+            Les informations d’immatriculation et de direction de publication ne sont pas renseignées pour le moment.
+          </p>
+        )}
       </section>
 
-      <section class="py-8 space-y-2">
+      <section class="py-8 space-y-3">
         <h2>02 · Hébergement</h2>
-        <p>
-          <strong>Hébergeur du site :</strong> [à compléter — raison sociale, adresse postale et coordonnées téléphoniques de l’hébergeur].
-        </p>
+        {hasHostDetails ? (
+          <dl class="space-y-2 text-base">
+            {legal.hostName && (
+              <div class="flex flex-col sm:flex-row sm:gap-2">
+                <dt class="font-bold text-[#0B0B0D] shrink-0">Hébergeur :</dt>
+                <dd class="text-[#0B0B0D]">{legal.hostName}</dd>
+              </div>
+            )}
+            {legal.hostAddress && (
+              <div class="flex flex-col sm:flex-row sm:gap-2">
+                <dt class="font-bold text-[#0B0B0D] shrink-0">Adresse :</dt>
+                <dd class="text-[#0B0B0D]">{legal.hostAddress}</dd>
+              </div>
+            )}
+            {legal.hostPhone && (
+              <div class="flex flex-col sm:flex-row sm:gap-2">
+                <dt class="font-bold text-[#0B0B0D] shrink-0">Téléphone :</dt>
+                <dd class="text-[#0B0B0D] tabular-nums">{legal.hostPhone}</dd>
+              </div>
+            )}
+          </dl>
+        ) : (
+          <p class="text-sm text-[#45454B]">
+            Coordonnées de l’hébergeur non renseignées pour le moment.
+          </p>
+        )}
       </section>
 
       <section class="py-8 space-y-2">
         <h2>03 · Données personnelles (RGPD)</h2>
         <p>
-          Les seules données personnelles susceptibles d’être collectées sur <code>lassez.fr</code> sont les adresses e-mail volontairement saisies lors de l’inscription à la newsletter, ainsi que les échanges envoyés par courriel à la rédaction.
+          Les seules données personnelles susceptibles d’être collectées sur {legal.domain} sont les adresses e-mail volontairement saisies lors de l’inscription à la newsletter, ainsi que les échanges envoyés par courriel à la rédaction.
         </p>
         <p>
           Ces données ne sont ni vendues, ni louées, ni cédées à des tiers commerciaux. Elles sont conservées pendant la durée strictement nécessaire à la finalité de l’envoi ou du traitement de votre demande.
         </p>
         <p>
-          Conformément au RGPD et à la loi Informatique et Libertés, vous disposez d’un droit d’accès, de rectification, d’effacement, de limitation, d’opposition et de portabilité de vos données. Pour exercer ces droits, écrivez à <a href="mailto:redaction@lassez.fr">redaction@lassez.fr</a>. Vous pouvez également introduire une réclamation auprès de la CNIL (<a href="https://www.cnil.fr" target="_blank" rel="noopener noreferrer">cnil.fr</a>).
+          Conformément au RGPD et à la loi Informatique et Libertés, vous disposez d’un droit d’accès, de rectification, d’effacement, de limitation, d’opposition et de portabilité de vos données. Pour exercer ces droits, écrivez à{' '}
+          <a href={`mailto:${legal.rgpdEmail}`} class="lassez-focus">
+            {legal.rgpdEmail}
+          </a>
+          . Vous pouvez également introduire une réclamation auprès de la CNIL (
+          <a
+            href="https://www.cnil.fr"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="lassez-focus"
+          >
+            cnil.fr
+          </a>
+          ).
         </p>
       </section>
 
       <section class="py-8 space-y-2">
         <h2>04 · Cookies et traceurs</h2>
         <p>
-          Ce site n’utilise aucune publicité, aucun traceur publicitaire et aucun cookie de pistage tiers. Seuls des mécanismes techniques strictement nécessaires au fonctionnement et à la sécurité du service peuvent être mis en œuvre.
+          {legal.siteName} n’utilise aucune publicité, aucun traceur publicitaire et aucun cookie de pistage tiers. Seuls des mécanismes techniques strictement nécessaires au fonctionnement et à la sécurité du service peuvent être mis en œuvre.
         </p>
       </section>
 
       <section class="py-8 space-y-2">
         <h2>05 · Propriété intellectuelle et droit de citation</h2>
         <p>
-          Sauf mention contraire, les textes, enquêtes et créations visuelles publiés sur <code>lassez.fr</code> sont protégés par le droit d’auteur. Les courtes citations et synthèses sont autorisées sous réserve de mentionner explicitement le titre, la date, l’auteur et un lien canonique vers l’article d’origine.
+          Sauf mention contraire, les textes, enquêtes et créations visuelles publiés sur {legal.domain} sont protégés par le droit d’auteur. Les courtes citations et synthèses sont autorisées sous réserve de mentionner explicitement le titre, la date, l’auteur et un lien canonique vers l’article d’origine.
         </p>
       </section>
+
+      {extraParagraphs.length > 0 && (
+        <section class="py-8 space-y-2">
+          <h2>06 · Mentions complémentaires</h2>
+          {extraParagraphs.map((paragraph) => (
+            <p class="whitespace-pre-line">{paragraph}</p>
+          ))}
+        </section>
+      )}
+    </div>
+
+    <div class="flex flex-wrap items-center gap-3 pt-2">
+      <a href="/" class="lassez-btn lassez-btn-primary lassez-btn-sm">
+        Retour à la Une
+      </a>
+      <a
+        href={`mailto:${legal.editorialEmail}`}
+        class="lassez-btn lassez-btn-outline lassez-btn-sm"
+      >
+        Écrire à la rédaction
+      </a>
     </div>
   </div>
 </BaseLayout>

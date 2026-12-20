@@ -4,41 +4,41 @@
       Affaires regroupées automatiquement par le robot pour éviter les doublons. Fusionne, sépare ou mets en sourdine un sujet.
     </p>
 
-    <div v-if="error" class="border-destructive/40 bg-destructive/10 text-destructive rounded-lg border px-4 py-3 text-xs">
+    <div v-if="error" class="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-2.5 text-xs text-destructive">
       Impossible de charger les sujets suivis ({{ error }}).
     </div>
 
     <!-- Barre de fusion groupée -->
     <div
       v-if="selectedIds.length >= 2"
-      class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs"
+      class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs"
     >
       <span class="font-medium">{{ selectedIds.length }} sujets sélectionnés</span>
       <div class="flex flex-wrap items-center gap-2">
         <span class="text-muted-foreground">Cible :</span>
         <select
           v-model.number="bulkTargetId"
-          class="h-7 rounded-md border border-input bg-background px-2 text-xs outline-none"
+          class="h-7 rounded-md border border-input bg-background px-2 text-xs outline-none transition-colors focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring"
         >
           <option v-for="id in selectedIds" :key="id" :value="id">
             #{{ id }} · {{ titleOfId(id) }}
           </option>
         </select>
-        <Button size="sm" class="h-7 text-xs" :disabled="merging" @click="confirmBulkMerge">
+        <Button size="sm" :disabled="merging" @click="confirmBulkMerge">
           {{ merging ? 'Fusion…' : 'Fusionner' }}
         </Button>
-        <Button variant="ghost" size="sm" class="h-7 text-xs" @click="selectedIds = []">Annuler</Button>
+        <Button variant="ghost" size="sm" @click="selectedIds = []">Annuler</Button>
       </div>
     </div>
 
-    <div class="overflow-hidden rounded-lg border border-border bg-background">
+    <div class="overflow-hidden rounded-md border border-border bg-background">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
-        <div class="inline-flex items-center rounded-md bg-muted/50 p-0.5 text-xs">
+        <div class="inline-flex h-7 items-center rounded-md bg-muted/50 p-0.5 text-[11px]">
           <button
             v-for="opt in filterOptions"
             :key="opt.value"
             type="button"
-            class="rounded-sm px-2.5 py-1 transition-colors cursor-pointer"
+            class="h-6 rounded-sm px-2.5 cursor-pointer transition-all duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             :class="filter === opt.value ? 'bg-background text-foreground font-medium shadow-2xs' : 'text-muted-foreground hover:text-foreground'"
             @click="filter = opt.value"
           >
@@ -46,13 +46,13 @@
           </button>
         </div>
 
-        <div class="flex items-center gap-1.5 w-full sm:w-auto">
+        <div class="flex w-full items-center gap-1.5 sm:w-auto">
           <div class="relative flex-1 sm:w-56">
-            <SearchIcon class="text-muted-foreground pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2" />
+            <SearchIcon class="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input v-model="query" class="h-7 pl-8 text-xs" placeholder="Filtrer un sujet…" />
           </div>
-          <Button variant="ghost" size="icon-xs" class="size-7 shrink-0" :disabled="loading" title="Actualiser" @click="load">
-            <RefreshCwIcon class="size-3.5" />
+          <Button variant="ghost" size="icon-sm" class="shrink-0" :disabled="loading" title="Actualiser" @click="load">
+            <RefreshCwIcon class="size-3.5" :class="loading ? 'animate-spin' : ''" />
           </Button>
         </div>
       </div>
@@ -107,7 +107,6 @@
                 v-if="isMuted(t)"
                 variant="outline"
                 size="sm"
-                class="h-7 text-xs"
                 :disabled="busyId === t.id"
                 @click="toggleMute(t, true)"
               >
@@ -117,7 +116,6 @@
                 v-else
                 variant="ghost"
                 size="sm"
-                class="h-7 text-xs"
                 :disabled="busyId === t.id"
                 @click="toggleMute(t, false)"
               >
@@ -132,8 +130,8 @@
         <Skeleton v-for="i in 5" :key="i" class="h-8 w-full" />
       </div>
 
-      <div v-else class="py-12 text-center text-xs text-muted-foreground">
-        Aucun sujet suivi pour l'instant.
+      <div v-else class="m-3 rounded-md border border-dashed border-border/70 py-12 text-center text-xs text-muted-foreground">
+        Aucun sujet suivi pour l’instant.
       </div>
     </div>
 

@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 132 132" width="132" height="132" fill="none" role="img" aria-label="L'Assez — Le Signe en Marche (walk)">
+  <defs>
+    <clipPath id="mascot-walk-eye">
+      <path d="M 48 27 L 78 36 L 77 48 L 54 48 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Ground shadow beneath stride -->
+  <ellipse cx="63" cy="121.5" rx="31" ry="3.4" fill="#0B0B0D" fill-opacity="0.14"/>
+
+  <g transform="translate(3 -1) rotate(5 60 70)">
+    <!-- Back articulated leg: push-off with bent rear knee -->
+    <g transform="translate(51 80) rotate(21)">
+      <path d="M -6.5 -6 L 7.5 -4 L 5.2 18 A 5.2 5.2 0 0 1 -5.2 18 Z" fill="#0B0B0D"/>
+      <g transform="translate(0 18) rotate(14)">
+        <path d="M -5.2 0 A 5.2 5.2 0 0 1 5.2 0 L 4.2 13.5 L 14.2 15.5 L 12.5 19.5 L -6.8 19.5 L -4.4 15.5 Z" fill="#0B0B0D"/>
+      </g>
+    </g>
+
+    <!-- Front articulated leg: extended forward heel-strike -->
+    <g transform="translate(67 71) rotate(-32)">
+      <path d="M -7.5 -6 L 8.5 -5 L 5.6 22 A 5.6 5.6 0 0 1 -5.6 22 Z" fill="#0B0B0D"/>
+      <g transform="translate(0 22) rotate(6)">
+        <path d="M -5.6 0 A 5.6 5.6 0 0 1 5.6 0 L 4.6 17.5 L 15.5 20.2 L 13.8 25 L -7.2 25 L -4.8 19 Z" fill="#0B0B0D"/>
+      </g>
+    </g>
+
+    <!-- Under-body ink saddle/cuff -->
+    <path d="M 39 88 L 73 61 L 78 70 L 45 91 Z" fill="#0B0B0D"/>
+
+    <!-- Canonical apostrophe torso (#FF1E00) -->
+    <path d="M 38 15 L 82 15 L 82 59 L 38 93 L 51 64 L 38 64 Z" fill="#FF1E00"/>
+
+    <!-- Slanted paper eye cut-out with BLACK pupil (#0B0B0D) -->
+    <path d="M 48 27 L 78 36 L 77 48 L 54 48 Z" fill="#FAF9F6"/>
+    <g clip-path="url(#mascot-walk-eye)">
+      <circle cx="69" cy="38.8" r="6.3" fill="#0B0B0D"/>
+      <circle cx="67.1" cy="36.6" r="1.45" fill="#FAF9F6"/>
+    </g>
+  </g>
+</svg>

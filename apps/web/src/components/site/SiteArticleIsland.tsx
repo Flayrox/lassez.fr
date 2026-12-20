@@ -37,7 +37,7 @@ function RelatedCoverLink({ post }: { post: Post }) {
       }
       onMouseMove={(e) => moveCover(e.clientX, e.clientY)}
       onMouseLeave={hideCover}
-      className="group block py-3.5 space-y-1"
+      className="group block py-3.5 space-y-1 lassez-focus"
     >
       <div className="flex items-center justify-between text-xs font-semibold">
         <span className="text-[#C81700]">{cat ? cat.name : 'Enquête'}</span>
@@ -184,15 +184,15 @@ export function SiteArticleIsland({
           aria-label="Fil d'Ariane"
           className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[#45454B]"
         >
-          <a href="/" className="hover:text-[#C81700]">
+          <a href="/" className="hover:text-[#C81700] lassez-focus">
             À la une
           </a>
           {cat && (
             <>
-              <IconChevronRight size={13} />
+              <IconChevronRight size={13} aria-hidden="true" />
               <a
                 href={`/${cat.slug}`}
-                className="text-[#C81700] hover:underline underline-offset-4"
+                className="text-[#C81700] hover:underline underline-offset-4 lassez-focus"
               >
                 {cat.name}
               </a>
@@ -275,7 +275,7 @@ export function SiteArticleIsland({
                   <button
                     type="button"
                     onClick={() => setActiveNoteNum(null)}
-                    className="text-xs font-bold text-[#0B0B0D] cursor-pointer"
+                    className="lassez-btn lassez-btn-ghost lassez-btn-sm"
                   >
                     Fermer
                   </button>
@@ -302,7 +302,7 @@ export function SiteArticleIsland({
 
             <section className="mt-12 bg-[#0B0B0D] text-[#FAF9F6] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6 border-l-4 border-[#FF1E00]">
               <div className="flex items-center gap-4">
-                <LassezApostropheWalker size={58} onDark mode="kick" />
+                <LassezApostropheWalker size={58} onDark mode="kick" interactive />
                 <div className="space-y-1">
                   <p className="font-display font-black text-xl tracking-[-0.02em]">
                     Cet article vous a été utile{'\u00A0'}?
@@ -348,7 +348,7 @@ export function SiteArticleIsland({
                             prev === n.num ? null : n.num
                           )
                         }
-                        className={`w-full text-left pt-3 first:pt-0 space-y-1 transition-[opacity] duration-150 cursor-pointer ${
+                        className={`w-full text-left pt-3 first:pt-0 space-y-1 transition-[opacity] duration-150 cursor-pointer lassez-focus ${
                           isActive ? 'opacity-100' : 'opacity-85 hover:opacity-100'
                         }`}
                       >
@@ -390,7 +390,7 @@ export function SiteArticleIsland({
                 </div>
                 <a
                   href={cat ? `/${cat.slug}` : '/enquetes'}
-                  className="inline-block text-xs font-bold text-[#0B0B0D] hover:text-[#C81700] hover:underline underline-offset-4 pt-1"
+                  className="inline-block text-xs font-bold text-[#0B0B0D] hover:text-[#C81700] hover:underline underline-offset-4 pt-1 lassez-focus"
                 >
                   Voir plus d’articles
                 </a>

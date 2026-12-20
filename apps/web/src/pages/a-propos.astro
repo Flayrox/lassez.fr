@@ -8,21 +8,24 @@ import { CesureButton } from '@/components/lassez/FinalButtons';
   description="La ligne éditoriale, le modèle indépendant et le collectif derrière L'Assez."
 >
   <div class="max-w-[920px] mx-auto px-5 sm:px-8 pt-10 pb-20 space-y-12">
-    <header class="space-y-4 border-b border-[#0B0B0D]/15 pb-8">
+    <header class="space-y-4 border-b-2 border-[#0B0B0D] pb-8">
+      <p class="text-xs font-bold text-[#C81700]">
+        Le journal
+      </p>
       <h1 class="font-display font-black text-4xl sm:text-6xl leading-[0.96] tracking-[-0.035em] text-[#0B0B0D]">
         À propos de L’Assez
       </h1>
       <p class="text-base sm:text-lg leading-relaxed text-[#45454B]">
-        Journal indépendant d’enquêtes et d’actualité. L’avenir est antifasciste.
+        Journal d’enquêtes et d’actualité. L’avenir est antifasciste.
       </p>
     </header>
 
     <article class="lassez-prose space-y-6">
       <p>
-        L’Assez publie des enquêtes, des reportages et des analyses sur la politique, l’écologie, l’éducation, l’économie et la société. Le site reste en accès libre pour que le travail documentaire circule sans barrière financière.
+        L’Assez publie des enquêtes, des reportages et des analyses sur la politique, l’écologie, l’éducation, l’économie et la société. Nos articles restent consultables sans barrière financière afin que le travail documentaire circule largement.
       </p>
       <p>
-        La rédaction travaille de façon indépendante, sans publicité et sans financement d’acteurs industriels ou politiques. Pour nous écrire, proposer un sujet ou signaler une information : <a href="mailto:redaction@lassez.fr">redaction@lassez.fr</a>.
+        La rédaction travaille sans publicité et sans financement d’acteurs industriels ou politiques. Pour nous écrire, proposer un sujet ou signaler une information : <a href="mailto:redaction@lassez.fr" class="lassez-focus">redaction@lassez.fr</a>.
       </p>
     </article>
 
@@ -31,7 +34,7 @@ import { CesureButton } from '@/components/lassez/FinalButtons';
         <p class="font-display font-black text-xl">Soutenir L’Assez</p>
         <p class="text-sm text-white/75">Ce journal vit grâce à ses lecteurs.</p>
       </div>
-      <CesureButton client:load label="Soutenir" href="/soutenir" onDark icon="none" compact className="shrink-0" />
+      <CesureButton client:visible label="Soutenir" href="/soutenir" onDark size="md" className="shrink-0" />
     </section>
   </div>
 </BaseLayout>

@@ -2,54 +2,54 @@
   <div class="space-y-6">
     <div class="flex items-center justify-between gap-3">
       <div>
-        <h1 class="text-lg font-semibold">Élections</h1>
-        <p class="text-muted-foreground mt-0.5 text-xs">Le front des résultats électoraux — un fichier SQLite par scrutin</p>
+        <h1 class="text-base font-semibold tracking-tight">Élections</h1>
+        <p class="mt-0.5 text-xs text-muted-foreground">Résultats électoraux par scrutin (un fichier SQLite dédié)</p>
       </div>
-      <Button variant="outline" :disabled="loading" @click="refresh">
-        <RefreshCwIcon data-icon="inline-start" />
+      <Button variant="outline" size="sm" :disabled="loading" @click="refresh">
+        <RefreshCwIcon class="size-3.5" :class="loading ? 'animate-spin' : ''" />
         Rafraîchir
       </Button>
     </div>
 
-    <div v-if="error" class="border-destructive/40 bg-destructive/10 text-destructive rounded-md border px-3 py-2 text-xs">
-      daemon injoignable — impossible de lire le registre ({{ error }})
+    <div v-if="error" class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+      Daemon injoignable : impossible de lire le registre ({{ error }}).
     </div>
 
-    <Card>
-      <CardHeader class="border-b">
+    <Card class="rounded-md border border-border bg-background shadow-none">
+      <CardHeader class="border-b py-3">
         <div>
-          <CardTitle>Scrutins</CardTitle>
-          <CardDescription>Chaque scrutin = data/elections/{slug}.db + une entrée du registre (registry.json). « Affiché » le rend visible sur le site, « Cible » = la page d'accueil des élections.</CardDescription>
+          <CardTitle class="text-sm font-semibold">Scrutins</CardTitle>
+          <CardDescription class="text-xs">Chaque scrutin correspond à data/elections/{slug}.db et une entrée dans registry.json. « Affiché » le rend visible sur le site, « Cible » définit la page d’accueil des élections.</CardDescription>
         </div>
       </CardHeader>
-      <CardContent class="pt-4">
-        <div v-if="loading" class="text-muted-foreground py-4 text-xs">Chargement…</div>
+      <CardContent class="pt-3">
+        <div v-if="loading" class="py-6 text-xs text-muted-foreground">Chargement…</div>
         <Table v-else>
           <TableHeader>
             <TableRow class="hover:bg-transparent">
-              <TableHead>Scrutin</TableHead>
-              <TableHead>Communes</TableHead>
-              <TableHead>Départements</TableHead>
-              <TableHead>Fichier</TableHead>
-              <TableHead>Affiché</TableHead>
-              <TableHead>Cible</TableHead>
-              <TableHead class="text-right">Action</TableHead>
+              <TableHead class="text-[11px]">Scrutin</TableHead>
+              <TableHead class="text-[11px]">Communes</TableHead>
+              <TableHead class="text-[11px]">Départements</TableHead>
+              <TableHead class="text-[11px]">Fichier</TableHead>
+              <TableHead class="text-[11px]">Affiché</TableHead>
+              <TableHead class="text-[11px]">Cible</TableHead>
+              <TableHead class="text-right text-[11px]">Action</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             <TableRow v-for="e in elections" :key="e.slug">
               <TableCell>
-                <p class="font-medium">{{ e.slug }}</p>
-                <p v-if="!e.fileExists" class="text-warning text-[10px]">fichier absent — à créer</p>
+                <p class="text-xs font-medium">{{ e.slug }}</p>
+                <p v-if="!e.fileExists" class="text-[10px] text-warning">fichier absent (à créer)</p>
               </TableCell>
-              <TableCell class="text-muted-foreground">{{ e.communes > 0 ? e.communes.toLocaleString('fr-FR') : '—' }}</TableCell>
-              <TableCell class="text-muted-foreground">{{ e.departments > 0 ? e.departments : '—' }}</TableCell>
-              <TableCell class="text-muted-foreground">{{ e.fileExists ? (e.fileSizeKb / 1024).toFixed(1) + ' Mo' : '—' }}</TableCell>
+              <TableCell class="font-mono text-xs text-muted-foreground">{{ e.communes > 0 ? e.communes.toLocaleString('fr-FR') : 'n/d' }}</TableCell>
+              <TableCell class="font-mono text-xs text-muted-foreground">{{ e.departments > 0 ? e.departments : 'n/d' }}</TableCell>
+              <TableCell class="font-mono text-xs text-muted-foreground">{{ e.fileExists ? (e.fileSizeKb / 1024).toFixed(1) + ' Mo' : 'n/d' }}</TableCell>
               <TableCell>
                 <Switch :model-value="e.displayed" :disabled="busy" @update:model-value="(v: boolean) => setDisplay(e, v)" />
               </TableCell>
               <TableCell>
-                <Badge v-if="e.isTarget" class="border-emerald-500/40 bg-emerald-500/10 text-emerald-400">Cible</Badge>
+                <Badge v-if="e.isTarget" class="rounded-md border border-emerald-500/40 bg-emerald-500/10 text-[10px] text-emerald-400">Cible</Badge>
                 <Button v-else variant="outline" size="sm" :disabled="busy" @click="setTarget(e)">Définir</Button>
               </TableCell>
               <TableCell class="text-right">
@@ -57,34 +57,38 @@
               </TableCell>
             </TableRow>
             <TableRow v-if="!elections.length">
-              <TableCell colspan="7" class="text-muted-foreground py-4 text-center">Aucun scrutin — crée le premier ci-dessous (il deviendra la cible).</TableCell>
+              <TableCell colspan="7" class="py-8 text-center text-xs text-muted-foreground">Aucun scrutin pour l’instant. Crée le premier ci-dessous pour le définir comme cible.</TableCell>
             </TableRow>
           </TableBody>
         </Table>
       </CardContent>
     </Card>
 
-    <Card>
-      <CardHeader class="border-b">
+    <Card class="rounded-md border border-border bg-background shadow-none">
+      <CardHeader class="border-b py-3">
         <div>
-          <CardTitle>Ajouter un scrutin</CardTitle>
-          <CardDescription>Crée le fichier {slug}.db (schéma élection vide) + l'affiche sur le site. Les résultats officiels seront synchronisés depuis data.gouv.fr.</CardDescription>
+          <CardTitle class="text-sm font-semibold">Ajouter un scrutin</CardTitle>
+          <CardDescription class="text-xs">Crée le fichier {slug}.db (schéma élection vide) et l’affiche sur le site. Les résultats officiels seront synchronisés depuis data.gouv.fr.</CardDescription>
         </div>
       </CardHeader>
       <CardContent class="flex flex-wrap items-end gap-3 pt-4">
         <div class="min-w-[240px] flex-1 space-y-1.5">
-          <Label class="text-xs">Identifiant (slug)</Label>
+          <Label class="text-[11px] text-muted-foreground">Identifiant (slug)</Label>
           <Input
+            class="h-8 font-mono text-xs"
             placeholder="presidentielles-2027"
             :model-value="newSlug"
             @update:model-value="newSlug = String($event).toLowerCase().replace(/[^a-z0-9-]/g, '')"
           />
-          <p class="text-muted-foreground text-[11px]">Lettres, chiffres et tirets — il devient l'URL /elections/{slug}</p>
+          <p class="text-[11px] text-muted-foreground">Lettres, chiffres et tirets : devient l’URL /elections/{slug}.</p>
         </div>
-        <Button :disabled="!canCreate || busy" @click="create">＋ Créer le scrutin</Button>
+        <Button :disabled="!canCreate || busy" @click="create">
+          <PlusIcon class="size-3.5" />
+          Créer le scrutin
+        </Button>
       </CardContent>
-      <p v-if="createMsg" class="px-4 pb-4 text-xs" :class="createMsg.ok ? 'text-emerald-400' : 'text-destructive'">
-        {{ createMsg.ok ? '✓ ' + createMsg.text : '✗ ' + createMsg.text }}
+      <p v-if="createMsg" class="px-6 pb-4 text-xs" :class="createMsg.ok ? 'text-emerald-400' : 'text-destructive'">
+        {{ createMsg.text }}
       </p>
     </Card>
   </div>
@@ -92,7 +96,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { RefreshCwIcon } from '@lucide/vue'
+import { PlusIcon, RefreshCwIcon } from '@lucide/vue'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card'

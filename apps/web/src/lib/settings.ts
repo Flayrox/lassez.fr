@@ -86,7 +86,70 @@ function isSafeNavHref(raw: string): boolean {
   return isSafeHttpUrl(clean);
 }
 
-const DEFAULT_SETTINGS: SiteSettings = {
+export interface LegalConfig {
+  siteName: string;
+  domain: string;
+  legalForm: string;
+  registrationNumber: string;
+  publicationDirector: string;
+  editorialEmail: string;
+  hostName: string;
+  hostAddress: string;
+  hostPhone: string;
+  rgpdEmail: string;
+  extraNotice: string;
+}
+
+export type ResolvedSiteSettings = SiteSettings & {
+  legal: LegalConfig;
+};
+
+export const DEFAULT_LEGAL_CONFIG: LegalConfig = {
+  siteName: 'L’Assez',
+  domain: 'lassez.fr',
+  legalForm: '',
+  registrationNumber: '',
+  publicationDirector: '',
+  editorialEmail: 'redaction@lassez.fr',
+  hostName: '',
+  hostAddress: '',
+  hostPhone: '',
+  rgpdEmail: 'redaction@lassez.fr',
+  extraNotice: '',
+};
+
+function normalizeEmail(raw: unknown, fallback: string): string {
+  const clean = typeof raw === 'string' ? raw.trim() : '';
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean) ? clean : fallback;
+}
+
+function normalizeText(raw: unknown, fallback = ''): string {
+  return typeof raw === 'string' ? raw.trim() : fallback;
+}
+
+function normalizeLegalConfig(raw: unknown): LegalConfig {
+  if (!raw || typeof raw !== 'object') return DEFAULT_LEGAL_CONFIG;
+  const obj = raw as Record<string, unknown>;
+  const editorialEmail = normalizeEmail(
+    obj.editorialEmail,
+    DEFAULT_LEGAL_CONFIG.editorialEmail
+  );
+  return {
+    siteName: normalizeText(obj.siteName) || DEFAULT_LEGAL_CONFIG.siteName,
+    domain: normalizeText(obj.domain) || DEFAULT_LEGAL_CONFIG.domain,
+    legalForm: normalizeText(obj.legalForm),
+    registrationNumber: normalizeText(obj.registrationNumber),
+    publicationDirector: normalizeText(obj.publicationDirector),
+    editorialEmail,
+    hostName: normalizeText(obj.hostName),
+    hostAddress: normalizeText(obj.hostAddress),
+    hostPhone: normalizeText(obj.hostPhone),
+    rgpdEmail: normalizeEmail(obj.rgpdEmail, editorialEmail),
+    extraNotice: normalizeText(obj.extraNotice),
+  };
+}
+
+const DEFAULT_SETTINGS: ResolvedSiteSettings = {
   mode: 'normal',
   message:
     'Une opération de maintenance est en cours sur nos serveurs. Le site reviendra rapidement.',
@@ -100,9 +163,10 @@ const DEFAULT_SETTINGS: SiteSettings = {
   banner: null,
   socials: DEFAULT_SOCIALS,
   support: DEFAULT_SUPPORT_CONFIG,
+  legal: DEFAULT_LEGAL_CONFIG,
 };
 
-let cachedSettings: { value: SiteSettings; expiresAt: number } | null = null;
+let cachedSettings: { value: ResolvedSiteSettings; expiresAt: number } | null = null;
 
 function resolveSettingsUrl(): string {
   const explicit = getEnv('LASSEZ_SETTINGS_URL', '').trim();
@@ -114,7 +178,7 @@ function resolveSettingsUrl(): string {
   return '';
 }
 
-export async function getSiteSettings(): Promise<SiteSettings> {
+export async function getSiteSettings(): Promise<ResolvedSiteSettings> {
   const envMode = getEnv('LASSEZ_MAINTENANCE_MODE', '').trim().toLowerCase();
   if (
     envMode === 'maintenance' ||
@@ -141,8 +205,8 @@ export async function getSiteSettings(): Promise<SiteSettings> {
   try {
     const res = await fetch(settingsUrl, { signal: controller.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = (await res.json()) as Partial<SiteSettings>;
-    const value: SiteSettings = {
+    const data = (await res.json()) as Partial<ResolvedSiteSettings>;
+    const value: ResolvedSiteSettings = {
       mode:
         data.mode === 'maintenance' ||
         data.mode === 'incident' ||
@@ -247,6 +311,7 @@ export async function getSiteSettings(): Promise<SiteSettings> {
                 : undefined,
             }
           : DEFAULT_SUPPORT_CONFIG,
+      legal: normalizeLegalConfig(data.legal),
       updatedAt: data.updatedAt,
     };
     cachedSettings = { value, expiresAt: Date.now() + 20_000 };

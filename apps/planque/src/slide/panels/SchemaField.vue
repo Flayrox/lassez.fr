@@ -1,4 +1,4 @@
-// Champ unique du schema (récursif pour les listes). Look legacy (.si).
+<!-- Champ unique du schema (récursif pour les listes). Style Linear plat compact. -->
 <template>
   <div>
     <!-- Texte court / long : RichText compact (préserve les marques) -->
@@ -15,7 +15,7 @@
 
     <!-- Couleur (+ nuancier brand) -->
     <template v-else-if="field.type === 'color'">
-      <div class="flex items-center justify-between">
+      <div class="flex items-center justify-between gap-2">
         <label class="schema-label !mb-0">{{ field.label }}</label>
         <div class="schema-colorbox">
           <input
@@ -32,7 +32,7 @@
 
     <!-- Nombre : slider + saisie (geste groupé) -->
     <template v-else-if="field.type === 'number'">
-      <div class="flex items-center justify-between mb-1">
+      <div class="mb-1.5 flex items-center justify-between gap-2">
         <label class="schema-label !mb-0">{{ field.label }}</label>
         <input
           type="text" class="schema-minibox" :value="numberValue"
@@ -54,9 +54,9 @@
 
     <!-- Image : URL + import local -->
     <template v-else-if="field.type === 'image'">
-      <div class="flex items-center justify-between mb-1">
+      <div class="mb-1.5 flex items-center justify-between gap-2">
         <label class="schema-label !mb-0">{{ field.label }}</label>
-        <button class="schema-mini-btn" :disabled="uploading" @click="fileInput?.click()">
+        <button type="button" class="schema-mini-btn" :disabled="uploading" @click="fileInput?.click()">
           {{ uploading ? 'Upload…' : 'Importer' }}
         </button>
         <input ref="fileInput" type="file" accept="image/*" class="hidden" @change="onFile" />
@@ -67,7 +67,12 @@
         @input="gesture.liveTemplate({ [field.key]: ($event.target as HTMLInputElement).value })"
         @change="gesture.onEnd" @blur="gesture.onEnd"
       />
-      <img v-if="stringValue" :src="stringValue" alt="" class="mt-2 w-full h-20 object-cover border" style="border-color: #2a2a2a;" />
+      <img
+        v-if="stringValue"
+        :src="stringValue"
+        alt=""
+        class="mt-2 h-20 w-full rounded-md border border-white/[0.08] object-cover"
+      />
     </template>
 
     <!-- Select -->
@@ -80,9 +85,16 @@
 
     <!-- Booléen : toggle -->
     <template v-else-if="field.type === 'boolean'">
-      <div class="flex items-center justify-between">
+      <div class="flex items-center justify-between gap-2">
         <label class="schema-label !mb-0">{{ field.label }}</label>
-        <button class="schema-toggle" :class="{ 'is-on': boolValue }" @click="emit('patch', !boolValue)">
+        <button
+          type="button"
+          role="switch"
+          :aria-checked="boolValue"
+          class="schema-toggle"
+          :class="{ 'is-on': boolValue }"
+          @click="emit('patch', !boolValue)"
+        >
           <div class="schema-knob" />
         </button>
       </div>
@@ -90,16 +102,25 @@
 
     <!-- Liste : items récursifs + ajout/suppression/réordre -->
     <template v-else-if="field.type === 'list'">
-      <div class="flex items-center justify-between mb-2">
+      <div class="mb-2 flex items-center justify-between gap-2">
         <label class="schema-label !mb-0">{{ field.label }}</label>
-        <button class="schema-mini-btn" @click="addItem">+ Ajouter</button>
+        <button type="button" class="schema-mini-btn" @click="addItem">
+          <PlusIcon class="size-3" />
+          <span>Ajouter</span>
+        </button>
       </div>
       <div class="flex flex-col gap-2">
         <div v-for="(item, i) in listValue" :key="i" class="schema-list-item">
-          <div class="absolute top-1 right-1 flex gap-1 z-10">
-            <button v-if="i > 0" class="schema-icon-btn" @click="moveItem(i, -1)">▲</button>
-            <button v-if="i < listValue.length - 1" class="schema-icon-btn" @click="moveItem(i, 1)">▼</button>
-            <button class="schema-icon-btn" @click="removeItem(i)">✕</button>
+          <div class="absolute right-1.5 top-1.5 z-10 flex items-center gap-0.5">
+            <button v-if="i > 0" type="button" class="schema-icon-btn" title="Monter" @click="moveItem(i, -1)">
+              <ChevronUpIcon class="size-3" />
+            </button>
+            <button v-if="i < listValue.length - 1" type="button" class="schema-icon-btn" title="Descendre" @click="moveItem(i, 1)">
+              <ChevronDownIcon class="size-3" />
+            </button>
+            <button type="button" class="schema-icon-btn hover:!text-red-400" title="Supprimer" @click="removeItem(i)">
+              <XIcon class="size-3" />
+            </button>
           </div>
           <SchemaField
             v-for="sub in field.itemSchema ?? []"
@@ -117,6 +138,7 @@
 
 <script setup lang="ts">
 import { computed, inject, ref, type Ref } from 'vue'
+import { ChevronDownIcon, ChevronUpIcon, PlusIcon, XIcon } from '@lucide/vue'
 import type { TemplateField } from '../types'
 import RichText from '../text/RichText.vue'
 import BrandSwatches from './BrandSwatches.vue'
@@ -134,7 +156,7 @@ const emit = defineEmits<{
 
 const { onFocus, onBlur } = useTemplateFields()
 // Gestes continus (sliders, color, URL) : 1 undo par geste, jamais de
-// checkpoint par tick — voir engine/gestures.ts.
+// checkpoint par tick (voir engine/gestures.ts).
 const gesture = useGestureInput()
 const fileInput = ref<HTMLInputElement | null>(null)
 const uploading = ref(false)
@@ -202,55 +224,144 @@ function patchSub(i: number, key: string, v: unknown) {
 
 <style scoped>
 .schema-label {
-  display: block; font-size: 11px; font-weight: 500;
-  color: #aaa; margin-bottom: 5px; font-family: 'Inter', system-ui, sans-serif;
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  color: #a1a1aa;
+  margin-bottom: 5px;
+  font-family: 'Inter', system-ui, sans-serif;
 }
 .schema-colorbox {
-  display: flex; align-items: center; gap: 8px;
-  background: #0f0f0f; border: 1px solid #2a2a2a;
-  padding: 5px 12px; border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  background: #09090b;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 0 8px 0 4px;
+  border-radius: 6px;
 }
 .schema-colorbox input[type='color'] {
-  width: 22px; height: 22px; background: none; border: none;
-  cursor: pointer; padding: 0; border-radius: 4px;
+  width: 20px;
+  height: 20px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  border-radius: 4px;
 }
 .schema-colorbox span {
-  font-size: 11px; font-family: 'Inter', monospace;
-  color: #aaa; text-transform: uppercase; font-weight: 600;
+  font-size: 10px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  color: #d4d4d8;
+  text-transform: uppercase;
+  font-weight: 500;
 }
 .schema-minibox {
-  width: 50px; background: #000; border: 1px solid #2a2a2a;
-  color: #fff; font-size: 10px; padding: 2px 4px; border-radius: 4px;
-  text-align: right; font-family: 'Inter', monospace;
+  width: 52px;
+  height: 24px;
+  background: #09090b;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #fafafa;
+  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 5px;
+  text-align: right;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  outline: none;
+}
+.schema-minibox:focus {
+  border-color: rgba(255, 255, 255, 0.35);
 }
 .schema-mini-btn {
-  background: #333; border: 1px solid #444; color: #fff;
-  font-size: 9px; font-weight: 700; padding: 2px 8px; border-radius: 4px;
-  cursor: pointer; text-transform: uppercase;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #d4d4d8;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 0 8px;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, transform 0.08s ease;
 }
-.schema-mini-btn:hover { background: #444; }
+.schema-mini-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.2);
+  color: #fafafa;
+}
+.schema-mini-btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+.schema-mini-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 .schema-toggle {
-  width: 44px; height: 24px; position: relative;
-  background: #222; border: 1px solid #2a2a2a; border-radius: 14px;
-  cursor: pointer; flex-shrink: 0;
+  width: 34px;
+  height: 19px;
+  position: relative;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 9999px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
-.schema-toggle.is-on { background: #fff; border-color: #fff; }
+.schema-toggle:focus-visible {
+  outline: 2px solid #ff1e00;
+  outline-offset: 2px;
+}
+.schema-toggle.is-on {
+  background: #fafafa;
+  border-color: #fafafa;
+}
 .schema-knob {
-  position: absolute; top: 3px; left: 3px;
-  width: 16px; height: 16px; border-radius: 50%;
-  background: #666; transition: all 0.2s;
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #a1a1aa;
+  transition: left 0.15s ease, background-color 0.15s ease;
 }
-.schema-toggle.is-on .schema-knob { left: 23px; background: #000; }
+.schema-toggle.is-on .schema-knob {
+  left: 17px;
+  background: #09090b;
+}
 .schema-list-item {
-  background: #111; border: 1px solid #2a2a2a;
-  border-radius: 10px; padding: 10px; position: relative;
-  display: flex; flex-direction: column; gap: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 10px 2px 2px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 .schema-icon-btn {
-  background: none; border: none; color: #666;
-  font-size: 10px; cursor: pointer; padding: 2px 4px;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background: transparent;
+  border: none;
+  color: #71717a;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
 }
-.schema-icon-btn:hover { color: #fff; }
-.si-rich { min-height: 64px; }
-.si-rich.si-single { min-height: 34px; }
+.schema-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fafafa;
+}
+.si-rich {
+  min-height: 60px;
+}
+.si-rich.si-single {
+  min-height: 32px;
+}
 </style>

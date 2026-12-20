@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 132" width="140" height="132" fill="none" role="img" aria-label="L'Assez — Le Signe en Marche (alert)">
+  <defs>
+    <clipPath id="mascot-alert-eye">
+      <path d="M 48 27 L 78 36 L 77 48 L 54 48 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Crisp ground rule & hovering shadows -->
+  <path d="M 14 120 L 126 120 L 124 123 L 16 123 Z" fill="#0B0B0D"/>
+  <ellipse cx="86" cy="116" rx="22" ry="2.8" fill="#0B0B0D" fill-opacity="0.14"/>
+
+  <!-- Bold kinetic exclamation mark (!) -->
+  <g transform="translate(27 52) rotate(-7)">
+    <path d="M -8 -36 L 8 -36 L 5.5 14 L -5.5 14 Z" fill="#FF1E00"/>
+    <path d="M 10 -31 L 15 -31 L 12.8 11 L 7.8 11 Z" fill="#0B0B0D"/>
+    <rect x="-6.5" y="21" width="13" height="13" fill="#FF1E00"/>
+    <rect x="6.5" y="24" width="4.5" height="10" fill="#0B0B0D"/>
+  </g>
+
+  <g transform="translate(26 -5) rotate(-3 60 70)">
+    <!-- Back articulated leg: startled spring tuck -->
+    <g transform="translate(51 80) rotate(17)">
+      <path d="M -6.5 -6 L 7.5 -4 L 5.2 18 A 5.2 5.2 0 0 1 -5.2 18 Z" fill="#0B0B0D"/>
+      <g transform="translate(0 18) rotate(14)">
+        <path d="M -5.2 0 A 5.2 5.2 0 0 1 5.2 0 L 4.2 13.5 L 14.2 15.5 L 12.5 19.5 L -6.8 19.5 L -4.4 15.5 Z" fill="#0B0B0D"/>
+      </g>
+    </g>
+
+    <!-- Front articulated leg: startled brace -->
+    <g transform="translate(67 71) rotate(-18)">
+      <path d="M -7.5 -6 L 8.5 -5 L 5.6 22 A 5.6 5.6 0 0 1 -5.6 22 Z" fill="#0B0B0D"/>
+      <g transform="translate(0 22) rotate(12)">
+        <path d="M -5.6 0 A 5.6 5.6 0 0 1 5.6 0 L 4.6 17.5 L 15.5 20.2 L 13.8 25 L -7.2 25 L -4.8 19 Z" fill="#0B0B0D"/>
+      </g>
+    </g>
+
+    <!-- Under-body ink saddle/cuff -->
+    <path d="M 39 88 L 73 61 L 78 70 L 45 91 Z" fill="#0B0B0D"/>
+
+    <!-- Canonical apostrophe torso (#FF1E00) -->
+    <path d="M 38 15 L 82 15 L 82 59 L 38 93 L 51 64 L 38 64 Z" fill="#FF1E00"/>
+
+    <!-- Slanted paper eye cut-out with BLACK pupil (#0B0B0D) glancing at (!) -->
+    <path d="M 48 27 L 78 36 L 77 48 L 54 48 Z" fill="#FAF9F6"/>
+    <g clip-path="url(#mascot-alert-eye)">
+      <circle cx="63.2" cy="39" r="6.3" fill="#0B0B0D"/>
+      <circle cx="61.3" cy="36.8" r="1.45" fill="#FAF9F6"/>
+    </g>
+  </g>
+</svg>

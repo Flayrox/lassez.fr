@@ -4,21 +4,21 @@
     <div class="flex items-center gap-5 border-b text-xs font-medium">
       <button
         type="button"
-        class="relative pb-2.5 transition-colors cursor-pointer"
+        class="relative rounded-t-sm pb-2.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         :class="activeTab === 'general' ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'"
         @click="activeTab = 'general'"
       >
         Général
-        <span v-if="activeTab === 'general'" class="absolute inset-x-0 bottom-0 h-[2px] bg-foreground rounded-t"></span>
+        <span v-if="activeTab === 'general'" class="absolute inset-x-0 bottom-0 h-[2px] rounded-t bg-foreground"></span>
       </button>
       <button
         type="button"
-        class="relative pb-2.5 transition-colors cursor-pointer"
+        class="relative rounded-t-sm pb-2.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         :class="activeTab === 'keys' ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'"
         @click="activeTab = 'keys'"
       >
         Clés &amp; IA
-        <span v-if="activeTab === 'keys'" class="absolute inset-x-0 bottom-0 h-[2px] bg-foreground rounded-t"></span>
+        <span v-if="activeTab === 'keys'" class="absolute inset-x-0 bottom-0 h-[2px] rounded-t bg-foreground"></span>
       </button>
     </div>
 
@@ -35,12 +35,12 @@
             <span class="text-muted-foreground">{{ lastCycle }}</span>
           </div>
           <div class="flex items-center gap-1.5">
-            <Button variant="ghost" size="sm" class="h-7 px-2 text-xs" :disabled="system.loading" @click="refresh">
-              <RefreshCwIcon class="size-3 mr-1" />
+            <Button variant="ghost" size="sm" :disabled="system.loading" @click="refresh">
+              <RefreshCwIcon class="size-3" :class="system.loading ? 'animate-spin' : ''" />
               Rafraîchir
             </Button>
-            <Button variant="outline" size="sm" class="h-7 px-2.5 text-xs" :disabled="system.scanning" @click="scan">
-              <PlayIcon class="size-3 mr-1" />
+            <Button variant="outline" size="sm" :disabled="system.scanning" @click="scan">
+              <PlayIcon class="size-3" />
               Scan
             </Button>
           </div>
@@ -115,11 +115,11 @@
                 <p class="text-[11px] text-muted-foreground truncate">{{ auth.user.email }}</p>
               </div>
             </div>
-            <div class="flex items-center gap-2 shrink-0">
-              <span class="rounded bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase">{{ auth.user.role || 'Membre' }}</span>
-              <button type="button" class="text-xs text-muted-foreground hover:text-destructive cursor-pointer" @click="auth.logout()">
+            <div class="flex shrink-0 items-center gap-2">
+              <span class="rounded-md bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase">{{ auth.user.role || 'Membre' }}</span>
+              <Button variant="ghost" size="sm" class="hover:text-destructive" @click="auth.logout()">
                 Déconnecter
-              </button>
+              </Button>
             </div>
           </div>
           <div v-else class="flex items-center justify-between gap-4 py-3">
@@ -192,8 +192,8 @@
             <h2 class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Quotas IA (4 clés × 6 modèles)</h2>
             <p class="text-[11px] text-muted-foreground">Reset quotidien PT dans {{ resetCountdown }}</p>
           </div>
-          <Button variant="ghost" size="sm" class="h-7 px-2 text-xs" :disabled="system.quotasLoading" @click="system.fetchQuotas()">
-            <RefreshCwIcon class="size-3 mr-1" :class="system.quotasLoading ? 'animate-spin' : ''" />
+          <Button variant="ghost" size="sm" :disabled="system.quotasLoading" @click="system.fetchQuotas()">
+            <RefreshCwIcon class="size-3" :class="system.quotasLoading ? 'animate-spin' : ''" />
             Actualiser
           </Button>
         </div>
@@ -548,8 +548,8 @@ async function testVertex() {
 }
 
 const qoeMock = computed(() => system.daemon?.qoeMock ?? true)
-const uptime = computed(() => (system.daemon ? humanize(system.daemon.uptimeSeconds) : '—'))
-const cycles = computed(() => (system.daemon ? String(system.daemon.cycleCount ?? 0) : '—'))
+const uptime = computed(() => (system.daemon ? humanize(system.daemon.uptimeSeconds) : 'n/d'))
+const cycles = computed(() => (system.daemon ? String(system.daemon.cycleCount ?? 0) : 'n/d'))
 const lastCycle = computed(() => (system.daemon?.lastCycleAt ? relTime(system.daemon.lastCycleAt) : 'jamais'))
 
 function humanize(seconds: number): string {

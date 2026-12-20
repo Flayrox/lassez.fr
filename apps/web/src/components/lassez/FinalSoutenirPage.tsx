@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   IconCheck,
   IconCopy,
+  IconLoader2,
   IconShare,
 } from '@tabler/icons-react';
 import type { QoeBillingTier, SocialLink, SupportConfig } from '@/lib/types';
@@ -211,14 +212,19 @@ export function FinalSoutenirPage({
                 if (notifyError) setNotifyError(null);
               }}
               placeholder="vous@exemple.fr"
-              className="flex-1 min-w-0 bg-white/10 border border-white/20 focus:border-[#FF1E00] px-3.5 py-2.5 text-sm text-[#FAF9F6] placeholder:text-white/50 focus:outline-none disabled:opacity-60"
+              className="lassez-input lassez-input-dark flex-1 min-w-0"
             />
             <button
               type="submit"
               disabled={notifySubmitting}
-              className="inline-flex items-center justify-center gap-2 bg-[#FF1E00] hover:bg-[#FAF9F6] text-[#FAF9F6] hover:text-[#0B0B0D] px-5 py-2.5 text-sm font-bold transition-[background-color,color] duration-150 cursor-pointer shrink-0 disabled:opacity-60 disabled:cursor-wait"
+              data-loading={notifySubmitting || undefined}
+              aria-busy={notifySubmitting || undefined}
+              className="lassez-btn lassez-btn-accent lassez-btn-md shrink-0"
             >
-              {notifySubmitting ? 'Envoi…' : 'S’inscrire'}
+              {notifySubmitting && (
+                <IconLoader2 size={15} className="shrink-0 lassez-spin" aria-hidden="true" />
+              )}
+              <span>{notifySubmitting ? 'Envoi…' : 'S’inscrire'}</span>
             </button>
           </div>
           {notifyError && (
@@ -248,9 +254,9 @@ export function FinalSoutenirPage({
         <button
           type="button"
           onClick={handleCopyLink}
-          className="inline-flex items-center gap-2 bg-[#0B0B0D] hover:bg-[#FF1E00] text-[#FAF9F6] px-5 py-2.5 text-sm font-bold transition-[background-color] duration-150 cursor-pointer"
+          className="lassez-btn lassez-btn-primary lassez-btn-md"
         >
-          {copied ? <IconCheck size={15} /> : <IconCopy size={15} />}
+          {copied ? <IconCheck size={15} aria-hidden="true" /> : <IconCopy size={15} aria-hidden="true" />}
           <span>{copied ? 'Lien copié' : 'Copier lassez.fr'}</span>
         </button>
         <span role="status" className="sr-only">
@@ -260,9 +266,9 @@ export function FinalSoutenirPage({
           <button
             type="button"
             onClick={handleNativeShare}
-            className="inline-flex items-center gap-2 border border-[#0B0B0D]/25 bg-[#FAF9F6] hover:border-[#FF1E00] text-[#0B0B0D] hover:text-[#C81700] px-4 py-2.5 text-sm font-bold transition-[border-color,color] duration-150 cursor-pointer"
+            className="lassez-btn lassez-btn-outline lassez-btn-md"
           >
-            <IconShare size={15} />
+            <IconShare size={15} aria-hidden="true" />
             <span>Partager</span>
           </button>
         )}
@@ -304,7 +310,7 @@ export function FinalSoutenirPage({
               href={item.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="group bg-[#FAF9F6] border border-[#0B0B0D]/15 hover:border-[#FF1E00] p-6 flex flex-col justify-between gap-4 transition-[border-color,transform] duration-150 hover:-translate-y-0.5"
+              className="group bg-[#FAF9F6] border border-[#0B0B0D]/15 hover:border-[#FF1E00] p-6 flex flex-col justify-between gap-4 transition-[border-color,transform] duration-150 hover:-translate-y-0.5 lassez-focus"
             >
               <div className="space-y-2">
                 <div className="flex items-start justify-between gap-2">
@@ -344,7 +350,7 @@ export function FinalSoutenirPage({
       <div>
         <a
           href={homeHref}
-          className="inline-block py-2 text-xs font-bold text-[#0B0B0D] hover:text-[#C81700] hover:underline underline-offset-4 transition-[color] duration-150"
+          className="lassez-btn lassez-btn-ghost lassez-btn-sm -ml-3.5"
         >
           Retour à la Une
         </a>
@@ -366,7 +372,7 @@ export function FinalSoutenirPage({
 
         <div className="lg:col-span-4 flex justify-start lg:justify-end">
           <div className="bg-[#0B0B0D] px-8 py-7 flex items-center justify-center">
-            <LassezApostropheWalker size={114} onDark mode="push" />
+            <LassezApostropheWalker size={114} onDark mode="push" trackPointer interactive />
           </div>
         </div>
       </section>
@@ -387,14 +393,15 @@ export function FinalSoutenirPage({
               </p>
             )}
           </div>
-          <a
+          <CesureButton
+            label={support.campaignCtaLabel || 'Participer à la campagne'}
             href={support.campaignUrl}
             target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center justify-center gap-2 bg-[#FF1E00] hover:bg-[#FAF9F6] text-[#FAF9F6] hover:text-[#0B0B0D] px-6 py-3.5 text-sm font-bold transition-[background-color,color] duration-150 shrink-0"
-          >
-            {support.campaignCtaLabel || 'Participer à la campagne'}
-          </a>
+            variant="accent"
+            size="lg"
+            onDark
+            className="shrink-0"
+          />
         </section>
       )}
 
@@ -420,7 +427,7 @@ export function FinalSoutenirPage({
                       type="button"
                       aria-pressed={billingInterval === 'month'}
                       onClick={() => setBillingInterval('month')}
-                      className={`px-5 py-2 text-xs sm:text-sm font-bold transition-[background-color,color] duration-150 cursor-pointer ${
+                      className={`px-5 py-2 text-xs sm:text-sm font-bold transition-[background-color,color,transform] duration-150 active:scale-[0.985] cursor-pointer lassez-focus ${
                         billingInterval === 'month'
                           ? 'bg-[#0B0B0D] text-[#FAF9F6]'
                           : 'text-[#0B0B0D] hover:text-[#C81700]'
@@ -432,7 +439,7 @@ export function FinalSoutenirPage({
                       type="button"
                       aria-pressed={billingInterval === 'year'}
                       onClick={() => setBillingInterval('year')}
-                      className={`px-5 py-2 text-xs sm:text-sm font-bold transition-[background-color,color] duration-150 cursor-pointer ${
+                      className={`px-5 py-2 text-xs sm:text-sm font-bold transition-[background-color,color,transform] duration-150 active:scale-[0.985] cursor-pointer lassez-focus ${
                         billingInterval === 'year'
                           ? 'bg-[#0B0B0D] text-[#FAF9F6]'
                           : 'text-[#0B0B0D] hover:text-[#C81700]'
@@ -464,7 +471,7 @@ export function FinalSoutenirPage({
                         type="button"
                         aria-pressed={active}
                         onClick={() => setSelectedTierId(tier.id)}
-                        className={`text-left border p-4 transition-[background-color,color,border-color] duration-150 cursor-pointer space-y-1.5 ${
+                        className={`text-left border p-4 transition-[background-color,color,border-color,transform] duration-150 active:scale-[0.99] cursor-pointer space-y-1.5 lassez-focus ${
                           active
                             ? 'bg-[#0B0B0D] text-[#FAF9F6] border-[#0B0B0D]'
                             : 'bg-[#FAF9F6] text-[#0B0B0D] border-[#0B0B0D]/20 hover:border-[#FF1E00]'
@@ -504,7 +511,6 @@ export function FinalSoutenirPage({
                         : 'mois'
                     }`}
                     variant="primary"
-                    icon="arrow"
                     onClick={handleConfirm}
                   />
                   <p className="text-xs text-[#45454B]">
@@ -517,14 +523,13 @@ export function FinalSoutenirPage({
                 <p className="text-sm text-[#45454B]">
                   Les formules d’abonnement sont accessibles directement depuis notre page de soutien.
                 </p>
-                <a
+                <CesureButton
+                  label="Rejoindre L’Assez"
                   href={qoeUrl}
                   target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 bg-[#FF1E00] hover:bg-[#0B0B0D] text-[#FAF9F6] px-6 py-3.5 text-sm font-bold transition-[background-color,color] duration-150"
-                >
-                  Rejoindre L’Assez
-                </a>
+                  variant="accent"
+                  size="lg"
+                />
               </div>
             )}
           </div>

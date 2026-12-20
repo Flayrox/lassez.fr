@@ -1,82 +1,98 @@
-// Modales : génération depuis article (sélection des templates autorisés)
-// + import JSON. Look legacy.
+<!-- Modales Linear-flat : génération depuis article et import JSON. -->
 <template>
-  <div v-if="showArticle || showJson" class="fixed inset-0 z-[200] bg-black/80 flex items-center justify-center p-8" style="backdrop-filter: blur(4px);">
+  <div
+    v-if="showArticle || showJson"
+    class="fixed inset-0 z-[200] flex items-center justify-center bg-black/75 p-6 backdrop-blur-sm"
+    @click.self="close"
+  >
     <div
-      class="border shadow-2xl flex flex-col w-full max-w-2xl overflow-hidden rounded-xl"
-      style="background: #131313; border-color: #2a2a2a; font-family: Inter, sans-serif;"
+      class="flex w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-white/[0.12] bg-[#0e0e10] shadow-2xl"
+      role="dialog"
+      aria-modal="true"
     >
-      <div class="px-6 py-5 border-b flex justify-between items-center bg-[#111]" style="border-color: #2a2a2a;">
+      <div class="flex items-start justify-between gap-4 border-b border-white/[0.08] px-5 py-3.5">
         <div>
-          <h3 class="text-[13px] font-bold text-white uppercase tracking-wider">{{ title }}</h3>
-          <p v-if="subtitle" class="text-[11px] mt-1 font-medium" style="color: #666;">{{ subtitle }}</p>
+          <h3 class="flex items-center gap-2 text-sm font-semibold tracking-tight text-zinc-100">
+            <SparklesIcon v-if="showArticle" class="size-4 text-[#FF1E00]" />
+            <FileJsonIcon v-else class="size-4 text-zinc-400" />
+            <span>{{ title }}</span>
+          </h3>
+          <p v-if="subtitle" class="mt-0.5 text-xs text-zinc-500">{{ subtitle }}</p>
         </div>
-        <button class="text-[#666] hover:text-white transition-colors p-1 rounded-full" @click="close">✕</button>
+        <button
+          type="button"
+          class="flex size-7 items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-white/[0.08] hover:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E00]/50"
+          aria-label="Fermer"
+          @click="close"
+        >
+          <XIcon class="size-4" />
+        </button>
       </div>
 
-      <div class="p-6 flex flex-col gap-5 overflow-y-auto sb" style="max-height: 80vh;">
+      <div class="sb flex flex-col gap-4 overflow-y-auto p-5" style="max-height: 78vh;">
         <!-- Article → deck -->
         <template v-if="showArticle">
-          <div class="flex flex-col gap-2">
-            <label class="text-[11px] font-bold uppercase tracking-tight ml-1" style="color: #999;">Contenu de l'article</label>
+          <div class="flex flex-col gap-1.5">
+            <label class="text-[11px] font-medium text-zinc-400">Contenu de l'article</label>
             <textarea
               v-model="articleText"
-              class="w-full h-40 resize-none p-4 text-[12px] text-white rounded-lg"
-              style="background: #1a1a1a; border: 1px solid #2a2a2a; font-family: Inter, sans-serif;"
+              class="h-40 w-full resize-none rounded-md border border-white/[0.1] bg-[#09090b] p-3 text-xs leading-relaxed text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-white/30"
               placeholder="Colle ton texte ici…"
             />
           </div>
-          <div class="flex flex-col gap-3">
-            <label class="text-[11px] font-bold uppercase tracking-tight ml-1" style="color: #999;">Paramètres IA — Templates autorisés</label>
-            <div class="grid grid-cols-3 gap-2">
+          <div class="flex flex-col gap-2">
+            <label class="text-[11px] font-medium text-zinc-400">Templates autorisés</label>
+            <div class="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
               <button
                 v-for="t in allTemplates"
                 :key="t.id"
-                class="flex items-center gap-2 p-2.5 text-left border rounded-lg transition-all text-[11px] font-semibold"
-                :style="{
-                  borderColor: enabledTypes.includes(t.id) ? '#fff' : '#2a2a2a',
-                  color: enabledTypes.includes(t.id) ? '#fff' : '#888',
-                  background: enabledTypes.includes(t.id) ? '#222' : 'transparent',
-                }"
+                type="button"
+                class="tpl-chip"
+                :class="{ 'is-active': enabledTypes.includes(t.id) }"
                 @click="toggleType(t.id)"
-              ><span>{{ t.icon }}</span>{{ t.name }}</button>
+              >
+                <span class="shrink-0 opacity-80">{{ t.icon }}</span>
+                <span class="truncate">{{ t.name }}</span>
+              </button>
             </div>
           </div>
-          <div v-if="customs.length > 0" class="flex flex-col gap-3">
-            <label class="text-[11px] font-bold uppercase tracking-tight ml-1" style="color: #999;">Mes templates</label>
-            <div class="grid grid-cols-3 gap-2">
+          <div v-if="customs.length > 0" class="flex flex-col gap-2">
+            <label class="text-[11px] font-medium text-zinc-400">Mes templates</label>
+            <div class="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
               <button
                 v-for="t in customs"
                 :key="t.id"
-                class="flex items-center gap-2 p-2.5 text-left border rounded-lg transition-all text-[11px] font-semibold"
-                :style="{
-                  borderColor: enabledCustoms.includes(t.id) ? '#fff' : '#2a2a2a',
-                  color: enabledCustoms.includes(t.id) ? '#fff' : '#888',
-                  background: enabledCustoms.includes(t.id) ? '#222' : 'transparent',
-                }"
+                type="button"
+                class="tpl-chip"
+                :class="{ 'is-active': enabledCustoms.includes(t.id) }"
                 @click="toggleCustom(t.id)"
-              ><span>💾</span>{{ t.name }}</button>
+              >
+                <BookmarkIcon class="size-3 shrink-0 opacity-80" />
+                <span class="truncate">{{ t.name }}</span>
+              </button>
             </div>
           </div>
-          <button class="modal-cta" :disabled="aiLoading || !articleText.trim()" @click="generate">
-            {{ aiLoading ? 'Génération en cours…' : '✦ Générer le deck' }}
+          <button type="button" class="modal-cta" :disabled="aiLoading || !articleText.trim()" @click="generate">
+            <SparklesIcon class="size-3.5" />
+            <span>{{ aiLoading ? 'Génération en cours…' : 'Générer le deck' }}</span>
           </button>
-          <p class="text-[11px] text-center" style="color: #555;">La génération IA sera branchée sur le daemon (Gemini) en phase pipeline.</p>
+          <p class="text-center text-[11px] text-zinc-500">
+            La génération IA sera branchée sur le daemon (Gemini) en phase pipeline.
+          </p>
         </template>
 
         <!-- Import JSON -->
         <template v-else>
-          <div class="flex flex-col gap-2">
-            <label class="text-[11px] font-bold uppercase tracking-tight ml-1" style="color: #999;">Deck JSON (format legacy accepté)</label>
+          <div class="flex flex-col gap-1.5">
+            <label class="text-[11px] font-medium text-zinc-400">Deck JSON (format legacy accepté)</label>
             <textarea
               v-model="jsonText"
-              class="w-full h-56 resize-y p-4 text-[11px] text-white rounded-lg font-mono"
-              style="background: #1a1a1a; border: 1px solid #2a2a2a;"
+              class="h-56 w-full resize-y rounded-md border border-white/[0.1] bg-[#09090b] p-3 font-mono text-[11px] leading-relaxed text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-white/30"
               placeholder='{ "deck": [ { "type": "COVER", "state": { … } } ] }'
             />
           </div>
-          <p v-if="jsonError" class="text-[12px]" style="color: #ef4444;">{{ jsonError }}</p>
-          <button class="modal-cta" :disabled="!jsonText.trim()" @click="importJson">Importer</button>
+          <p v-if="jsonError" class="text-xs text-red-400">{{ jsonError }}</p>
+          <button type="button" class="modal-cta" :disabled="!jsonText.trim()" @click="importJson">Importer</button>
         </template>
       </div>
     </div>
@@ -85,6 +101,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { BookmarkIcon, FileJsonIcon, SparklesIcon, XIcon } from '@lucide/vue'
 import { getAllTemplates } from '../registry'
 import type { SlideType } from '../types'
 
@@ -105,9 +122,9 @@ const emit = defineEmits<{
   (e: 'import', payload: { raw: string }): void
 }>()
 
-const title = computed(() => (props.showArticle ? "✨ Générer le deck depuis un article" : 'Importer un deck JSON'))
+const title = computed(() => (props.showArticle ? 'Générer le deck depuis un article' : 'Importer un deck JSON'))
 const subtitle = computed(() =>
-  props.showArticle ? "Colle ton article ou ton flash info. L'IA va créer un deck complet." : 'Formats V1 legacy {deck:[…]} et V2 {slides:[…]} acceptés.',
+  props.showArticle ? "Colle ton article ou ton flash info. L'IA crée un deck complet." : 'Formats V1 legacy {deck:[…]} et V2 {slides:[…]} acceptés.',
 )
 
 const articleText = ref(props.initialArticle)
@@ -148,7 +165,6 @@ function close() {
 function onKey(e: KeyboardEvent) {
   if (e.key !== 'Escape') return
   const target = e.target as HTMLElement | null
-  // Ne pas voler l'Échap d'un select/option natif ouvert.
   if (target instanceof HTMLSelectElement) return
   e.stopPropagation()
   close()
@@ -178,7 +194,7 @@ function importJson() {
   try {
     JSON.parse(jsonText.value)
   } catch {
-    jsonError.value = "JSON invalide — vérifie la syntaxe (guillemets, virgules)."
+    jsonError.value = 'JSON invalide : vérifie la syntaxe (guillemets, virgules).'
     return
   }
   jsonError.value = ''
@@ -187,11 +203,55 @@ function importJson() {
 </script>
 
 <style scoped>
-.modal-cta {
-  width: 100%; background: #fff; color: #000; border: none;
-  font-size: 12px; font-weight: 700; padding: 10px; cursor: pointer;
-  border-radius: 8px; text-transform: uppercase; letter-spacing: 0.04em;
+.tpl-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  text-align: left;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: transparent;
+  color: #a1a1aa;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
-.modal-cta:hover:not(:disabled) { background: #e0e0e0; }
-.modal-cta:disabled { opacity: 0.4; cursor: not-allowed; }
+.tpl-chip:hover {
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #fafafa;
+}
+.tpl-chip.is-active {
+  border-color: rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fafafa;
+}
+.modal-cta {
+  width: 100%;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: #fafafa;
+  color: #09090b;
+  border: 1px solid #fafafa;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: 6px;
+  transition: background-color 0.12s ease, transform 0.08s ease;
+}
+.modal-cta:hover:not(:disabled) {
+  background: #e4e4e7;
+}
+.modal-cta:active:not(:disabled) {
+  transform: scale(0.985);
+}
+.modal-cta:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
 </style>

@@ -12,33 +12,38 @@
           :href="publicSiteUrl"
           target="_blank"
           rel="noopener noreferrer"
-          class="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
+          class="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         >
           <span>Ouvrir</span>
           <ExternalLinkIcon class="size-3" />
         </a>
-        <Button size="sm" class="h-7 px-3 text-xs" :disabled="saving || !dirty" @click="save">
+        <Button size="sm" :disabled="saving || !dirty" @click="save">
           {{ saving ? 'Enregistrement…' : 'Enregistrer' }}
         </Button>
       </div>
     </div>
 
-    <div v-if="loadError" class="text-destructive text-xs border border-destructive/30 rounded-md px-3 py-2">
+    <div v-if="loadError" class="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
       {{ loadError }}
     </div>
 
     <!-- Onglets underline plats -->
-    <div class="flex items-center gap-5 border-b text-xs font-medium">
+    <div class="flex items-center gap-5 overflow-x-auto border-b text-xs font-medium">
       <button
         v-for="t in SITE_TABS"
         :key="t.key"
         type="button"
-        class="relative pb-2.5 transition-colors cursor-pointer whitespace-nowrap"
+        class="relative inline-flex items-center gap-1.5 rounded-t-sm pb-2.5 whitespace-nowrap cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         :class="activeTab === t.key ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'"
         @click="activeTab = t.key"
       >
-        {{ t.label }}
-        <span v-if="activeTab === t.key" class="absolute inset-x-0 bottom-0 h-[2px] bg-foreground rounded-t"></span>
+        <span>{{ t.label }}</span>
+        <span
+          v-if="t.key === 'legal' && missingLegalFields.length > 0"
+          class="size-1.5 rounded-full bg-amber-400"
+          :title="`${missingLegalFields.length} champ(s) essentiel(s) manquant(s)`"
+        ></span>
+        <span v-if="activeTab === t.key" class="absolute inset-x-0 bottom-0 h-[2px] rounded-t bg-foreground"></span>
       </button>
     </div>
 
@@ -48,10 +53,10 @@
       <section class="space-y-3">
         <div class="flex items-center justify-between gap-2">
           <h2 class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Menu du haut</h2>
-          <div class="flex items-center gap-1.5">
-            <button type="button" class="text-xs text-muted-foreground hover:text-foreground px-1.5 py-0.5 cursor-pointer" @click="importCatalogNav">Importer</button>
-            <button type="button" class="text-xs text-muted-foreground hover:text-foreground px-1.5 py-0.5 cursor-pointer" @click="resetNavAuto">Auto</button>
-            <button type="button" class="text-xs font-medium text-foreground hover:underline px-1.5 py-0.5 cursor-pointer" @click="addNavItem">+ Lien</button>
+          <div class="flex items-center gap-1">
+            <Button variant="ghost" size="sm" @click="importCatalogNav">Importer</Button>
+            <Button variant="ghost" size="sm" @click="resetNavAuto">Auto</Button>
+            <Button variant="outline" size="sm" @click="addNavItem">+ Lien</Button>
           </div>
         </div>
 
@@ -209,7 +214,7 @@
                 v-for="blk in SUPPORT_BLOCK_OPTIONS"
                 :key="blk.key"
                 type="button"
-                class="rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer"
+                class="rounded-md border px-2.5 py-1 text-[11px] font-medium cursor-pointer transition-all duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 :class="support[blk.key] ? 'border-foreground/40 bg-foreground text-background' : 'border-border text-muted-foreground hover:text-foreground'"
                 @click="support[blk.key] = !support[blk.key]"
               >
@@ -257,7 +262,7 @@
       <section class="space-y-2">
         <div class="flex items-center justify-between">
           <h2 class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Réseaux sociaux</h2>
-          <button type="button" class="text-xs font-medium text-foreground hover:underline cursor-pointer" @click="addSocial">+ Ajouter</button>
+          <Button variant="outline" size="sm" @click="addSocial">+ Ajouter</Button>
         </div>
         <div class="divide-y divide-border/60 border-y border-border/60">
           <div
@@ -325,7 +330,7 @@
           <div class="py-2.5 space-y-2">
             <div class="flex items-center justify-between">
               <span class="text-xs font-medium">Raccourcis</span>
-              <button type="button" class="text-xs font-medium hover:underline cursor-pointer" @click="addElectionLink">+ Lien</button>
+              <Button variant="ghost" size="sm" @click="addElectionLink">+ Lien</Button>
             </div>
             <div v-for="(lnk, idx) in elections.featuredLinks" :key="idx" class="flex items-center gap-2">
               <Input v-model="lnk.label" class="h-7 w-36 text-xs" placeholder="Municipales 2026" />
@@ -384,7 +389,7 @@
               v-for="svc in SERVICE_OPTIONS"
               :key="svc.key"
               type="button"
-              class="rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer"
+              class="rounded-md border px-2.5 py-1 text-[11px] font-medium cursor-pointer transition-all duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               :class="form.disabledServices.includes(svc.key) ? 'border-destructive/50 bg-destructive/15 text-destructive' : 'border-border text-muted-foreground hover:text-foreground'"
               @click="toggleService(svc.key, !form.disabledServices.includes(svc.key))"
             >
@@ -400,7 +405,7 @@
               v-for="c in catalog.categories"
               :key="c.slug"
               type="button"
-              class="rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer"
+              class="rounded-md border px-2.5 py-1 text-[11px] font-medium cursor-pointer transition-all duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               :class="disabledCategoriesList.includes(c.slug) ? 'border-destructive/50 bg-destructive/15 text-destructive' : 'border-border text-muted-foreground hover:text-foreground'"
               @click="toggleDisabledCategory(c.slug)"
             >
@@ -439,15 +444,123 @@
       </details>
     </div>
 
+    <!-- ═══ 4. MENTIONS LÉGALES (LCEN) ═══ -->
+    <div v-show="activeTab === 'legal'" class="space-y-8">
+      <section class="space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3">
+          <div>
+            <h2 class="text-xs font-semibold text-foreground">Mentions légales (LCEN)</h2>
+            <p class="mt-0.5 text-[11px] text-muted-foreground">
+              Informations publiées automatiquement sur <span class="font-mono text-foreground/80">/mentions-legales</span>.
+            </p>
+          </div>
+          <span
+            class="inline-flex h-6 items-center gap-1.5 rounded-md border px-2 text-[11px] font-medium"
+            :class="missingLegalFields.length === 0
+              ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-400'
+              : 'border-amber-500/35 bg-amber-500/10 text-amber-400'"
+            :title="missingLegalFields.length > 0 ? `Manquants : ${missingLegalFields.map((f) => f.label).join(', ')}` : 'Toutes les mentions essentielles sont renseignées'"
+          >
+            <span class="size-1.5 rounded-full" :class="missingLegalFields.length === 0 ? 'bg-emerald-500' : 'bg-amber-400'"></span>
+            <span v-if="missingLegalFields.length === 0">{{ REQUIRED_LEGAL_FIELDS.length }}/{{ REQUIRED_LEGAL_FIELDS.length }} essentiels renseignés</span>
+            <span v-else>{{ missingLegalFields.length }} champ{{ missingLegalFields.length > 1 ? 's' : '' }} manquant{{ missingLegalFields.length > 1 ? 's' : '' }}</span>
+          </span>
+        </div>
+
+        <p v-if="missingLegalFields.length > 0" class="text-[11px] text-amber-400/90">
+          À compléter avant mise en ligne : {{ missingLegalFields.map((f) => f.label).join(', ') }}.
+        </p>
+      </section>
+
+      <!-- Éditeur -->
+      <section class="space-y-3">
+        <h3 class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Éditeur</h3>
+        <div class="grid gap-3 border-y border-border/60 py-4 sm:grid-cols-2">
+          <div class="space-y-1">
+            <Label for="legal-site-name" class="text-[11px] text-muted-foreground">Nom du média</Label>
+            <Input id="legal-site-name" v-model="legal.siteName" class="h-8 text-xs" placeholder="L’Assez" />
+          </div>
+          <div class="space-y-1">
+            <Label for="legal-domain" class="text-[11px] text-muted-foreground">Domaine</Label>
+            <Input id="legal-domain" v-model="legal.domain" class="h-8 font-mono text-xs" placeholder="lassez.fr" />
+          </div>
+          <div class="space-y-1">
+            <Label for="legal-form" class="text-[11px] text-muted-foreground">
+              Statut juridique <span class="text-amber-400">*</span>
+            </Label>
+            <Input id="legal-form" v-model="legal.legalForm" class="h-8 text-xs" placeholder="Association loi 1901, SAS, auto-entreprise…" />
+          </div>
+          <div class="space-y-1">
+            <Label for="legal-reg" class="text-[11px] text-muted-foreground">SIREN / SIRET / RNA</Label>
+            <Input id="legal-reg" v-model="legal.registrationNumber" class="h-8 font-mono text-xs" placeholder="Ex : W751234567" />
+          </div>
+          <div class="space-y-1">
+            <Label for="legal-director" class="text-[11px] text-muted-foreground">
+              Directeur de publication <span class="text-amber-400">*</span>
+            </Label>
+            <Input id="legal-director" v-model="legal.publicationDirector" class="h-8 text-xs" placeholder="Prénom Nom" />
+          </div>
+          <div class="space-y-1">
+            <Label for="legal-editorial-email" class="text-[11px] text-muted-foreground">Email de la rédaction</Label>
+            <Input id="legal-editorial-email" v-model="legal.editorialEmail" type="email" class="h-8 font-mono text-xs" placeholder="redaction@lassez.fr" />
+          </div>
+        </div>
+      </section>
+
+      <!-- Hébergeur -->
+      <section class="space-y-3">
+        <h3 class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Hébergeur</h3>
+        <div class="grid gap-3 border-y border-border/60 py-4 sm:grid-cols-2">
+          <div class="space-y-1">
+            <Label for="legal-host-name" class="text-[11px] text-muted-foreground">
+              Nom de l’hébergeur <span class="text-amber-400">*</span>
+            </Label>
+            <Input id="legal-host-name" v-model="legal.hostName" class="h-8 text-xs" placeholder="Ex : OVHcloud, Scaleway, Hetzner" />
+          </div>
+          <div class="space-y-1">
+            <Label for="legal-host-phone" class="text-[11px] text-muted-foreground">Téléphone de l’hébergeur</Label>
+            <Input id="legal-host-phone" v-model="legal.hostPhone" type="tel" class="h-8 font-mono text-xs" placeholder="+33 …" />
+          </div>
+          <div class="space-y-1 sm:col-span-2">
+            <Label for="legal-host-address" class="text-[11px] text-muted-foreground">
+              Adresse de l’hébergeur <span class="text-amber-400">*</span>
+            </Label>
+            <Input id="legal-host-address" v-model="legal.hostAddress" class="h-8 text-xs" placeholder="2 rue Kellermann, 59100 Roubaix, France" />
+          </div>
+        </div>
+      </section>
+
+      <!-- RGPD & note complémentaire -->
+      <section class="space-y-3">
+        <h3 class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">RGPD &amp; note complémentaire</h3>
+        <div class="grid gap-3 border-y border-border/60 py-4 sm:grid-cols-2">
+          <div class="space-y-1 sm:col-span-2">
+            <Label for="legal-rgpd-email" class="text-[11px] text-muted-foreground">Contact données personnelles (RGPD)</Label>
+            <Input id="legal-rgpd-email" v-model="legal.rgpdEmail" type="email" class="h-8 max-w-sm font-mono text-xs" placeholder="redaction@lassez.fr" />
+          </div>
+          <div class="space-y-1 sm:col-span-2">
+            <Label for="legal-extra" class="text-[11px] text-muted-foreground">Mention complémentaire</Label>
+            <Textarea
+              id="legal-extra"
+              v-model="legal.extraNotice"
+              :rows="3"
+              class="text-xs leading-relaxed"
+              placeholder="Précision libre affichée en bas de la page Mentions légales (CPPAP, médiation, crédits…)"
+            />
+          </div>
+        </div>
+      </section>
+    </div>
+
     <!-- Barre flottante sticky uniquement si modifié -->
     <Transition name="fadebar">
       <div
         v-if="dirty"
-        class="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2.5 rounded-full border border-border bg-card/95 px-4 py-2 shadow-xl backdrop-blur"
+        class="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2.5 rounded-md border border-border bg-card/95 px-3.5 py-2 shadow-xl backdrop-blur"
       >
         <span class="text-xs text-muted-foreground">Non enregistré</span>
-        <Button variant="ghost" size="sm" class="h-7 px-2.5 text-xs" :disabled="saving" @click="load">Annuler</Button>
-        <Button size="sm" class="h-7 px-3 text-xs" :disabled="saving" @click="save">
+        <Button variant="ghost" size="sm" :disabled="saving" @click="load">Annuler</Button>
+        <Button size="sm" :disabled="saving" @click="save">
           {{ saving ? '…' : 'Enregistrer' }}
         </Button>
       </div>
@@ -461,6 +574,15 @@ import { onBeforeRouteLeave } from 'vue-router'
 import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon, ExternalLinkIcon, StarIcon, XIcon } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { api } from '../lib/api'
+import {
+  DEFAULT_LEGAL_CONFIG,
+  REQUIRED_LEGAL_FIELDS,
+  getMissingLegalFields,
+  normalizeLegalConfig,
+  trimLegalConfig,
+  useSiteSettingsStore,
+  type LegalConfig,
+} from '../stores/siteSettings'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Label } from '../components/ui/label'
@@ -474,6 +596,7 @@ const SITE_TABS = [
   { key: 'home', label: 'Accueil & Menu' },
   { key: 'support', label: 'Soutenir & Réseaux' },
   { key: 'maintenance', label: 'Maintenance' },
+  { key: 'legal', label: 'Mentions légales' },
 ] as const
 
 interface SocialLink { id: string; label: string; handle: string; url: string; enabled: boolean; description?: string }
@@ -499,7 +622,8 @@ const SERVICE_OPTIONS = [
   { key: 'comprendre', label: 'Comprendre' },
 ]
 
-const activeTab = ref<'home' | 'support' | 'maintenance'>('home')
+const siteSettings = useSiteSettingsStore()
+const activeTab = ref<'home' | 'support' | 'maintenance' | 'legal'>('home')
 const saving = ref(false)
 const loadError = ref<string | null>(null)
 const disabledCategoriesList = ref<string[]>([])
@@ -559,6 +683,9 @@ const elections = reactive({
   subtitle: 'Suivi des campagnes, résultats locaux et décryptages électoraux.',
   featuredLinks: [] as ElectionsLink[],
 })
+
+const legal = reactive<LegalConfig>({ ...DEFAULT_LEGAL_CONFIG })
+const missingLegalFields = computed(() => getMissingLegalFields(legal))
 
 const availableFeaturedArticles = computed(() =>
   catalog.articles.filter((a) => !featuredSlugsList.value.includes(a.slug))
@@ -650,6 +777,7 @@ function buildPayload() {
       campaignUrl: support.campaignUrl.trim(),
       campaignNote: support.campaignNote.trim(),
     },
+    legal: trimLegalConfig(legal),
   }
   if (form.bannerEnabled) {
     payload.banner = {
@@ -728,8 +856,8 @@ function removeElectionLink(idx: number) { elections.featuredLinks.splice(idx, 1
 async function load() {
   loadError.value = null
   try {
-    const [settingsRes, catalogRes] = await Promise.all([
-      api('/api/site/settings'),
+    const [data, catalogRes] = await Promise.all([
+      siteSettings.fetchSettings(),
       api('/api/qoe/catalog').catch(() => null),
     ])
     if (catalogRes && catalogRes.ok) {
@@ -737,21 +865,20 @@ async function load() {
       catalog.categories = Array.isArray(catData.categories) ? catData.categories : []
       catalog.articles = Array.isArray(catData.articles) ? catData.articles : []
     }
-    const data = await settingsRes.json()
-    if (!settingsRes.ok) throw new Error(data.error || `HTTP ${settingsRes.status}`)
-    form.mode = data.mode || 'normal'
-    form.message = data.message || ''
-    form.windowLabel = data.windowLabel || ''
-    form.disabledServices = Array.isArray(data.disabledServices) ? data.disabledServices : []
-    const dc = Array.isArray(data.disabledCategories) ? data.disabledCategories : []
+    const d = data as Record<string, any>
+    form.mode = d.mode || 'normal'
+    form.message = d.message || ''
+    form.windowLabel = d.windowLabel || ''
+    form.disabledServices = Array.isArray(d.disabledServices) ? d.disabledServices : []
+    const dc = Array.isArray(d.disabledCategories) ? d.disabledCategories : []
     disabledCategoriesList.value = [...dc]
     disabledCategoriesFallback.value = dc.join(', ')
-    const fs = Array.isArray(data.featuredSlugs) ? data.featuredSlugs : []
+    const fs = Array.isArray(d.featuredSlugs) ? d.featuredSlugs : []
     featuredSlugsList.value = [...fs]
     featuredSlugsFallback.value = fs.join(', ')
-    form.featuredCategorySlug = String(data.featuredCategorySlug || '')
-    headerNav.value = Array.isArray(data.headerNav)
-      ? data.headerNav.map((item: any) => ({
+    form.featuredCategorySlug = String(d.featuredCategorySlug || '')
+    headerNav.value = Array.isArray(d.headerNav)
+      ? d.headerNav.map((item: any) => ({
           id: String(item.id || ''),
           label: String(item.label || ''),
           href: String(item.href || ''),
@@ -760,18 +887,18 @@ async function load() {
           badge: String(item.badge || ''),
         }))
       : []
-    if (data.banner) {
-      form.bannerEnabled = Boolean(data.banner.enabled)
-      form.bannerText = data.banner.text || ''
-      form.bannerLevel = data.banner.level === 'alerte' ? 'alerte' : 'info'
-      form.bannerStartsAt = data.banner.startsAt || ''
-      form.bannerEndsAt = data.banner.endsAt || ''
+    if (d.banner) {
+      form.bannerEnabled = Boolean(d.banner.enabled)
+      form.bannerText = d.banner.text || ''
+      form.bannerLevel = d.banner.level === 'alerte' ? 'alerte' : 'info'
+      form.bannerStartsAt = d.banner.startsAt || ''
+      form.bannerEndsAt = d.banner.endsAt || ''
     } else {
       form.bannerEnabled = false
       form.bannerText = ''
     }
-    if (Array.isArray(data.socials)) {
-      socials.value = data.socials.map((s: any) => ({
+    if (Array.isArray(d.socials)) {
+      socials.value = d.socials.map((s: any) => ({
         id: String(s.id || ''),
         label: String(s.label || ''),
         handle: String(s.handle || ''),
@@ -780,38 +907,39 @@ async function load() {
         description: String(s.description || ''),
       }))
     }
-    if (data.support && typeof data.support === 'object') {
-      const m = data.support.mode
+    if (d.support && typeof d.support === 'object') {
+      const m = d.support.mode
       support.mode = m === 'qoe_tiers' || m === 'campagne' ? m : 'communaute'
-      support.eyebrow = String(data.support.eyebrow || '')
-      support.headline = String(data.support.headline || '')
-      support.intro = String(data.support.intro || '')
-      support.showHomeSupportCard = data.support.showHomeSupportCard !== false
-      support.showSocials = data.support.showSocials !== false
-      support.showNewsletter = data.support.showNewsletter !== false
-      support.showShareBlock = data.support.showShareBlock !== false
-      support.showBudget = Boolean(data.support.showBudget)
-      support.showFaq = data.support.showFaq !== false
-      support.campaignCtaLabel = String(data.support.campaignCtaLabel || '')
-      support.campaignUrl = String(data.support.campaignUrl || '')
-      support.campaignNote = String(data.support.campaignNote || '')
+      support.eyebrow = String(d.support.eyebrow || '')
+      support.headline = String(d.support.headline || '')
+      support.intro = String(d.support.intro || '')
+      support.showHomeSupportCard = d.support.showHomeSupportCard !== false
+      support.showSocials = d.support.showSocials !== false
+      support.showNewsletter = d.support.showNewsletter !== false
+      support.showShareBlock = d.support.showShareBlock !== false
+      support.showBudget = Boolean(d.support.showBudget)
+      support.showFaq = d.support.showFaq !== false
+      support.campaignCtaLabel = String(d.support.campaignCtaLabel || '')
+      support.campaignUrl = String(d.support.campaignUrl || '')
+      support.campaignNote = String(d.support.campaignNote || '')
     }
-    if (data.elections && typeof data.elections === 'object') {
-      elections.enabled = data.elections.enabled !== false
-      elections.title = String(data.elections.title || '')
-      elections.subtitle = String(data.elections.subtitle || '')
-      electionsKeywordsText.value = Array.isArray(data.elections.keywords) ? data.elections.keywords.join(', ') : ''
-      const ep = Array.isArray(data.elections.pinnedSlugs) ? data.elections.pinnedSlugs : []
+    if (d.elections && typeof d.elections === 'object') {
+      elections.enabled = d.elections.enabled !== false
+      elections.title = String(d.elections.title || '')
+      elections.subtitle = String(d.elections.subtitle || '')
+      electionsKeywordsText.value = Array.isArray(d.elections.keywords) ? d.elections.keywords.join(', ') : ''
+      const ep = Array.isArray(d.elections.pinnedSlugs) ? d.elections.pinnedSlugs : []
       electionsPinnedList.value = [...ep]
       electionsPinnedFallback.value = ep.join(', ')
-      elections.featuredLinks = Array.isArray(data.elections.featuredLinks)
-        ? data.elections.featuredLinks.map((lnk: any) => ({
+      elections.featuredLinks = Array.isArray(d.elections.featuredLinks)
+        ? d.elections.featuredLinks.map((lnk: any) => ({
             label: String(lnk.label || ''),
             href: String(lnk.href || ''),
             badge: String(lnk.badge || ''),
           }))
         : []
     }
+    Object.assign(legal, normalizeLegalConfig(d.legal))
     baselineJson.value = JSON.stringify(buildPayload())
   } catch (e: any) {
     loadError.value = e.message
@@ -821,13 +949,7 @@ async function load() {
 async function save() {
   saving.value = true
   try {
-    const res = await api('/api/site/settings', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(buildPayload()),
-    })
-    const data = await res.json()
-    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`)
+    await siteSettings.patchSettings(buildPayload())
     baselineJson.value = JSON.stringify(buildPayload())
     toast.success('Enregistré')
   } catch (e: any) {

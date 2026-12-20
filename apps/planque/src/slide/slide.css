@@ -1,17 +1,19 @@
-/* Slide — look legacy à l'identique (port du CSS constant du studio v4).
+/* Slide studio — tokens Linear-flat + DA L'Assez.
    Importé par la vue Slide uniquement : le reste du studio garde son thème. */
 @import url('https://fonts.googleapis.com/css2?family=Anton&family=Archivo+Black&family=Inter:wght@400;500;600;700;900&family=Space+Mono:wght@400;700&family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,700&family=Space+Grotesk:wght@300;400;500;600;700&display=swap');
 
 .slide-root {
-  --slide-bg: #1b1b1b;
-  --slide-panel: #141414;
-  --slide-nav: #0f0f0f;
-  --slide-border: #2a2a2a;
-  --slide-border-mid: #3a3a3a;
-  --slide-text: #ffffff;
-  --slide-text-mid: #aaaaaa;
-  --slide-text-muted: #666666;
-  --slide-accent: #dc2626;
+  --slide-bg: #09090b;
+  --slide-panel: #0c0c0e;
+  --slide-nav: #0c0c0e;
+  --slide-elevated: #141417;
+  --slide-border: rgba(255, 255, 255, 0.08);
+  --slide-border-mid: rgba(255, 255, 255, 0.14);
+  --slide-text: #fafafa;
+  --slide-text-mid: #a1a1aa;
+  --slide-text-muted: #71717a;
+  --slide-accent: #ff1e00;
+  --slide-brand-red: #dc2626;
   background: var(--slide-bg);
   color: var(--slide-text);
   font-family: 'Inter', system-ui, sans-serif;
@@ -74,71 +76,81 @@
   height: 0;
 }
 
-/* ── Toolbar flottante (DA studio slide : carte sombre arrondie) ── */
+/* ── Toolbar flottante (Linear-flat sombre) ── */
 .slide-tb {
   position: fixed; transform: translateX(-50%);
-  background: #1b1b1b; border: 1px solid #3a3a3a;
-  border-radius: 12px; padding: 5px;
+  background: rgba(12, 12, 14, 0.94);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px; padding: 4px;
   display: flex; align-items: center; gap: 2px;
-  height: 42px; z-index: 9999; white-space: nowrap;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  height: 38px; z-index: 9999; white-space: nowrap;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
   font-family: 'Inter', system-ui, sans-serif;
 }
 .slide-tb::after {
   content: ''; position: absolute; top: 100%; left: 50%;
   transform: translateX(-50%);
-  border: 5px solid transparent; border-top-color: #3a3a3a;
+  border: 5px solid transparent; border-top-color: rgba(255, 255, 255, 0.14);
 }
 .slide-tb .tb-btn {
-  min-width: 30px; height: 30px; padding: 0 7px;
-  background: transparent; border: none; border-radius: 8px;
-  color: #aaa; cursor: pointer;
+  min-width: 28px; height: 28px; padding: 0 6px;
+  background: transparent; border: none; border-radius: 6px;
+  color: #a1a1aa; cursor: pointer;
   display: flex; align-items: center; justify-content: center;
-  transition: all 0.12s ease;
-  font-family: 'Inter', system-ui, sans-serif; font-size: 12px; font-weight: 700;
+  transition: background-color 0.12s ease, color 0.12s ease, transform 0.08s ease;
+  font-family: 'Inter', system-ui, sans-serif; font-size: 12px; font-weight: 600;
 }
-.slide-tb .tb-btn:hover { background: #2a2a2a; color: #fff; }
-.slide-tb .tb-btn.is-active { background: #fff; color: #000; }
-.slide-tb .tb-sep { width: 1px; height: 22px; background: #2a2a2a; margin: 0 4px; }
+.slide-tb .tb-btn:hover { background: rgba(255, 255, 255, 0.08); color: #fafafa; }
+.slide-tb .tb-btn:active { transform: scale(0.96); }
+.slide-tb .tb-btn.is-active { background: #fafafa; color: #09090b; }
+.slide-tb .tb-sep { width: 1px; height: 18px; background: rgba(255, 255, 255, 0.1); margin: 0 3px; }
 .slide-tb .tb-sel {
-  height: 30px; padding: 0 8px;
-  background: #252525; border: 1px solid #2a2a2a; border-radius: 8px;
-  color: #aaa; font-family: 'Inter', system-ui, sans-serif;
-  font-size: 11px; font-weight: 600;
+  height: 28px; padding: 0 8px;
+  background: #141417; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 6px;
+  color: #d4d4d8; font-family: 'Inter', system-ui, sans-serif;
+  font-size: 11px; font-weight: 500;
   cursor: pointer; outline: none;
 }
-.slide-tb .tb-sel:hover { border-color: #555; color: #fff; }
-.slide-tb .tb-dot { width: 14px; height: 14px; display: block; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.35); }
-.slide-tb .tb-hl { padding: 2px 6px; font-size: 11px; font-weight: 800; color: #fff; border-radius: 4px; }
+.slide-tb .tb-sel:hover { border-color: rgba(255, 255, 255, 0.22); color: #fafafa; }
+.slide-tb .tb-dot { width: 13px; height: 13px; display: block; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.3); }
+.slide-tb .tb-hl { padding: 1px 5px; font-size: 11px; font-weight: 800; color: #fff; border-radius: 4px; }
 .slide-tb .tb-militant {
-  text-decoration: underline; text-decoration-color: #dc2626;
-  text-decoration-thickness: 3px;
+  text-decoration: underline; text-decoration-color: #ff1e00;
+  text-decoration-thickness: 2.5px;
 }
 .slide-tb .tb-size { font-size: 10px; font-weight: 700; }
-.slide-tb .tb-size.tb-big { font-size: 13px; }
+.slide-tb .tb-size.tb-big { font-size: 12px; }
 
 /* ── Scrollbars fines ── */
-.slide-root .sb::-webkit-scrollbar { width: 2px; }
+.slide-root .sb::-webkit-scrollbar { width: 4px; height: 4px; }
 .slide-root .sb::-webkit-scrollbar-track { background: transparent; }
-.slide-root .sb::-webkit-scrollbar-thumb { background: #27272a; }
-.slide-root .sb::-webkit-scrollbar-thumb:hover { background: #3f3f46; }
+.slide-root .sb::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.12); border-radius: 999px; }
+.slide-root .sb::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.24); }
 
-/* ── Champs sombres ── */
+/* ── Champs sombres plats (Linear) ── */
 .slide-root .si {
-  width: 100%; background: #09090b; border: 1px solid #1e1e20;
-  color: #e4e4e7; font-size: 11px; padding: 6px 8px; outline: none;
-  transition: border-color 0.12s ease; font-family: 'Space Mono', monospace;
+  width: 100%; background: #09090b; border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  color: #f4f4f5; font-size: 12px; line-height: 1.4; padding: 6px 8px; outline: none;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+  font-family: 'Inter', system-ui, sans-serif;
 }
-.slide-root .si:focus { border-color: #3f3f46; }
+.slide-root .si:hover { border-color: rgba(255, 255, 255, 0.18); }
+.slide-root .si:focus { border-color: rgba(255, 255, 255, 0.35); background: #0f0f12; }
+.slide-root select.si { height: 32px; padding-top: 0; padding-bottom: 0; }
 .slide-root input[type='range'] {
   -webkit-appearance: none; appearance: none;
-  background: #18181b; height: 2px; outline: none; width: 100%;
+  background: rgba(255, 255, 255, 0.12); height: 2px; border-radius: 999px; outline: none; width: 100%;
+  cursor: pointer;
 }
 .slide-root input[type='range']::-webkit-slider-thumb {
-  -webkit-appearance: none; height: 10px; width: 3px;
-  background: #71717a; border: none; cursor: pointer;
+  -webkit-appearance: none; height: 12px; width: 6px; border-radius: 2px;
+  background: #e4e4e7; border: 1px solid #09090b; cursor: pointer;
+  transition: background-color 0.12s ease, transform 0.1s ease;
 }
-.slide-root input[type='range']::-webkit-slider-thumb:hover { background: #e4e4e7; }
+.slide-root input[type='range']::-webkit-slider-thumb:hover { background: #ffffff; transform: scaleY(1.15); }
+.slide-root input[type='range']:focus-visible { outline: 2px solid rgba(255, 30, 0, 0.55); outline-offset: 4px; }
 
 /* ── Habillages ── */
 .slide-root .noise-overlay {
@@ -156,24 +168,24 @@
 .slide-root .maxtext-body ol { list-style: none; padding-left: 0; margin: 4px 0; }
 .slide-root .maxtext-body li::before { content: '—'; color: #dc2626; font-weight: 700; margin-right: 6px; }
 
-/* ── Viewport : grille pointillée + guides ── */
+/* ── Viewport : desk mat #09090b + grille pointillée discrète ── */
 .slide-viewport {
-  background: #111;
-  background-image: radial-gradient(circle, #222 1px, transparent 1px);
+  background: #09090b;
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.065) 1px, transparent 1px);
   background-size: 24px 24px;
 }
 .slide-stage {
-  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.07);
 }
 .slide-draggable.is-dragging { cursor: grabbing; }
 .slide-draggable img { -webkit-user-drag: none; }
 
 /* ── Sélection couche ── */
 .slide-selection {
-  position: absolute; border: 1.5px solid #dc2626; pointer-events: none;
+  position: absolute; border: 1.5px solid #ff1e00; pointer-events: none;
 }
 .slide-handle {
   position: absolute; width: 10px; height: 10px;
-  background: #fff; border: 1.5px solid #dc2626;
+  background: #faf9f6; border: 1.5px solid #ff1e00;
   pointer-events: auto;
 }

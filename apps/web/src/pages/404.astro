@@ -13,28 +13,34 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   noindex
 >
   <div class="max-w-[1100px] mx-auto w-full px-5 sm:px-8 py-16 sm:py-24">
-    <div class="space-y-6 max-w-xl">
-      <div class="flex items-center gap-5">
+    <div class="space-y-6 max-w-2xl">
+      <div class="flex flex-wrap items-center gap-5 sm:gap-7">
         <p
           aria-label="Erreur 404"
           class="font-display font-black text-[5.5rem] sm:text-[8.5rem] leading-[0.88] tracking-[-0.04em] text-[#0B0B0D] tabular-nums"
         >
           404
         </p>
-        <LassezApostropheWalker client:load size={112} mode="squint" trackPointer />
+        <LassezApostropheWalker
+          client:load
+          size={132}
+          mode="kick"
+          trackPointer
+          interactive
+        />
       </div>
 
       <h1 class="font-display font-black text-3xl sm:text-4xl leading-[1.06] tracking-[-0.03em] text-[#0B0B0D]">
         Cette page n’existe pas ou a été déplacée.
       </h1>
 
-      <p class="text-base leading-relaxed text-[#45454B]">
+      <p class="text-base leading-relaxed text-[#45454B] max-w-xl">
         L’adresse demandée ne correspond à aucun article ni dossier publié sur L’Assez.
       </p>
 
       <div class="flex flex-wrap items-center gap-3 pt-2">
-        <CesureButton client:load label="Retour à la Une" href="/" variant="primary" icon="arrow" />
-        <CesureButton client:load label="Toutes les enquêtes" href="/enquetes" variant="editorial" icon="arrow" />
+        <CesureButton client:load label="Retour à la Une" href="/" variant="primary" />
+        <CesureButton client:load label="Toutes les enquêtes" href="/enquetes" variant="editorial" />
       </div>
     </div>
   </div>

@@ -69,7 +69,7 @@ const technicalFeeds = [
             <li class="flex">
               <a
                 href={page.href}
-                class="w-full flex flex-col justify-between bg-[#FAF9F6] border border-[#0B0B0D]/15 hover:border-[#FF1E00] p-4 transition-[border-color] duration-150 group"
+                class="w-full flex flex-col justify-between bg-[#FAF9F6] border border-[#0B0B0D]/15 hover:border-[#FF1E00] p-4 transition-[border-color] duration-150 group lassez-focus"
               >
                 <span class="font-display font-bold text-base text-[#0B0B0D] group-hover:text-[#C81700] transition-[color] duration-150">
                   {page.label}
@@ -92,7 +92,7 @@ const technicalFeeds = [
                 <li>
                   <a
                     href={`/${cat.slug}`}
-                    class="flex items-center justify-between py-3 text-sm font-bold text-[#0B0B0D] hover:text-[#C81700] transition-[color] duration-150"
+                    class="flex items-center justify-between py-3 text-sm font-bold text-[#0B0B0D] hover:text-[#C81700] transition-[color] duration-150 lassez-focus"
                   >
                     <span>{formatCategoryLabel(cat.slug, cat.name)}</span>
                     <span class="text-xs font-normal text-[#45454B]">/{cat.slug}</span>
@@ -112,7 +112,7 @@ const technicalFeeds = [
             </h2>
             <a
               href="/enquetes"
-              class="py-1 text-xs font-bold text-[#C81700] hover:underline underline-offset-4"
+              class="lassez-btn lassez-btn-ghost lassez-btn-sm"
             >
               Archive complète
             </a>
@@ -126,7 +126,7 @@ const technicalFeeds = [
                   <li>
                     <a
                       href={getArticleUrl(post)}
-                      class="py-3 flex flex-col sm:flex-row sm:items-baseline justify-between gap-1 sm:gap-4 group"
+                      class="py-3 flex flex-col sm:flex-row sm:items-baseline justify-between gap-1 sm:gap-4 group lassez-focus"
                     >
                       <span class="text-sm font-semibold text-[#0B0B0D] group-hover:text-[#C81700] transition-[color] duration-150">
                         {post.title}
@@ -163,7 +163,7 @@ const technicalFeeds = [
           <li>
             <a
               href={feed.href}
-              class="inline-block py-1 font-semibold text-[#0B0B0D] hover:text-[#C81700] hover:underline underline-offset-4 transition-[color] duration-150"
+              class="inline-block py-1 font-semibold text-[#0B0B0D] hover:text-[#C81700] hover:underline underline-offset-4 transition-[color] duration-150 lassez-focus"
             >
               {feed.label}
             </a>

@@ -260,7 +260,7 @@
               <p class="text-[11px] text-muted-foreground">Par défaut : surveillance continue toutes les 60s</p>
             </div>
             <Select
-              :model-value="activeSchedule?.mode ?? 'pulse'"
+              :model-value="store.planning.mode"
               @update:model-value="(v) => setScheduleMode(String(v ?? 'pulse'))"
             >
               <SelectTrigger size="sm" class="h-7 w-52"><SelectValue /></SelectTrigger>
@@ -282,7 +282,7 @@
                 min="0"
                 max="1440"
                 class="h-7 w-20 text-right text-xs"
-                :model-value="activeSchedule?.publishOffsetMinutes ?? 0"
+                :model-value="store.planning.publishOffsetMinutes"
                 @update:model-value="(v) => setScheduleOffset(Number(v))"
               />
               <span class="text-muted-foreground">min</span>
@@ -400,6 +400,36 @@
                 </SelectItem>
               </SelectContent>
             </Select>
+          </div>
+          <div class="flex items-center justify-between gap-4 border-b border-border/70 py-2.5">
+            <div>
+              <p class="font-medium">Raisonnement rédaction</p>
+              <p class="text-[11px] text-muted-foreground">Budget tokens (défaut 8192) ou niveau pour Gemini 4 / Helium</p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <Select
+                :model-value="store.ecriture.thinkingLevel || 'auto'"
+                @update:model-value="(v) => { store.ecriture.thinkingLevel = (v === 'low' || v === 'medium' || v === 'high') ? v : ''; store.markDirty() }"
+              >
+                <SelectTrigger size="sm" class="h-7 w-28"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="auto">Budget</SelectItem>
+                  <SelectItem value="low">Low</SelectItem>
+                  <SelectItem value="medium">Medium</SelectItem>
+                  <SelectItem value="high">High</SelectItem>
+                </SelectContent>
+              </Select>
+              <Input
+                v-if="!store.ecriture.thinkingLevel"
+                type="number"
+                min="0"
+                max="32768"
+                step="512"
+                class="h-7 w-24 text-right font-mono text-xs"
+                :model-value="store.ecriture.thinkingBudget ?? 8192"
+                @update:model-value="(v) => { store.ecriture.thinkingBudget = clampNum(v, 0, 32768); store.markDirty() }"
+              />
+            </div>
           </div>
 
           <div class="space-y-2">
@@ -791,7 +821,7 @@
           </div>
           <div class="space-y-1">
             <p class="font-medium text-muted-foreground">ID API</p>
-            <Input v-model="modelValue" placeholder="gemini-2.5-flash…" class="h-8 font-mono text-xs" />
+            <Input v-model="modelValue" placeholder="gemini-3.8-flash…" class="h-8 font-mono text-xs" />
           </div>
           <p v-if="modelError" class="text-xs text-destructive">{{ modelError }}</p>
         </div>
@@ -807,7 +837,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { CopyIcon, MoreHorizontalIcon, PencilIcon, PlusIcon, Trash2Icon, XIcon } from '@lucide/vue'
-import { toast } from 'vue-sonner'
 import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu'
@@ -819,7 +848,6 @@ import ModelSelect from './ModelSelect.vue'
 import { useConfigStore, type FormatItem } from '../stores/config'
 import { usePipelinesStore } from '../stores/pipelines'
 import { FACTORY_PROMPTS } from '../stores/factory'
-import { pipelineApiBase } from '../lib/api'
 
 type SettingsTab = 'collecte' | 'redaction' | 'formats' | 'visuels'
 const TABS: { key: SettingsTab; label: string }[] = [
@@ -834,36 +862,21 @@ const pipes = usePipelinesStore()
 const activeTab = ref<SettingsTab>('collecte')
 
 const activePipeline = computed(() => store.activePipeline ?? store.pipelines[0] ?? null)
-const activeSchedule = computed(() => (activePipeline.value ? pipes.schedules[activePipeline.value.id] : undefined))
 
-async function patchActiveScheduling(patch: Record<string, any>) {
+function setScheduleMode(mode: string) {
+  if (mode !== 'pulse' && mode !== 'calendar' && mode !== 'hybrid') return
+  store.planning.mode = mode
   const p = activePipeline.value
-  if (!p) return
-  try {
-    const res = await fetch(`${pipelineApiBase(p.port)}/api/config`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ scheduling: patch }),
-    })
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    toast.success('Mode de veille mis à jour')
-    await pipes.refresh(true)
-  } catch {
-    toast.error('Impossible de sauvegarder : daemon injoignable')
-  }
+  if (p && pipes.schedules[p.id]) pipes.schedules[p.id].mode = mode
+  store.markDirty()
 }
 
-async function setScheduleMode(mode: string) {
-  const p = activePipeline.value
-  if (p && pipes.schedules[p.id]) pipes.schedules[p.id].mode = mode as any
-  await patchActiveScheduling({ mode })
-}
-
-async function setScheduleOffset(minutes: number) {
+function setScheduleOffset(minutes: number) {
   if (Number.isNaN(minutes) || minutes < 0) return
+  store.planning.publishOffsetMinutes = minutes
   const p = activePipeline.value
   if (p && pipes.schedules[p.id]) pipes.schedules[p.id].publishOffsetMinutes = minutes
-  await patchActiveScheduling({ publishOffsetMinutes: minutes })
+  store.markDirty()
 }
 
 onMounted(() => {

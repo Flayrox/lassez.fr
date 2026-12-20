@@ -129,6 +129,45 @@
         </div>
       </section>
 
+      <details class="group" @toggle="(e: Event) => { if ((e.target as HTMLDetailsElement).open) system.fetchCycles() }">
+        <summary class="cursor-pointer list-none text-xs font-medium text-muted-foreground hover:text-foreground inline-flex items-center gap-1">
+          <ChevronRightIcon class="size-3.5 transition-transform group-open:rotate-90" />
+          <span>Cycles récents ({{ system.cycles.length }})</span>
+        </summary>
+        <div class="mt-2 border-l-2 border-border pl-4 space-y-1.5 text-[11px]">
+          <p v-if="!system.cycles.length" class="text-muted-foreground">Aucun cycle chargé.</p>
+          <div
+            v-for="c in system.cycles"
+            :key="c.id"
+            class="flex flex-wrap items-center justify-between gap-2 border-b border-border/40 pb-1.5"
+          >
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="size-1.5 rounded-full shrink-0" :class="c.error ? 'bg-destructive' : 'bg-emerald-500'"></span>
+              <span class="font-mono text-foreground">#{{ c.id }}</span>
+              <span class="text-muted-foreground">{{ c.source }}</span>
+              <span v-if="c.error" class="truncate text-destructive max-w-[260px]">{{ c.error }}</span>
+            </div>
+            <span class="font-mono text-[10px] text-muted-foreground">{{ c.durationMs }} ms · {{ relTime(c.started_at) }}</span>
+          </div>
+        </div>
+      </details>
+
+      <details class="group" @toggle="(e: Event) => { if ((e.target as HTMLDetailsElement).open) system.fetchLogs() }">
+        <summary class="cursor-pointer list-none text-xs font-medium text-muted-foreground hover:text-foreground inline-flex items-center gap-1">
+          <ChevronRightIcon class="size-3.5 transition-transform group-open:rotate-90" />
+          <span>Journal du daemon ({{ system.logs.length }})</span>
+        </summary>
+        <div class="mt-2 max-h-64 overflow-y-auto rounded-md border border-border/70 bg-muted/20 p-2 font-mono text-[10px] leading-relaxed">
+          <p v-if="!system.logs.length" class="text-muted-foreground p-1">Aucun log récent.</p>
+          <div v-for="(entry, idx) in system.logs" :key="idx" class="flex gap-2 border-b border-border/30 py-0.5 last:border-b-0">
+            <span class="shrink-0 text-muted-foreground">{{ entry.ts.slice(11, 19) }}</span>
+            <span class="shrink-0 w-10" :class="entry.level === 'ERROR' ? 'text-destructive' : entry.level === 'WARN' ? 'text-warning' : 'text-emerald-400'">{{ entry.level }}</span>
+            <span class="shrink-0 text-muted-foreground">[{{ entry.node }}]</span>
+            <span class="min-w-0 break-words text-foreground/90">{{ entry.message }}</span>
+          </div>
+        </div>
+      </details>
+
       <details class="group">
         <summary class="cursor-pointer list-none text-xs font-medium text-muted-foreground hover:text-foreground inline-flex items-center gap-1">
           <ChevronRightIcon class="size-3.5 transition-transform group-open:rotate-90" />
@@ -144,8 +183,90 @@
       </details>
     </div>
 
-    <!-- ═══ CLÉS & IA (accordéons compacts) ═══ -->
-    <div v-show="activeTab === 'keys'" class="divide-y divide-border/60 border-y border-border/60">
+    <!-- ═══ CLÉS & IA (quotas + token + accordéons compacts) ═══ -->
+    <div v-show="activeTab === 'keys'" class="space-y-6">
+      <!-- Matrice Quotas 4 clés × 6 modèles -->
+      <section class="space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Quotas IA (4 clés × 6 modèles)</h2>
+            <p class="text-[11px] text-muted-foreground">Reset quotidien PT dans {{ resetCountdown }}</p>
+          </div>
+          <Button variant="ghost" size="sm" class="h-7 px-2 text-xs" :disabled="system.quotasLoading" @click="system.fetchQuotas()">
+            <RefreshCwIcon class="size-3 mr-1" :class="system.quotasLoading ? 'animate-spin' : ''" />
+            Actualiser
+          </Button>
+        </div>
+
+        <div v-if="system.quotas && system.quotas.keys.length > 0" class="overflow-x-auto rounded-lg border border-border">
+          <table class="w-full min-w-[640px] border-collapse text-left text-[11px]">
+            <thead>
+              <tr class="border-b border-border bg-muted/30 text-[10px] uppercase tracking-wider text-muted-foreground">
+                <th class="px-3 py-2 font-medium">Clé</th>
+                <th v-for="col in quotaColumns" :key="col.id" class="px-2 py-2 font-medium">
+                  {{ col.label }}
+                </th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-border/60">
+              <tr v-for="keyRow in system.quotas.keys" :key="keyRow.keyId">
+                <td class="px-3 py-2.5 align-top">
+                  <p class="font-medium text-foreground">{{ keyRow.label }}</p>
+                  <p class="font-mono text-[10px] text-muted-foreground">{{ keyRow.provider }}</p>
+                </td>
+                <td v-for="col in quotaColumns" :key="col.id" class="px-2 py-2.5 align-top">
+                  <template v-if="slotFor(keyRow, col.id)">
+                    <div class="space-y-1 min-w-[82px]">
+                      <div class="flex items-center justify-between gap-1 font-mono text-[10px]">
+                        <span :class="slotStatusClass(slotFor(keyRow, col.id)!)">
+                          {{ slotFor(keyRow, col.id)!.used }}/{{ slotFor(keyRow, col.id)!.limit || '∞' }}
+                        </span>
+                        <span v-if="slotFor(keyRow, col.id)!.rpm > 0" class="text-muted-foreground">
+                          {{ slotFor(keyRow, col.id)!.rpm }}r
+                        </span>
+                      </div>
+                      <Progress
+                        :model-value="quotaPct(slotFor(keyRow, col.id)!.used, slotFor(keyRow, col.id)!.limit)"
+                        class="h-1"
+                        :class="slotBarClass(slotFor(keyRow, col.id)!)"
+                      />
+                      <p v-if="slotFor(keyRow, col.id)!.exhausted" class="text-[9px] text-destructive">Épuisé</p>
+                      <p v-else-if="isSlotCoolingDown(slotFor(keyRow, col.id)!)" class="text-[9px] text-warning">Cooldown</p>
+                    </div>
+                  </template>
+                  <span v-else class="text-muted-foreground/50">n/d</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p v-else class="rounded-md border border-border/70 px-3 py-2.5 text-xs text-muted-foreground">
+          {{ system.quotasError ? `Impossible de lire les quotas (${system.quotasError}).` : 'Endpoint /api/quotas inactif ou aucun relevé disponible.' }}
+        </p>
+      </section>
+
+      <!-- Jeton d'authentification daemon (localStorage) -->
+      <section class="space-y-2 border-t border-border/60 pt-4">
+        <div class="flex flex-wrap items-end gap-2">
+          <div class="min-w-[220px] flex-1 space-y-1">
+            <Label class="text-[11px] text-muted-foreground">Token API daemon (stocké localement)</Label>
+            <Input
+              v-model="daemonTokenInput"
+              type="password"
+              class="h-8 font-mono text-xs"
+              placeholder="planque_daemon_token…"
+            />
+          </div>
+          <Button variant="outline" size="sm" class="h-8 text-xs" @click="saveDaemonToken">
+            Enregistrer
+          </Button>
+          <Button v-if="daemonTokenInput" variant="ghost" size="sm" class="h-8 text-xs text-muted-foreground" @click="clearDaemonToken">
+            Effacer
+          </Button>
+        </div>
+      </section>
+
+      <div class="divide-y divide-border/60 border-y border-border/60">
       <!-- qoe.fi -->
       <details class="group py-3">
         <summary class="flex cursor-pointer list-none items-center justify-between gap-3">
@@ -267,6 +388,7 @@
           </div>
         </div>
       </details>
+      </div>
     </div>
   </div>
 </template>
@@ -277,10 +399,12 @@ import { ChevronRightIcon, PlayIcon, RefreshCwIcon } from '@lucide/vue'
 import { useConfigStore } from '../stores/config'
 import { useSystemStore } from '../stores/system'
 import { useAuthStore } from '../stores/auth'
-import { api } from '../lib/api'
+import { api, getStoredDaemonToken, setDaemonToken } from '../lib/api'
+import { CASCADE_MODELS, formatPTResetCountdown, isSlotCoolingDown, quotaPct, type QuotaKeyRow, type QuotaModelSlot } from '../lib/quotas'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Label } from '../components/ui/label'
+import { Progress } from '../components/ui/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
 import { Switch } from '../components/ui/switch'
 import { Textarea } from '../components/ui/textarea'
@@ -290,18 +414,81 @@ const store = useConfigStore()
 const system = useSystemStore()
 const auth = useAuthStore()
 const activeTab = ref<'general' | 'keys'>('general')
+const daemonTokenInput = ref(getStoredDaemonToken())
 
-onMounted(() => system.fetchHealth())
+onMounted(() => {
+  system.fetchHealth()
+  system.fetchQuotas()
+})
 
-async function refresh() { await system.fetchHealth() }
+const resetCountdown = computed(() => formatPTResetCountdown(system.quotas?.resetAtPT ?? null))
+const quotaColumns = computed(() => {
+  const known = new Map(CASCADE_MODELS.map((m) => [m.id, m.label]))
+  const q = system.quotas
+  if (!q) return CASCADE_MODELS.map((m) => ({ id: m.id, label: m.label }))
+  const cols: { id: string; label: string }[] = []
+  const seen = new Set<string>()
+  for (const m of CASCADE_MODELS) {
+    cols.push({ id: m.id, label: m.label })
+    seen.add(m.id)
+  }
+  for (const k of q.keys) {
+    for (const s of k.models) {
+      const lower = s.model.toLowerCase()
+      const matched = Array.from(known.keys()).find((id) => id === lower || lower.includes(id.replace('gemini-', '')))
+      if (!matched && !seen.has(s.model)) {
+        cols.push({ id: s.model, label: s.label })
+        seen.add(s.model)
+      }
+    }
+  }
+  return cols
+})
+
+function slotFor(row: QuotaKeyRow, colId: string): QuotaModelSlot | undefined {
+  const target = colId.toLowerCase()
+  const needle = target.replace('gemini-', '')
+  return row.models.find((m) => {
+    const id = m.model.toLowerCase()
+    return id === target || id.includes(needle)
+  })
+}
+
+function slotStatusClass(slot: QuotaModelSlot): string {
+  if (slot.exhausted) return 'text-destructive'
+  if (isSlotCoolingDown(slot)) return 'text-warning'
+  return 'text-foreground'
+}
+
+function slotBarClass(slot: QuotaModelSlot): string {
+  if (slot.exhausted) return '[&>[data-slot=progress-indicator]]:bg-destructive'
+  if (isSlotCoolingDown(slot) || quotaPct(slot.used, slot.limit) >= 80) return '[&>[data-slot=progress-indicator]]:bg-warning'
+  return '[&>[data-slot=progress-indicator]]:bg-emerald-500'
+}
+
+function saveDaemonToken() {
+  setDaemonToken(daemonTokenInput.value)
+  toast.success('Token daemon enregistré localement')
+  system.fetchHealth()
+  system.fetchQuotas()
+}
+
+function clearDaemonToken() {
+  daemonTokenInput.value = ''
+  setDaemonToken('')
+  toast.info('Token daemon effacé')
+}
+
+async function refresh() {
+  await Promise.all([system.fetchHealth(), system.fetchQuotas()])
+}
 async function scan() {
   try {
     await system.triggerScan()
     await system.fetchHealth()
-    setTimeout(() => system.fetchHealth(), 6000)
     toast.success('Scan lancé')
-  } catch {
-    toast.error('Robot injoignable')
+  } catch (err: any) {
+    toast.error(err?.message || 'Robot injoignable')
   }
 }
 

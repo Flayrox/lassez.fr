@@ -35,7 +35,3 @@ const auth = useAuthStore()
 
 const isAuthRoute = computed(() => route.path === '/auth/callback')
 </script>
-
-<style>
-* { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
-</style>

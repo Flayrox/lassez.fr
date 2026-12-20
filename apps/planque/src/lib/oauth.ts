@@ -114,7 +114,7 @@ export function sha256Fallback(bytes: Uint8Array): Uint8Array {
     H3 = (H3 + d) | 0
     H4 = (H4 + e) | 0
     H5 = (H5 + f) | 0
-    H6 = (H7 + h) | 0
+    H6 = (H6 + g) | 0
     H7 = (H7 + h) | 0
   }
 

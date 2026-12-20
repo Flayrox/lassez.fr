@@ -26,7 +26,7 @@ watch(() => route.fullPath, () => { error.value = null })
     <p class="text-xs text-text-3 max-w-sm break-words font-mono">{{ error.message }}</p>
     <button
       @click="reloadPage"
-      class="mt-2 inline-flex items-center justify-center gap-1.5 rounded px-3 h-8 text-xs font-medium bg-accent text-accent-fg hover:bg-accent-hover transition-colors"
+      class="mt-2 inline-flex items-center justify-center gap-1.5 rounded px-3 h-8 text-xs font-medium bg-emerald-500 text-zinc-950 hover:bg-emerald-400 transition-colors cursor-pointer"
     >
       ↻ Recharger
     </button>

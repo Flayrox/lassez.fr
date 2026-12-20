@@ -456,7 +456,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon, ExternalLinkIcon, StarIcon, XIcon } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { api } from '../lib/api'
@@ -836,7 +837,25 @@ async function save() {
   }
 }
 
-onMounted(load)
+function onBeforeUnload(e: BeforeUnloadEvent) {
+  if (!dirty.value) return
+  e.preventDefault()
+  e.returnValue = ''
+}
+
+onBeforeRouteLeave(() => {
+  if (!dirty.value) return true
+  return window.confirm('Modifications non enregistrées sur lassez.fr. Quitter cette page ?')
+})
+
+onMounted(() => {
+  load()
+  window.addEventListener('beforeunload', onBeforeUnload)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('beforeunload', onBeforeUnload)
+})
 </script>
 
 <style scoped>

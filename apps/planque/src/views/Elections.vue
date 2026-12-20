@@ -100,6 +100,7 @@ import { Input } from '../components/ui/input'
 import { Label } from '../components/ui/label'
 import { Switch } from '../components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
+import { api } from '../lib/api'
 import { toast } from 'vue-sonner'
 
 interface Election {
@@ -127,7 +128,7 @@ async function refresh() {
   loading.value = true
   error.value = null
   try {
-    const res = await fetch('/api/elections')
+    const res = await api('/api/elections')
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const y = await res.json()
     elections.value = y?.elections ?? []
@@ -139,11 +140,11 @@ async function refresh() {
   }
 }
 
-async function api(method: string, body?: object) {
+async function mutate(method: string, body?: object) {
   busy.value = true
   error.value = null
   try {
-    const res = await fetch('/api/elections', {
+    const res = await api('/api/elections', {
       method,
       headers: body ? { 'Content-Type': 'application/json' } : undefined,
       body: body ? JSON.stringify(body) : undefined,
@@ -163,7 +164,7 @@ async function api(method: string, body?: object) {
 async function create() {
   if (!canCreate.value) return
   createMsg.value = null
-  const y = await api('POST', { slug: newSlug.value.trim(), display: true })
+  const y = await mutate('POST', { slug: newSlug.value.trim(), display: true })
   if (y) {
     newSlug.value = ''
     createMsg.value = { ok: true, text: `Scrutin « ${y.slug} » créé et affiché.` }
@@ -175,7 +176,7 @@ async function create() {
 }
 
 async function setDisplay(e: Election, v: boolean) {
-  const y = await api('PATCH', { slug: e.slug, display: v })
+  const y = await mutate('PATCH', { slug: e.slug, display: v })
   if (y) {
     e.displayed = v
     toast.success(`Scrutin « ${e.slug} » ${v ? 'affiché' : 'masqué'}`)
@@ -185,14 +186,14 @@ async function setDisplay(e: Election, v: boolean) {
 }
 
 async function setTarget(e: Election) {
-  const y = await api('PATCH', { slug: e.slug, target: true })
+  const y = await mutate('PATCH', { slug: e.slug, target: true })
   if (y) toast.success(`« ${e.slug} » est maintenant la cible`)
   else toast.error(error.value ?? 'Modification impossible')
 }
 
 async function remove(e: Election) {
   if (!confirm(`Supprimer le scrutin « ${e.slug} » ?\nLe fichier ${e.slug}.db sera effacé (les données officielles sont re-synchronisables).`)) return
-  const res = await fetch(`/api/elections?slug=${encodeURIComponent(e.slug)}`, { method: 'DELETE' })
+  const res = await api(`/api/elections?slug=${encodeURIComponent(e.slug)}`, { method: 'DELETE' })
   const y = await res.json().catch(() => ({}))
   if (!res.ok) {
     error.value = y?.error || `HTTP ${res.status}`

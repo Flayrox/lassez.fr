@@ -16,12 +16,12 @@ function handleLogin() {
   <div class="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-background p-6">
     <!-- Fond décoratif avec halo subtil -->
     <div class="pointer-events-none absolute -top-40 left-1/2 -translate-x-1/2 h-[500px] w-[600px] rounded-full bg-primary/10 blur-[120px] dark:bg-primary/5"></div>
-    <div class="pointer-events-none absolute -bottom-40 right-10 h-[300px] w-[400px] rounded-full bg-accent/10 blur-[100px] dark:bg-accent/5"></div>
+    <div class="pointer-events-none absolute -bottom-40 right-10 h-[300px] w-[400px] rounded-full bg-emerald-500/10 blur-[100px] dark:bg-emerald-500/5"></div>
 
     <div class="relative z-10 w-full max-w-md space-y-6">
       <!-- En-tête marque L'Assez -->
       <div class="text-center space-y-2">
-        <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-accent shadow-md shadow-primary/20">
+        <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-emerald-500 shadow-md shadow-primary/20">
           <span class="text-2xl font-black text-primary-foreground tracking-tighter">L</span>
         </div>
         <h1 class="text-2xl font-bold tracking-tight text-foreground">La Planque</h1>

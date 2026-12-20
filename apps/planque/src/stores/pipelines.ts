@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { useConfigStore, type PipelineInfo, type WeeklySlot } from './config'
-import { pipelineApiBase } from '../lib/api'
+import { apiFor, pipelineApiBase } from '../lib/api'
 
 // État partagé multi-pipelines : planning (mode/interval/créneaux) et
 // publications de CHAQUE instance du registre. Consommé par la page Calendrier
@@ -46,8 +46,8 @@ export const usePipelinesStore = defineStore('pipelines', () => {
         const base = pipelineApiBase(p.port)
         try {
           const [cfgRes, pubRes] = await Promise.all([
-            fetch(base + '/api/config'),
-            fetch(base + '/api/publications?limit=200'),
+            apiFor(base, '/api/config'),
+            apiFor(base, '/api/publications?limit=200'),
           ])
           if (cfgRes.ok) {
             const y = await cfgRes.json()
@@ -109,7 +109,7 @@ export const usePipelinesStore = defineStore('pipelines', () => {
   async function scan(p: PipelineInfo) {
     scanning.value = new Set(scanning.value).add(p.id)
     try {
-      await fetch(pipelineApiBase(p.port) + '/api/scan', { method: 'POST' })
+      await apiFor(pipelineApiBase(p.port), '/api/scan', { method: 'POST' })
     } catch { /* instance injoignable */ }
     // Le cycle tourne en arrière-plan : on rafraîchit tôt puis un peu après.
     setTimeout(() => { refresh(true) }, 2500)

@@ -1,3 +1,5 @@
+import { apiFor } from '../lib/api'
+
 // Médias : URLs sûres (proxy anti-CORS, port du legacy getSafeImageUrl) +
 // pré-chargement et embedding pour l'export PNG.
 export const MEDIA_PROXY_PATH = '/api/media/proxy'
@@ -148,7 +150,7 @@ export async function embedImagesForExport(root: HTMLElement): Promise<{
         }
       }
       try {
-        const res = await fetch(proxyUrl(src))
+        const res = await apiFor('', proxyUrl(src))
         if (!res.ok) throw new Error(`Proxy ${res.status}`)
         const dataUrl = await blobToDataUrl(await res.blob())
         img.setAttribute('src', dataUrl)

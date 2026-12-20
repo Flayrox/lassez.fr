@@ -20,7 +20,7 @@
             v-for="s in sessions"
             :key="s.id"
             class="flex items-center justify-between gap-2 cursor-pointer"
-            :class="s.id === sessionId ? 'bg-accent/15 font-semibold text-accent' : ''"
+            :class="s.id === sessionId ? 'bg-emerald-500/15 font-semibold text-emerald-400' : ''"
             @click="switchSession(s.id)"
           >
             <span class="truncate flex-1 text-[11px]">{{ s.title }}</span>

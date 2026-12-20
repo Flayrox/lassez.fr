@@ -49,19 +49,27 @@ export const useSignalsStore = defineStore('signals', () => {
   }
 
   async function bulkUpdate(ids: number[], status: string) {
-    await api('/api/signals', {
+    const res = await api('/api/signals', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ids, status }),
     })
+    if (!res.ok) {
+      const json = await res.json().catch(() => ({}))
+      throw new Error(json?.error || `HTTP ${res.status}`)
+    }
   }
 
   async function remove(ids: number[]) {
-    await api('/api/signals', {
+    const res = await api('/api/signals', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ids, delete: true }),
     })
+    if (!res.ok) {
+      const json = await res.json().catch(() => ({}))
+      throw new Error(json?.error || `HTTP ${res.status}`)
+    }
   }
 
   async function muteThread(threadId: number, hours = 24) {
@@ -78,24 +86,13 @@ export const useSignalsStore = defineStore('signals', () => {
   return { all, counts, loading, error, liveConnected, fetchSignals, bulkUpdate, remove, muteThread }
 })
 
-export const SIGNAL_TABS = [
-  { key: 'inbox', label: 'À valider', statuses: ['PENDING'] },
-  { key: 'toPublish', label: 'À publier', statuses: ['QUEUED'] },
-  { key: 'published', label: 'Publiés', statuses: ['PUBLISHED'] },
-  { key: 'rejected', label: 'Rejetés', statuses: ['REJECTED', 'REJECTED_ERROR'] },
-] as const
-
-export type SignalGroupKey = 'inbox' | 'toPublish' | 'published' | 'rejected'
+export type SignalGroupKey = 'inbox' | 'inProgress' | 'toPublish' | 'published' | 'rejected'
 
 export function groupOfStatus(status: string): SignalGroupKey {
   if (status === 'PENDING') return 'inbox'
+  if (status === 'RESEARCHED' || status === 'DRAFTED') return 'inProgress'
   if (status === 'QUEUED') return 'toPublish'
   if (status === 'PUBLISHED') return 'published'
   if (status === 'REJECTED' || status === 'REJECTED_ERROR') return 'rejected'
-  return 'toPublish'
-}
-
-export function tabToStatus(tab: string): string {
-  const t = SIGNAL_TABS.find((t) => t.key === tab)
-  return t ? t.statuses.join(',') : tab
+  return 'inProgress'
 }

@@ -107,9 +107,10 @@
           </button>
         </div>
 
-        <Button v-if="!props.embedded" size="sm" class="h-7 px-2.5 text-xs" @click="scanOpen = true">
-          <PlayIcon class="mr-1 size-3" />
-          Scan
+        <Button v-if="!props.embedded" size="sm" class="h-7 px-2.5 text-xs" :disabled="system.scanning" @click="scanOpen = true">
+          <Spinner v-if="system.scanning" class="mr-1 size-3" />
+          <PlayIcon v-else class="mr-1 size-3" />
+          {{ system.scanning ? 'Scan…' : 'Scan' }}
         </Button>
       </div>
     </div>
@@ -265,6 +266,15 @@
                         <span v-else class="italic opacity-60">Aucun résumé</span>
                       </p>
                       <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[10px] text-muted-foreground/80">
+                        <button
+                          v-if="s.thread_id"
+                          type="button"
+                          class="inline-flex items-center gap-1 rounded bg-muted/70 px-1.5 py-0.5 font-mono text-[9px] text-foreground/80 hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
+                          title="Ouvrir le sujet dans Sujets suivis"
+                          @click.stop="openThread(s.thread_id)"
+                        >
+                          Sujet #{{ s.thread_id }}
+                        </button>
                         <span v-if="s.source_count && s.source_count > 1" class="font-mono text-emerald-400">
                           {{ s.source_count }} sources
                         </span>
@@ -611,7 +621,11 @@
         </DialogHeader>
         <DialogFooter class="flex sm:justify-end">
           <Button variant="outline" @click="scanOpen = false">Annuler</Button>
-          <Button @click="doScan"><PlayIcon data-icon="inline-start" /> Lancer</Button>
+          <Button :disabled="system.scanning" @click="doScan">
+            <Spinner v-if="system.scanning" class="mr-1 size-3" />
+            <PlayIcon v-else data-icon="inline-start" />
+            Lancer
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -687,7 +701,8 @@ import { useRouter } from 'vue-router'
 import { useSignalsStore, groupOfStatus, type Signal, type SignalGroupKey } from '../stores/signals'
 import { useConfigStore } from '../stores/config'
 import { usePipelinesStore } from '../stores/pipelines'
-import { api, getApiBase, pipelineApiBase } from '../lib/api'
+import { useSystemStore } from '../stores/system'
+import { api, apiFor, getApiBase, pipelineApiBase, withDaemonAuthQuery } from '../lib/api'
 
 const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false })
 
@@ -695,6 +710,7 @@ const router = useRouter()
 const store = useSignalsStore()
 const cfg = useConfigStore()
 const pipes = usePipelinesStore()
+const system = useSystemStore()
 
 const PUBLISHED_LIMIT = 8
 const BOARD_PUBLISHED_LIMIT = 15
@@ -707,6 +723,7 @@ const GEO_OPTIONS = [
 
 const GROUP_META: { key: SignalGroupKey; label: string; dotClass: string }[] = [
   { key: 'inbox', label: 'À valider', dotClass: 'bg-amber-400' },
+  { key: 'inProgress', label: 'En cours', dotClass: 'bg-violet-400' },
   { key: 'toPublish', label: 'À publier', dotClass: 'bg-sky-400' },
   { key: 'published', label: 'Publiés', dotClass: 'bg-emerald-500' },
   { key: 'rejected', label: 'Rejetés', dotClass: 'bg-muted-foreground/60' },
@@ -723,6 +740,7 @@ const scanOpen = ref(false)
 
 const openGroups = reactive<Record<SignalGroupKey, boolean>>({
   inbox: true,
+  inProgress: true,
   toPublish: true,
   published: true,
   rejected: false,
@@ -846,7 +864,7 @@ async function confirmSchedule() {
     if (scheduleTargetPub.value) {
       const p = cfg.pipelines.find(x => x.id === scheduleTargetPub.value.pipelineId)
       const base = p ? pipelineApiBase(p.port) : getApiBase()
-      const res = await fetch(`${base}/api/publications`, {
+      const res = await apiFor(base, '/api/publications', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: String(scheduleTargetPub.value.id), scheduled_at: when.toISOString() }),
@@ -875,7 +893,7 @@ async function cancelPublication(pub: any) {
   try {
     const p = cfg.pipelines.find(x => x.id === pub.pipelineId)
     const base = p ? pipelineApiBase(p.port) : getApiBase()
-    const res = await fetch(`${base}/api/publications`, {
+    const res = await apiFor(base, '/api/publications', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: String(pub.id), delete: true }),
@@ -908,6 +926,7 @@ interface GroupedSignals {
 const grouped = computed<GroupedSignals[]>(() => {
   const buckets: Record<SignalGroupKey, Signal[]> = {
     inbox: [],
+    inProgress: [],
     toPublish: [],
     published: [],
     rejected: [],
@@ -1004,27 +1023,60 @@ function onKeydown(e: KeyboardEvent) {
   }
 }
 
-// ── SSE direct ──
+// ── SSE direct (auth token + backoff exponentiel + reconnexion sur changement de pipeline) ──
 let eventSource: EventSource | null = null
 let sseReloadTimer: ReturnType<typeof setTimeout> | null = null
+let sseReconnectTimer: ReturnType<typeof setTimeout> | null = null
+let sseRetryDelay = 1000
+let sseStopped = false
 
 function scheduleLiveReload() {
   if (sseReloadTimer) clearTimeout(sseReloadTimer)
   sseReloadTimer = setTimeout(() => load(), 250)
 }
 
-function connectEvents() {
-  if (typeof EventSource === 'undefined') return
+function closeEvents() {
+  if (sseReconnectTimer) {
+    clearTimeout(sseReconnectTimer)
+    sseReconnectTimer = null
+  }
   if (eventSource) {
     eventSource.close()
     eventSource = null
   }
-  const es = new EventSource(`${getApiBase()}/api/events`)
+}
+
+function scheduleReconnect() {
+  if (sseStopped || sseReconnectTimer) return
+  const delay = sseRetryDelay
+  sseRetryDelay = Math.min(30_000, sseRetryDelay * 2)
+  sseReconnectTimer = setTimeout(() => {
+    sseReconnectTimer = null
+    if (!sseStopped) connectEvents()
+  }, delay)
+}
+
+function connectEvents() {
+  if (typeof EventSource === 'undefined' || sseStopped) return
+  closeEvents()
+  const url = withDaemonAuthQuery(`${getApiBase()}/api/events`)
+  const es = new EventSource(url)
   eventSource = es
 
-  es.addEventListener('open', () => { store.liveConnected = true })
-  es.addEventListener('connected', () => { store.liveConnected = true })
-  es.addEventListener('error', () => { store.liveConnected = false })
+  const onOpen = () => {
+    store.liveConnected = true
+    sseRetryDelay = 1000
+  }
+  es.addEventListener('open', onOpen)
+  es.addEventListener('connected', onOpen)
+  es.addEventListener('error', () => {
+    store.liveConnected = false
+    if (eventSource === es) {
+      es.close()
+      eventSource = null
+      scheduleReconnect()
+    }
+  })
 
   for (const evName of [
     'signal_ready',
@@ -1052,6 +1104,7 @@ function connectEvents() {
 }
 
 onMounted(() => {
+  sseStopped = false
   load()
   pipes.refresh()
   connectEvents()
@@ -1059,14 +1112,18 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  sseStopped = true
   window.removeEventListener('keydown', onKeydown)
   if (sseReloadTimer) clearTimeout(sseReloadTimer)
   if (searchTimer) clearTimeout(searchTimer)
-  if (eventSource) {
-    eventSource.close()
-    eventSource = null
-  }
+  closeEvents()
   store.liveConnected = false
+})
+
+watch(() => cfg.activePipelineId, () => {
+  sseRetryDelay = 1000
+  load()
+  connectEvents()
 })
 
 let searchTimer: ReturnType<typeof setTimeout> | null = null
@@ -1147,7 +1204,20 @@ async function muteDossier(threadId: number) {
 }
 
 function refresh() { load() }
-function doScan() { scanOpen.value = false; refresh() }
+function openThread(threadId: number) {
+  router.push({ path: '/dossiers', query: { thread: String(threadId) } })
+}
+async function doScan() {
+  scanOpen.value = false
+  try {
+    await system.triggerScan()
+    toast.success('Scan lancé')
+    setTimeout(() => load(), 2500)
+    setTimeout(() => load(), 8000)
+  } catch (err: any) {
+    toast.error(err?.message || 'Impossible de lancer le scan')
+  }
+}
 
 function openInSlide(s: { source_title?: string; flash_content?: string }) {
   router.push({

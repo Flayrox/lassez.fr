@@ -4,6 +4,7 @@
 import type { FormatId, UserTemplate } from './types'
 import { coerceSlideType } from './registry'
 import { DEFAULT_FORMAT } from './formats'
+import { apiFor } from '../lib/api'
 
 export interface TemplateBackend {
   readonly origin: 'local' | 'daemon'
@@ -142,7 +143,7 @@ function mapRow(row: Record<string, unknown>): UserTemplate | null {
 }
 
 async function daemonFetch(path: string, init?: RequestInit): Promise<unknown> {
-  const res = await fetch(path, init)
+  const res = await apiFor('', path, init)
   const data = (await res.json().catch(() => null)) as Record<string, unknown> | null
   if (!res.ok) {
     const err = typeof data?.error === 'string' ? data.error : `HTTP ${res.status}`

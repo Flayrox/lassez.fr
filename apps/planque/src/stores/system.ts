@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { api } from '../lib/api'
+import { normalizeQuotas, type QuotaSnapshot } from '../lib/quotas'
 
 // Santé du système — télémétrie réelle du daemon (GET /api/system-health) :
 // état de chaque brique du pipeline + infos daemon + compteurs réels.
@@ -78,6 +79,10 @@ export const useSystemStore = defineStore('system', () => {
   const cycles = ref<Cycle[]>([])
   const logs = ref<LogEntry[]>([])
   const orchestration = ref<OrchestrationDecision[]>([])
+  const quotas = ref<QuotaSnapshot | null>(null)
+  const quotasLoading = ref(false)
+  const quotasError = ref<string | null>(null)
+  let scanPollTimer: ReturnType<typeof setInterval> | null = null
 
   async function fetchHealth() {
     loading.value = true
@@ -99,16 +104,58 @@ export const useSystemStore = defineStore('system', () => {
   }
 
   async function triggerScan() {
+    if (scanning.value) return
     scanning.value = true
     scanDone.value = false
+    error.value = null
     try {
       const res = await api('/api/scan', { method: 'POST' })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      scanDone.value = true
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}))
+        throw new Error(body?.error || `HTTP ${res.status}`)
+      }
+      const prevCycleCount = daemon.value?.cycleCount ?? 0
+      const startedAt = Date.now()
+      // Suivi de l'avancement réel du cycle en arrière-plan (max 45s).
+      if (scanPollTimer) clearInterval(scanPollTimer)
+      scanPollTimer = setInterval(async () => {
+        await fetchHealth()
+        const advanced = (daemon.value?.cycleCount ?? 0) > prevCycleCount
+        const timedOut = Date.now() - startedAt > 45_000
+        if (advanced || timedOut || !daemon.value) {
+          if (scanPollTimer) {
+            clearInterval(scanPollTimer)
+            scanPollTimer = null
+          }
+          scanning.value = false
+          scanDone.value = advanced
+        }
+      }, 2500)
     } catch (e: any) {
-      error.value = e?.message || String(e)
-    } finally {
       scanning.value = false
+      const msg = e?.message || String(e)
+      error.value = msg
+      throw e instanceof Error ? e : new Error(msg)
+    }
+  }
+
+  async function fetchQuotas() {
+    quotasLoading.value = true
+    try {
+      const res = await api('/api/quotas')
+      if (res.status === 404 || res.status === 501) {
+        quotas.value = null
+        quotasError.value = null
+        return
+      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const payload = await res.json()
+      quotas.value = normalizeQuotas(payload)
+      quotasError.value = null
+    } catch (e: any) {
+      quotasError.value = e?.message || String(e)
+    } finally {
+      quotasLoading.value = false
     }
   }
 
@@ -139,5 +186,9 @@ export const useSystemStore = defineStore('system', () => {
     } catch { /* daemon down → agenda vide */ }
   }
 
-  return { bricks, daemon, counts, loading, error, scanning, scanDone, cycles, logs, orchestration, fetchHealth, triggerScan, fetchCycles, fetchLogs, fetchOrchestration }
+  return {
+    bricks, daemon, counts, loading, error, scanning, scanDone,
+    cycles, logs, orchestration, quotas, quotasLoading, quotasError,
+    fetchHealth, triggerScan, fetchCycles, fetchLogs, fetchOrchestration, fetchQuotas,
+  }
 })

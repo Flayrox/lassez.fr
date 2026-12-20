@@ -1,6 +1,4 @@
-<!-- ModelSelect — Combobox shadcn pour choisir un modèle IA du registre.
-     Trigger compact (style SelectTrigger) + recherche dans le popover.
-     Le registre vit dans le store config (onglet Modèles). -->
+<!-- ModelSelect : choix d'un modèle IA depuis le registre (Réglages robot > Rédaction). -->
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import { CheckIcon, ChevronsUpDownIcon } from '@lucide/vue'
@@ -34,7 +32,7 @@ const value = computed({
     </ComboboxAnchor>
     <ComboboxList align="start" class="w-64">
       <ComboboxInput placeholder="Rechercher un modèle…" />
-      <ComboboxEmpty>Aucun modèle — ajoute-en un dans l'onglet Modèles</ComboboxEmpty>
+      <ComboboxEmpty>Aucun modèle. Ajoutez-en un dans Rédaction.</ComboboxEmpty>
       <ComboboxItem
         v-for="m in store.modelRegistry"
         :key="m.label"

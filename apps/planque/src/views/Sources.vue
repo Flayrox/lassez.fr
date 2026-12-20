@@ -2,7 +2,7 @@
   <div :class="props.embedded ? 'space-y-3' : 'space-y-5'">
     <div class="flex items-center justify-end gap-2 flex-wrap">
       <Button variant="ghost" size="sm" class="h-7 px-2.5 text-xs" @click="importOpen = true"><DownloadIcon class="size-3.5 mr-1" /> Importer</Button>
-      <Button variant="ghost" size="sm" class="h-7 px-2.5 text-xs" :class="editMode ? 'text-accent' : ''" @click="editMode = !editMode">
+      <Button variant="ghost" size="sm" class="h-7 px-2.5 text-xs" :class="editMode ? 'text-emerald-400' : ''" @click="editMode = !editMode">
         <PencilIcon class="size-3.5 mr-1" /> {{ editMode ? 'Terminer' : 'Éditer' }}
       </Button>
       <Button variant="outline" size="sm" class="h-7 px-2.5 text-xs" :disabled="testingAll" @click="testAllSources">
@@ -14,18 +14,23 @@
     <div class="overflow-hidden rounded-lg border border-border bg-background">
       <!-- Toolbar -->
       <div class="flex flex-wrap items-center gap-2" :class="props.embedded ? 'px-3 py-2.5' : 'px-4 py-3'">
-        <div class="border-input bg-input/30 flex h-8 max-w-xs flex-1 items-center gap-2 rounded-lg border px-2.5">
+        <div class="border-input bg-input/30 flex h-8 max-w-xs flex-1 items-center gap-2 rounded-lg border px-2.5 transition-colors focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/40">
           <SearchIcon class="text-muted-foreground size-3.5" />
           <input v-model="search" placeholder="Rechercher une source…" class="placeholder:text-muted-foreground w-full bg-transparent text-xs outline-none" />
         </div>
         <div class="bg-input/30 border-input flex overflow-hidden rounded-lg border">
           <button v-for="f in trustFilters" :key="f.key" @click="trustFilter = f.key"
-            class="inline-flex h-8 items-center gap-1.5 px-2.5 text-[11px] font-medium transition-colors"
+            class="inline-flex h-8 items-center gap-1.5 px-2.5 text-[11px] font-medium transition-colors cursor-pointer"
             :class="trustFilter === f.key ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'">
             <span v-if="f.key !== 'all'" class="size-1.5 rounded-full" :class="dotClass(f.key)"></span>{{ f.label }}
           </button>
         </div>
-        <span class="text-muted-foreground ml-auto text-[11px]">{{ filtered.length }}/{{ store.sources.list.length }} sources · {{ activeCount }} actives</span>
+        <span class="text-muted-foreground ml-auto flex flex-wrap items-center gap-2 text-[11px]">
+          <span v-if="cacheStats.total > 0" class="font-mono text-[10px]">
+            <span class="text-emerald-400">{{ cacheStats.hit304 }}</span> cache · {{ cacheStats.fresh200 }} frais
+          </span>
+          <span>{{ filtered.length }}/{{ store.sources.list.length }} source{{ store.sources.list.length > 1 ? 's' : '' }} · {{ activeCount }} active{{ activeCount > 1 ? 's' : '' }}</span>
+        </span>
       </div>
 
       <!-- Table -->
@@ -42,10 +47,10 @@
         </thead>
         <tbody>
           <!-- Ligne d'ajout inline : Entrée = valider, Échap = annuler -->
-          <tr v-if="adding" class="border-accent/40 bg-accent/10 border-b">
+          <tr v-if="adding" class="border-emerald-500/40 bg-emerald-500/10 border-b">
             <td colspan="6" class="py-2 pl-4 pr-4">
               <div class="flex items-center gap-2">
-                <input ref="addInput" v-model="newUrl" placeholder="https://exemple.com/rss — Entrée pour valider"
+                <input ref="addInput" v-model="newUrl" placeholder="https://exemple.com/rss (Entrée pour valider)"
                   class="border-input placeholder:text-muted-foreground h-8 flex-1 min-w-0 rounded-lg border bg-transparent px-2.5 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
                   @keydown.enter="confirmAdd" @keydown.esc="adding = false" />
                 <span v-if="newUrl.trim() && !duplicateError" class="text-muted-foreground shrink-0 whitespace-nowrap text-[11px]">
@@ -58,7 +63,7 @@
               <p v-if="duplicateError" class="text-destructive mt-1 text-[11px]">{{ duplicateError }}</p>
             </td>
           </tr>
-          <tr v-for="s in filtered" :key="s.id" class="hover:bg-muted/50 group border-b border-border/50 transition-colors" :class="editMode ? 'bg-accent/10' : ''">
+          <tr v-for="s in filtered" :key="s.id" class="hover:bg-muted/50 focus-within:bg-muted/30 group border-b border-border/50 transition-colors" :class="editMode ? 'bg-emerald-500/5' : ''">
             <!-- Trust dot : clic pour cycler -->
             <td class="py-2 pl-4">
               <button @click="cycleTrust(s.id)" :title="`Fiabilité ${trustLabel(s.trust)} — cliquer pour changer`"
@@ -89,11 +94,24 @@
               </Select>
             </td>
             <td class="hidden py-2.5 pr-3 md:table-cell">
-              <Badge :class="healthOf(s.url).cls" :title="healthTitle(s.url)" class="border">{{ healthOf(s.url).label }}</Badge>
+              <div class="flex flex-wrap items-center gap-1">
+                <Badge :class="healthOf(s.url).cls" :title="healthTitle(s.url)" class="border">{{ healthOf(s.url).label }}</Badge>
+                <Badge
+                  v-if="cacheBadgeOf(s.url)"
+                  variant="outline"
+                  class="font-mono text-[10px]"
+                  :class="cacheBadgeOf(s.url)!.cls"
+                >
+                  {{ cacheBadgeOf(s.url)!.label }}
+                </Badge>
+              </div>
             </td>
             <td class="py-2.5 pr-3"><Switch :model-value="s.active" @update:model-value="(v: boolean) => setActive(s.id, v)" /></td>
             <td class="py-2.5 pl-3 pr-4">
-              <div class="group-hover:opacity-100 flex justify-end gap-1 opacity-0 transition-opacity">
+              <div class="group-hover:opacity-100 group-focus-within:opacity-100 flex justify-end gap-1 opacity-0 transition-opacity">
+                <Button variant="ghost" size="icon-xs" :class="s.allowImages ? 'text-emerald-400' : 'text-muted-foreground/50'" :title="s.allowImages ? 'Images autorisées (cliquer pour couper)' : 'Images désactivées (cliquer pour autoriser)'" @click="toggleImages(s.id)">
+                  <ImageIcon />
+                </Button>
                 <Button variant="ghost" size="icon-xs" :disabled="testingId === s.id" :title="testingId === s.id ? 'Test en cours…' : 'Tester ce flux (aspiration isolée, sans lancer un cycle)'" @click="testSource(s)">
                   <RadioIcon v-if="testingId !== s.id" />
                   <span v-else>…</span>
@@ -154,15 +172,15 @@
           <p class="text-muted-foreground mb-2 text-xs">Test isolé de chaque flux (aucun effet sur le pipeline)…</p>
           <div class="flex items-center gap-3">
             <div class="border-input bg-input/30 h-2 flex-1 overflow-hidden rounded border">
-              <div class="bg-accent h-full transition-all duration-200" :style="{ width: pct + '%' }"></div>
+              <div class="bg-emerald-500 h-full transition-all duration-200" :style="{ width: pct + '%' }"></div>
             </div>
             <span class="text-muted-foreground whitespace-nowrap text-xs">{{ bulkTest?.done ?? 0 }}/{{ bulkTest?.total ?? 0 }}</span>
           </div>
         </template>
         <template v-else>
           <div class="mb-3 flex items-center gap-4">
-            <span class="text-accent text-xs font-medium">✅ {{ okCount }} opérationnel{{ okCount > 1 ? 's' : '' }}</span>
-            <span class="text-destructive text-xs font-medium">❌ {{ failCount }} en échec{{ failCount > 1 ? 's' : '' }}</span>
+            <span class="text-emerald-400 text-xs font-medium">{{ okCount }} opérationnel{{ okCount > 1 ? 's' : '' }}</span>
+            <span class="text-destructive text-xs font-medium">{{ failCount }} en échec</span>
           </div>
           <ul class="max-h-96 space-y-1.5 overflow-y-auto pr-1">
             <li v-for="r in sortedBulk" :key="r.url" class="border-border/60 bg-input/30 flex items-start justify-between gap-3 rounded-lg border px-3 py-2">
@@ -172,8 +190,8 @@
               </div>
               <div class="shrink-0 text-right">
                 <template v-if="r.ok">
-                  <span class="text-accent text-[11px] font-semibold">OK</span>
-                  <p class="text-muted-foreground text-[10px]">{{ r.articles }} article{{ r.articles !== null ? 's' : '' }} · {{ r.fetchMs }} ms</p>
+                  <span class="text-emerald-400 text-[11px] font-semibold">OK</span>
+                  <p class="text-muted-foreground text-[10px]">{{ r.articles ?? 0 }} article{{ (r.articles ?? 0) > 1 ? 's' : '' }} · {{ r.fetchMs }} ms</p>
                 </template>
                 <template v-else>
                   <span class="text-destructive text-[11px] font-semibold">ÉCHEC</span>
@@ -209,7 +227,7 @@
 
 <script setup lang="ts">
 import { ref, computed, nextTick } from 'vue'
-import { CheckIcon, DownloadIcon, PencilIcon, RadioIcon, SearchIcon, Trash2Icon, XIcon } from '@lucide/vue'
+import { CheckIcon, DownloadIcon, ImageIcon, PencilIcon, RadioIcon, SearchIcon, Trash2Icon, XIcon } from '@lucide/vue'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/dialog'
@@ -386,7 +404,7 @@ const trustFilters = [
 ] as const
 
 function dotClass(t: string) {
-  return t === 'high' ? 'bg-accent' : t === 'medium' ? 'bg-warning' : 'bg-destructive'
+  return t === 'high' ? 'bg-emerald-500' : t === 'medium' ? 'bg-warning' : 'bg-destructive'
 }
 function trustLabel(t: string) {
   return t === 'high' ? 'haute' : t === 'medium' ? 'moyenne' : 'faible'
@@ -401,6 +419,10 @@ function setActive(id: string, v: boolean) {
   const s = store.sources.list.find(x => x.id === id)
   if (s) { s.active = v; store.markDirty() }
 }
+function toggleImages(id: string) {
+  const s = store.sources.list.find(x => x.id === id)
+  if (s) { s.allowImages = !s.allowImages; store.markDirty() }
+}
 function setBias(id: string, v: string) {
   const s = store.sources.list.find(x => x.id === id)
   if (s && BIAS_VALUES.includes(v)) { s.bias = v; store.markDirty() }
@@ -412,7 +434,14 @@ function removeOne(id: string) {
 function confirmAdd() {
   const url = newUrl.value.trim()
   if (!url || duplicateError.value) return
-  store.sources.list.unshift({ id: Math.random().toString(36).slice(2, 9), url, trust: detectTrust(url), active: true } as any)
+  store.sources.list.unshift({
+    id: Math.random().toString(36).slice(2, 9),
+    url,
+    trust: detectTrust(url),
+    bias: 'Indépendant',
+    allowImages: true,
+    active: true,
+  })
   store.markDirty()
   newUrl.value = ''
   adding.value = false
@@ -424,7 +453,14 @@ function doImport() {
   for (const url of urls) {
     if (existing.has(url.toLowerCase())) continue
     existing.add(url.toLowerCase())
-    store.sources.list.push({ id: Math.random().toString(36).slice(2, 9), url, trust: detectTrust(url), active: true } as any)
+    store.sources.list.push({
+      id: Math.random().toString(36).slice(2, 9),
+      url,
+      trust: detectTrust(url),
+      bias: 'Indépendant',
+      allowImages: true,
+      active: true,
+    })
     added++
   }
   if (added > 0) store.markDirty()
@@ -433,22 +469,37 @@ function doImport() {
 }
 
 // Santé réelle enregistrée par le daemon à chaque scan (daemon_source_health).
-const FALLBACK_FAILED = [
-  'https://www.rtl.fr/actu/rss',
-  'https://www.arretsurimages.net/rss',
-  'https://www.politis.fr/feed/',
-  'https://www.palestinechronicle.com/feed/',
-]
+function cacheBadgeOf(url: string): { cls: string; label: string } | null {
+  const h = store.sourceHealth[url]
+  if (!h) return null
+  const code = h.last_http_status ?? h.http_status
+  const is304 = h.cache_hit === true || code === 304 || /^304\b/.test(h.last_status || '')
+  if (is304) return { cls: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-400', label: '304 · Cache' }
+  if (code === 200 || /^200\b/.test(h.last_status || '')) return { cls: 'border-border bg-muted/40 text-muted-foreground', label: '200 · Frais' }
+  return null
+}
+
+const cacheStats = computed(() => {
+  let hit304 = 0
+  let fresh200 = 0
+  for (const s of store.sources.list) {
+    const b = cacheBadgeOf(s.url)
+    if (!b) continue
+    if (b.label.startsWith('304')) hit304++
+    else if (b.label.startsWith('200')) fresh200++
+  }
+  return { hit304, fresh200, total: hit304 + fresh200 }
+})
+
 function healthOf(url: string): { cls: string; label: string } {
   const h = store.sourceHealth[url]
   if (h) {
-    if (h.status === 'DISABLED') return { cls: 'border-destructive/40 bg-destructive/10 text-destructive', label: `Quarantaine (${h.consecutive_failures} échecs)` }
+    if (h.status === 'DISABLED') return { cls: 'border-destructive/40 bg-destructive/10 text-destructive', label: `Quarantaine (${h.consecutive_failures} échec${h.consecutive_failures > 1 ? 's' : ''})` }
     if (h.status === 'DEGRADED') return { cls: 'border-warning/40 bg-warning/10 text-warning', label: `En échec (${h.consecutive_failures})` }
-    return { cls: 'border-accent/40 bg-accent/10 text-accent', label: 'OK' }
+    return { cls: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400', label: 'OK' }
   }
-  if (FALLBACK_FAILED.includes(url)) return { cls: 'border-destructive/40 bg-destructive/10 text-destructive', label: 'En échec' }
   if (!url.startsWith('https://')) return { cls: 'border-warning/40 bg-warning/10 text-warning', label: 'HTTP' }
-  return { cls: 'border-accent/40 bg-accent/10 text-accent', label: 'OK' }
+  return { cls: 'border-muted bg-muted/40 text-muted-foreground', label: 'En attente' }
 }
 function healthTitle(url: string): string {
   const h = store.sourceHealth[url]

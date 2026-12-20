@@ -29,19 +29,69 @@
       </div>
 
       <div class="flex flex-wrap items-center gap-1.5 pb-1.5">
-        <!-- Bascule simple : Veille RSS continue -->
+        <!-- Bascule simple : Veille RSS continue / planning réel -->
         <button
           type="button"
           class="inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium transition-colors cursor-pointer"
           :class="watchActive
             ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/15'
             : 'border-border bg-muted/40 text-muted-foreground hover:text-foreground'"
-          :title="watchActive ? 'Cliquer pour mettre en pause la veille RSS' : 'Cliquer pour activer la veille RSS (toutes les 60s)'"
+          :title="watchActive ? 'Cliquer pour mettre en pause la veille RSS' : 'Cliquer pour activer la veille RSS'"
           @click="toggleWatch"
         >
           <span class="size-1.5 rounded-full" :class="watchActive ? 'bg-emerald-500' : 'bg-muted-foreground/60'"></span>
-          <span>{{ watchActive ? 'Veille active · 60s' : 'Veille en pause' }}</span>
+          <span>{{ schedulePillLabel }}</span>
         </button>
+
+        <!-- Jauge compacte quota IA 4 clés -->
+        <Popover @update:open="(open: boolean) => { if (open) system.fetchQuotas() }">
+          <PopoverTrigger as-child>
+            <button
+              type="button"
+              class="inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 font-mono text-[11px] transition-colors cursor-pointer"
+              :class="quotaPillClass"
+              title="Quotas IA en direct (4 clés)"
+            >
+              <span class="size-1.5 rounded-full" :class="quotaDotClass"></span>
+              <span>{{ quotaPillLabel }}</span>
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="end" class="w-80 space-y-3 p-3 text-xs">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <p class="font-medium text-foreground">Cascade IA (4 clés)</p>
+                <p class="text-[10px] text-muted-foreground">Reset PT dans {{ resetCountdown }}</p>
+              </div>
+              <Button variant="ghost" size="icon-xs" class="size-6" :disabled="system.quotasLoading" @click="system.fetchQuotas()">
+                <RefreshCwIcon class="size-3" :class="system.quotasLoading ? 'animate-spin' : ''" />
+              </Button>
+            </div>
+            <div v-if="cascadeRows.length > 0" class="space-y-2.5">
+              <div v-for="row in cascadeRows" :key="row.id" class="space-y-1">
+                <div class="flex items-center justify-between gap-2 text-[11px]">
+                  <span class="truncate font-medium text-foreground">{{ row.label }}</span>
+                  <span class="shrink-0 font-mono text-[10px]" :class="row.exhausted ? 'text-destructive' : row.cooldown ? 'text-warning' : 'text-muted-foreground'">
+                    {{ row.limit > 0 ? `${row.used}/${row.limit}` : `${row.used}` }}
+                    <template v-if="row.exhausted"> · épuisé</template>
+                    <template v-else-if="row.cooldown"> · pause</template>
+                  </span>
+                </div>
+                <Progress
+                  :model-value="row.pct"
+                  class="h-1.5"
+                  :class="row.exhausted ? '[&>[data-slot=progress-indicator]]:bg-destructive' : row.pct >= 80 ? '[&>[data-slot=progress-indicator]]:bg-warning' : '[&>[data-slot=progress-indicator]]:bg-emerald-500'"
+                />
+              </div>
+            </div>
+            <p v-else class="text-[11px] text-muted-foreground">
+              {{ system.quotasError ? `Indisponible (${system.quotasError})` : 'Aucun relevé de quota reçu du daemon.' }}
+            </p>
+            <div class="flex items-center justify-between border-t pt-2 text-[10px] text-muted-foreground">
+              <span>Helium → 4 Hydrogen → 3.8 Flash</span>
+              <router-link to="/settings" class="text-foreground hover:underline">Détails</router-link>
+            </div>
+          </PopoverContent>
+        </Popover>
 
         <!-- Bascule simple : Publication auto / Validation manuelle -->
         <button
@@ -170,11 +220,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { SparklesIcon } from '@lucide/vue'
+import { RefreshCwIcon, SparklesIcon } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { Button } from '../components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover'
+import { Progress } from '../components/ui/progress'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '../components/ui/sheet'
 import Signaux from './Signaux.vue'
 const Dossiers = defineAsyncComponent(() => import('./Dossiers.vue'))
@@ -184,6 +236,7 @@ const RobotSettings = defineAsyncComponent(() => import('../components/RobotSett
 const CalendarAIAssistant = defineAsyncComponent(() => import('../components/calendar/CalendarAIAssistant.vue'))
 import { useConfigStore } from '../stores/config'
 import { useSystemStore } from '../stores/system'
+import { CASCADE_MODELS, formatPTResetCountdown, isSlotCoolingDown, quotaPct } from '../lib/quotas'
 
 type MainView = 'signaux' | 'dossiers'
 type DrawerKind = 'sources' | 'diffusion' | 'robot' | 'ai' | null
@@ -217,6 +270,75 @@ const watchActive = computed(() => {
   return ing ? ing.enabled : true
 })
 const autoPublish = computed(() => Boolean(store.partage.auto))
+
+const schedulePillLabel = computed(() => {
+  if (!watchActive.value) return 'Veille en pause'
+  const p = store.planning
+  if (p.mode === 'calendar') {
+    const n = p.weeklySlots?.length ?? 0
+    return n > 0 ? `Créneaux · ${n}/sem` : 'Calendrier'
+  }
+  const mins = p.intervalleMinutes || 1
+  if (p.mode === 'hybrid') return `Hybride · ${mins} min`
+  return `Veille active · ${mins} min`
+})
+
+const resetCountdown = computed(() => formatPTResetCountdown(system.quotas?.resetAtPT ?? null))
+
+const cascadeRows = computed(() => {
+  const q = system.quotas
+  if (!q || !q.keys.length) return []
+  const byModel = new Map<string, { id: string; label: string; used: number; limit: number; exhausted: boolean; cooldown: boolean }>()
+  for (const m of CASCADE_MODELS) {
+    byModel.set(m.id, { id: m.id, label: m.label, used: 0, limit: 0, exhausted: false, cooldown: false })
+  }
+  for (const key of q.keys) {
+    for (const slot of key.models) {
+      const lower = slot.model.toLowerCase()
+      const meta = CASCADE_MODELS.find((m) => m.id === lower || lower.includes(m.id.replace('gemini-', '')))
+      const id = meta?.id ?? slot.model
+      const cur = byModel.get(id) ?? { id, label: meta?.label ?? slot.label, used: 0, limit: 0, exhausted: false, cooldown: false }
+      cur.used += slot.used
+      cur.limit += slot.limit
+      if (isSlotCoolingDown(slot)) cur.cooldown = true
+      byModel.set(id, cur)
+    }
+  }
+  return Array.from(byModel.values())
+    .filter((r) => r.limit > 0 || r.used > 0)
+    .map((r) => ({
+      ...r,
+      pct: quotaPct(r.used, r.limit),
+      exhausted: r.limit > 0 && r.used >= r.limit,
+    }))
+})
+
+const quotaPillLabel = computed(() => {
+  const q = system.quotas
+  if (!q) return 'IA · n/d'
+  if (q.totalLimit > 0) return `IA ${q.totalUsed}/${q.totalLimit}`
+  return `IA ${q.totalUsed}`
+})
+
+const quotaDotClass = computed(() => {
+  const q = system.quotas
+  if (!q) return 'bg-muted-foreground/60'
+  if (q.exhaustedCount > 0 && q.totalLimit > 0 && q.totalUsed >= q.totalLimit) return 'bg-destructive'
+  if (q.cooldownCount > 0 || (q.totalLimit > 0 && q.totalUsed / q.totalLimit >= 0.8)) return 'bg-warning'
+  return 'bg-emerald-500'
+})
+
+const quotaPillClass = computed(() => {
+  const q = system.quotas
+  if (!q) return 'border-border bg-muted/30 text-muted-foreground hover:text-foreground'
+  if (q.exhaustedCount > 0 && q.totalLimit > 0 && q.totalUsed >= q.totalLimit) return 'border-destructive/40 bg-destructive/10 text-destructive'
+  if (q.cooldownCount > 0 || (q.totalLimit > 0 && q.totalUsed / q.totalLimit >= 0.8)) return 'border-warning/40 bg-warning/10 text-warning'
+  return 'border-border bg-muted/30 text-foreground hover:bg-muted/60'
+})
+
+onMounted(() => {
+  system.fetchQuotas()
+})
 
 function toggleWatch() {
   const ing = store.atelier.find(n => n.type === 'ingestion')

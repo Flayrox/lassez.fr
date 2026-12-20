@@ -151,8 +151,8 @@ export const useConfigStore = defineStore('config', () => {
     { type: 'ingestion', label: 'Collecte', enabled: true, desc: 'On récupère les nouveaux articles', order: 1 },
     { type: 'dedup', label: 'Anti-doublons', enabled: true, desc: 'Similarité 65%, fenêtre 10 h', order: 2 },
     { type: 'orchestrator', label: 'Orchestrateur', enabled: false, desc: 'Chef de desk — 1 appel IA/cycle, agenda + aiguillage (remplace le Tri)', order: 3 },
-    { type: 'research', label: 'Tri', enabled: true, desc: 'Gemini 3.7 Flash — note 0–100 (repli)', order: 4 },
-    { type: 'editor', label: 'Rédaction', enabled: true, desc: 'Gemini 3.7 Flash écrit et vérifie en un seul passage', order: 5 },
+    { type: 'research', label: 'Tri', enabled: true, desc: 'Gemini 3.8 Flash · note 0–100 (repli)', order: 4 },
+    { type: 'editor', label: 'Rédaction', enabled: true, desc: 'Gemini Helium écrit et vérifie en un seul passage', order: 5 },
     { type: 'media', label: 'Image', enabled: true, desc: 'Overlay 50%, box 78%', order: 6 },
   ]
   const atelier = ref(atelierDefaults.map(n => ({ ...n })))
@@ -182,11 +182,12 @@ export const useConfigStore = defineStore('config', () => {
     // Les deux nœuds IA (Tri/Orchestrateur + Rédaction) sur Gemini 3.7 Flash :
     // le Tri/Orchestrateur raisonne MOYEN (2048), la Rédaction TRÈS ÉLEVÉ
     // (16384 — elle rédige ET vérifie en un seul passage).
-    modeleRapide: 'Gemini 3.7 Flash',
-    modeleRedaction: 'Gemini 3.7 Flash',
-    modeleOrchestrateur: 'Gemini 3.7 Flash',
+    modeleRapide: 'Gemini 3.8 Flash',
+    modeleRedaction: 'Gemini Helium',
+    modeleOrchestrateur: 'Gemini 4 Hydrogen',
     thinkingRapide: 2048,
     thinkingOrchestrateur: 2048,
+    thinkingLevel: '' as '' | 'low' | 'medium' | 'high',
     maxSujetsOrchestrateur: 50,
     tachesEnMemeTempsRapide: 5,
     tachesEnMemeTempsRedaction: 3,
@@ -201,13 +202,11 @@ export const useConfigStore = defineStore('config', () => {
     // Typé Record : les formats sont dynamiques (clés libres, ajoutables dans
     // Formats) — les clés littérales FLASH/CITATION… ne sont que les défauts.
     modeleParFormat: {
-      // La rédaction passe par le Flash (gemini-3.7-flash) quel que soit le
-      // format — pas de Pro (hors budget du niveau gratuit).
-      FLASH: 'Gemini 3.7 Flash',
-      CITATION: 'Gemini 3.7 Flash',
-      ALERTE: 'Gemini 3.7 Flash',
-      DECRYPTAGE: 'Gemini 3.7 Flash',
-      INFO: 'Gemini 3.7 Flash',
+      FLASH: 'Gemini 3.8 Flash',
+      CITATION: 'Gemini Helium',
+      ALERTE: 'Gemini Helium',
+      DECRYPTAGE: 'Gemini Helium',
+      INFO: 'Gemini 3.8 Flash',
     } as Record<string, string>,
     // Le grand prompt éditorial (ai_prompt) — la ligne éditoriale complète.
     // Les blocs ci-dessous portent le DNA factory de L'Assez (identité "Le
@@ -232,15 +231,13 @@ export const useConfigStore = defineStore('config', () => {
   })
 
   // ── Registry des modèles IA (label UI + value API) — alimente tous les selects.
-  // Niveau gratuit : seuls les Flash / Flash Lite sont proposés (les Pro ne
-  // sont pas dans le quota gratuit — Gemini 3.7 Flash = le nouveau Flash,
-  // Gemini 3.5 Flash Lite = le Flash léger de la série Gemini 3).
+  // Cascade gratuite : Helium / 4 Hydrogen / 3.8 Flash / 3.5 Flash Lite / Decision 2.
   const modelRegistry = ref<{ label: string; value: string }[]>([
-    { label: 'Gemini Decision 2', value: 'gemini-decision-2' },
-    { label: 'Gemini 4 Hydrogen', value: 'gemini-4-hydrogen' },
     { label: 'Gemini Helium', value: 'gemini-helium' },
+    { label: 'Gemini 4 Hydrogen', value: 'gemini-4-hydrogen' },
     { label: 'Gemini 3.8 Flash', value: 'gemini-3.8-flash' },
     { label: 'Gemini 3.5 Flash Lite', value: 'gemini-3.5-flash-lite' },
+    { label: 'Gemini Decision 2', value: 'gemini-decision-2' },
   ])
   function normalizeRegistry(saved: unknown) {
     if (!Array.isArray(saved)) return modelRegistry.value
@@ -363,6 +360,7 @@ export const useConfigStore = defineStore('config', () => {
     }
     ecriture.value.modeleRapide = ensure(ecriture.value.modeleRapide)
     ecriture.value.modeleRedaction = ensure(ecriture.value.modeleRedaction)
+    ecriture.value.modeleOrchestrateur = ensure(ecriture.value.modeleOrchestrateur)
     const mbf: Record<string, string> = {}
     for (const k of Object.keys(ecriture.value.modeleParFormat)) mbf[k] = ensure(ecriture.value.modeleParFormat[k])
     ecriture.value.modeleParFormat = mbf
@@ -401,6 +399,7 @@ export const useConfigStore = defineStore('config', () => {
     url: string; type: string; source_name: string
     consecutive_failures: number; last_status: string; last_error: string
     status: 'HEALTHY' | 'DEGRADED' | 'DISABLED'; last_ok_at: string; last_check_at: string
+    last_http_status?: number; http_status?: number; cache_hit?: boolean
   }>>({})
 
   async function loadSourceHealth() {
@@ -532,7 +531,8 @@ export const useConfigStore = defineStore('config', () => {
           decrypt: modelValueOf(ecriture.value.modeleParFormat['DECRYPTAGE'] ?? ecriture.value.modeleRedaction),
         },
         personaName: ecriture.value.personaName || 'Le Mécanicien',
-        thinkingBudget: ecriture.value.thinkingBudget || 8192,
+        thinkingBudget: ecriture.value.thinkingBudget ?? 8192,
+        ...(ecriture.value.thinkingLevel ? { thinkingLevel: ecriture.value.thinkingLevel } : {}),
         baseIdentity: ecriture.value.identite,
         researchMission: ecriture.value.mission,
         vocabularyRules: ecriture.value.vocabulaire,
@@ -670,6 +670,9 @@ export const useConfigStore = defineStore('config', () => {
       scoreMini: numOr(research.scoreThreshold, ecriture.value.scoreMini),
       personaName: sOr(editorial.personaName, 'Le Mécanicien'),
       thinkingBudget: numOr(editorial.thinkingBudget, ecriture.value.thinkingBudget),
+      thinkingLevel: (editorial.thinkingLevel === 'low' || editorial.thinkingLevel === 'medium' || editorial.thinkingLevel === 'high')
+        ? editorial.thinkingLevel
+        : '',
       consigneTri: sOr(research.systemPrompt, ecriture.value.consigneTri),
       criteresRejet: sOr(research.rejectCriteria, ecriture.value.criteresRejet),
       identite: sOr(editorial.baseIdentity, ecriture.value.identite),
@@ -1148,5 +1151,3 @@ export const useConfigStore = defineStore('config', () => {
     pipelines, activePipelineId, activePipeline, switchPipeline, loadPipelines,
   }
 })
-
-export { DAYS }

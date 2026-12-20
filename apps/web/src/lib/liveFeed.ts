@@ -50,18 +50,53 @@ function isSafeHttpUrl(raw: unknown): string | undefined {
   }
 }
 
+function stripEditorialEmojis(input: string): string {
+  return input
+    .replace(/\p{Extended_Pictographic}/gu, '')
+    .replace(/[\u{1F1E6}-\u{1F1FF}]/gu, '')
+    .replace(/[\uFE0E\uFE0F\u200D]/g, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/ *\n */g, '\n')
+    .trim();
+}
+
+function cleanWireTitle(raw: string): string {
+  return stripEditorialEmojis(stripHtml(raw))
+    .replace(/^[\s|:\-–—]+/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function cleanWireBody(raw: string): string {
+  const withoutTags = raw
+    .replace(/<\s*br\s*\/?>/gi, '\n')
+    .replace(/<\/\s*p\s*>/gi, '\n\n')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'");
+  return stripEditorialEmojis(withoutTags)
+    // Retire les préfixes réseaux sociaux redondants avec le label éditorial du site
+    .replace(/^(?:ALERTE\s+(?:INFO|G[ÉE]N[ÉE]RALE)\s*!?\s*[:|\-–—]?\s*)+/i, '')
+    .replace(/^(?:FLASH(?:\s+INFO)?\s*[|:\-–—]\s*)+/i, '')
+    .replace(/^(?:INFO\s*[:|\-–—]\s*)+/i, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 function normalizeLiveItem(raw: unknown, index: number): LiveFeedItem | null {
   if (!raw || typeof raw !== 'object') return null;
   const row = raw as Record<string, unknown>;
 
   const rawTitle =
     row.title ?? row.headline ?? row.subject ?? row.label ?? '';
-  const title = stripHtml(typeof rawTitle === 'string' ? rawTitle : '');
+  const title = cleanWireTitle(typeof rawTitle === 'string' ? rawTitle : '');
   if (!title) return null;
 
   const rawSummary =
     row.summary ?? row.body ?? row.excerpt ?? row.content ?? row.description ?? '';
-  const summary = stripHtml(typeof rawSummary === 'string' ? rawSummary : '').slice(0, 320);
+  const summary = cleanWireBody(typeof rawSummary === 'string' ? rawSummary : '');
 
   const rawCategory =
     row.category ?? row.taxonomy ?? row.topic ?? row.rubrique ?? row.section ?? row.tag ?? '';

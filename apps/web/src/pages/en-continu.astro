@@ -1,0 +1,121 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import {
+  formatFrenchWireTime,
+  formatRelativeFrenchTime,
+  getLiveFeed,
+} from '@/lib/liveFeed';
+
+const liveItems = await getLiveFeed(30);
+
+const pageLd = {
+  '@context': 'https://schema.org',
+  '@type': 'CollectionPage',
+  name: "En continu | L'Assez",
+  description: "Fil d'actualité en continu de la rédaction de L'Assez.",
+  url: 'https://lassez.fr/en-continu',
+  inLanguage: 'fr-FR',
+};
+---
+
+<BaseLayout
+  title="En continu | L'Assez"
+  description="Fil d'actualité et signaux vérifiés suivis en continu par la rédaction de L'Assez."
+  extraJsonLd={[pageLd]}
+>
+  <div class="max-w-[1040px] mx-auto px-5 sm:px-8 pt-8 pb-20 space-y-10">
+    <header class="border-b-2 border-[#0B0B0D] pb-6 space-y-3">
+      <a
+        href="/"
+        class="inline-block text-xs font-bold text-[#C81700] hover:underline underline-offset-4 lassez-focus"
+      >
+        Retour à la une
+      </a>
+      <h1 class="font-display font-black text-4xl sm:text-5xl tracking-[-0.03em] leading-[1.05] text-[#0B0B0D]">
+        En continu
+      </h1>
+      <p class="text-sm sm:text-base text-[#45454B] max-w-2xl leading-relaxed">
+        Dépêches, recoupements et signaux suivis par la rédaction au fil de la journée.
+      </p>
+    </header>
+
+    {liveItems.length > 0 ? (
+      <ol class="divide-y divide-[#0B0B0D]/15 border-b border-[#0B0B0D]/15">
+        {liveItems.map((item) => {
+          const exactTime = formatFrenchWireTime(item.publishedAt);
+          const relTime = formatRelativeFrenchTime(item.publishedAt);
+          return (
+            <li
+              id={item.id}
+              class="py-6 grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-8 scroll-mt-24"
+            >
+              <div class="md:col-span-3 space-y-1 text-xs">
+                <p class="font-bold text-[#C81700]">{item.category}</p>
+                {relTime && (
+                  <p class="font-semibold text-[#0B0B0D] tabular-nums">
+                    {relTime}
+                  </p>
+                )}
+                {exactTime && (
+                  <p class="text-[#45454B] tabular-nums">{exactTime}</p>
+                )}
+                {item.sourceCount > 1 && (
+                  <p class="text-[#45454B] tabular-nums pt-0.5">
+                    {item.sourceCount} sources
+                  </p>
+                )}
+              </div>
+
+              <div class="md:col-span-9 space-y-2">
+                <h2 class="font-display font-bold text-xl sm:text-2xl leading-snug tracking-[-0.02em] text-[#0B0B0D]">
+                  {item.title}
+                </h2>
+                {item.summary && (
+                  <p class="text-sm sm:text-base leading-relaxed text-[#45454B]">
+                    {item.summary}
+                  </p>
+                )}
+                {(item.url || item.sourceName) && (
+                  <div class="pt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                    {item.sourceName && (
+                      <span class="font-medium text-[#45454B]">
+                        {item.sourceName}
+                      </span>
+                    )}
+                    {item.url && (
+                      <a
+                        href={item.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="font-bold text-[#C81700] hover:underline underline-offset-4 lassez-focus"
+                      >
+                        Lire la source
+                      </a>
+                    )}
+                  </div>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    ) : (
+      <div class="bg-[#EDEBE4] p-8 sm:p-10 space-y-3 border-l-4 border-[#FF1E00]">
+        <h2 class="font-display font-black text-2xl tracking-[-0.02em] text-[#0B0B0D]">
+          Aucun signal disponible pour le moment
+        </h2>
+        <p class="text-sm text-[#45454B] leading-relaxed max-w-xl">
+          Le fil en continu se remplit dès que de nouvelles dépêches vérifiées sont transmises. Vous pouvez consulter les dernières enquêtes depuis la une.
+        </p>
+        <div class="pt-2">
+          <a
+            href="/"
+            class="inline-block text-xs font-bold text-[#C81700] hover:underline underline-offset-4 lassez-focus"
+          >
+            Revenir à la une
+          </a>
+        </div>
+      </div>
+    )}
+  </div>
+</BaseLayout>

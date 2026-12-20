@@ -8,7 +8,27 @@ import {
   useHoverCover,
 } from '@/components/lassez/HoverCoverPreview';
 import type { Post, SupportConfig } from '@/lib/types';
+import type { LiveFeedItem } from '@/lib/liveFeed';
 import { getArticleUrl } from '@/lib/getArticleUrl';
+
+function formatSignalTime(iso?: string | null): string {
+  if (!iso) return 'À l’instant';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const diffMin = Math.floor((Date.now() - date.getTime()) / 60_000);
+  if (diffMin < 1) return 'À l’instant';
+  if (diffMin < 60) return `Il y a ${diffMin} min`;
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) return `Il y a ${diffHours} h`;
+  try {
+    return new Intl.DateTimeFormat('fr-FR', {
+      day: 'numeric',
+      month: 'short',
+    }).format(date);
+  } catch {
+    return '';
+  }
+}
 import {
   DEFAULT_FALLBACK_IMAGE,
   formatFrenchDate,
@@ -163,10 +183,12 @@ function MoreArticleRow({ post, index }: { post: Post; index: number }) {
 
 export function SiteHomeIsland({
   posts,
+  liveItems = [],
   featuredCategory = null,
   support = null,
 }: {
   posts: Post[];
+  liveItems?: LiveFeedItem[];
   featuredCategory?: { name: string; slug: string } | null;
   support?: SupportConfig | null;
 }) {
@@ -200,17 +222,29 @@ export function SiteHomeIsland({
     };
   });
 
-  const continuousItems = posts.slice(3, 8).map((p) => {
-    const cat = getPrimaryCategory(p);
-    return {
-      key: String(p.id),
-      category: cat ? cat.name : 'En continu',
-      meta: formatFrenchShortDate(p.publishedAt || p.createdAt),
-      title: p.title,
-      summary: p.excerpt ? stripHtml(p.excerpt).slice(0, 120) : '',
-      href: getArticleUrl(p),
-    };
-  });
+  const hasLiveSignals = liveItems.length > 0;
+  const continuousItems = hasLiveSignals
+    ? liveItems.map((item) => ({
+        key: item.id,
+        category: item.category || 'En continu',
+        meta: formatSignalTime(item.publishedAt),
+        title: item.title,
+        summary: item.summary ? item.summary.slice(0, 120) : '',
+        sourceCount: item.sourceCount > 1 ? item.sourceCount : 0,
+        href: `/en-continu#${encodeURIComponent(item.id)}`,
+      }))
+    : posts.slice(3, 8).map((p) => {
+        const cat = getPrimaryCategory(p);
+        return {
+          key: String(p.id),
+          category: cat ? cat.name : 'En continu',
+          meta: formatFrenchShortDate(p.publishedAt || p.createdAt),
+          title: p.title,
+          summary: p.excerpt ? stripHtml(p.excerpt).slice(0, 120) : '',
+          sourceCount: 0,
+          href: getArticleUrl(p),
+        };
+      });
 
   const lowerInvestigations = posts.length > 8 ? posts.slice(8, 11) : [];
   const archiveRows = posts.length > 11 ? posts.slice(11, 19) : [];
@@ -233,10 +267,16 @@ export function SiteHomeIsland({
         )}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
           <div className="order-2 lg:order-1 lg:col-span-3 space-y-4">
-            <div className="pb-2.5 border-b-2 border-[#0B0B0D]">
+            <div className="pb-2.5 border-b-2 border-[#0B0B0D] flex items-baseline justify-between gap-2">
               <h2 className="font-display font-black text-lg tracking-[-0.02em]">
                 En continu
               </h2>
+              <a
+                href="/en-continu"
+                className="text-xs font-bold text-[#C81700] hover:underline underline-offset-4 lassez-focus"
+              >
+                Tout voir
+              </a>
             </div>
 
             <div className="divide-y divide-[#0B0B0D]/15">
@@ -247,9 +287,11 @@ export function SiteHomeIsland({
                     href={item.href}
                     className="block py-3.5 group space-y-1 lassez-focus"
                   >
-                    <div className="flex items-center justify-between text-xs font-semibold">
-                      <span className="text-[#C81700]">{item.category}</span>
-                      <span className="text-[#45454B] tabular-nums">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-bold text-[#C81700]">
+                        {item.category}
+                      </span>
+                      <span className="text-[#45454B] font-medium tabular-nums shrink-0">
                         {item.meta}
                       </span>
                     </div>
@@ -259,6 +301,11 @@ export function SiteHomeIsland({
                     {item.summary && (
                       <p className="text-sm leading-relaxed text-[#45454B] line-clamp-2">
                         {item.summary}
+                      </p>
+                    )}
+                    {item.sourceCount > 1 && (
+                      <p className="text-xs font-medium text-[#45454B] tabular-nums pt-0.5">
+                        {item.sourceCount} sources
                       </p>
                     )}
                   </a>

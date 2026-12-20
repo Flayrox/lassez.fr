@@ -1,0 +1,190 @@
+import { getEnv } from './env';
+import { formatCategoryLabel, stripHtml } from './site-helpers';
+
+export interface LiveFeedItem {
+  id: string;
+  title: string;
+  summary: string;
+  category: string;
+  publishedAt: string;
+  sourceCount: number;
+  sourceName?: string;
+  url?: string;
+}
+
+const REQUEST_TIMEOUT_MS = 2500;
+const DEFAULT_DAEMON_URL = 'http://127.0.0.1:4406';
+
+function resolveDaemonBaseUrl(): string {
+  const settingsUrl = getEnv('LASSEZ_SETTINGS_URL', '').trim();
+  if (settingsUrl) {
+    try {
+      return new URL(settingsUrl).origin;
+    } catch {
+      // Fallback below
+    }
+  }
+  const daemonUrl = getEnv('DAEMON_API_URL', '').trim().replace(/\/+$/, '');
+  if (daemonUrl) {
+    try {
+      return new URL(daemonUrl).origin;
+    } catch {
+      // Fallback below
+    }
+  }
+  return DEFAULT_DAEMON_URL;
+}
+
+function isSafeHttpUrl(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const clean = raw.trim();
+  if (!clean) return undefined;
+  try {
+    const parsed = new URL(clean);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function normalizeLiveItem(raw: unknown, index: number): LiveFeedItem | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const row = raw as Record<string, unknown>;
+
+  const rawTitle =
+    row.title ?? row.headline ?? row.subject ?? row.label ?? '';
+  const title = stripHtml(typeof rawTitle === 'string' ? rawTitle : '');
+  if (!title) return null;
+
+  const rawSummary =
+    row.summary ?? row.body ?? row.excerpt ?? row.content ?? row.description ?? '';
+  const summary = stripHtml(typeof rawSummary === 'string' ? rawSummary : '').slice(0, 320);
+
+  const rawCategory =
+    row.category ?? row.taxonomy ?? row.topic ?? row.rubrique ?? row.section ?? row.tag ?? '';
+  const category = formatCategoryLabel(
+    typeof rawCategory === 'string' ? rawCategory : '',
+    typeof rawCategory === 'string' && rawCategory.trim() ? rawCategory.trim() : 'En continu'
+  );
+
+  const rawPublished =
+    row.publishedAt ??
+    row.published_at ??
+    row.createdAt ??
+    row.created_at ??
+    row.updatedAt ??
+    row.updated_at ??
+    row.timestamp ??
+    '';
+  const publishedAt = typeof rawPublished === 'string' ? rawPublished : '';
+
+  const rawSourceCount =
+    row.sourceCount ?? row.source_count ?? row.sources_count ?? row.cluster_size;
+  let sourceCount = 1;
+  if (typeof rawSourceCount === 'number' && Number.isFinite(rawSourceCount) && rawSourceCount > 0) {
+    sourceCount = Math.floor(rawSourceCount);
+  } else if (Array.isArray(row.sources) && row.sources.length > 0) {
+    sourceCount = row.sources.length;
+  }
+
+  const rawSourceName = row.sourceName ?? row.source_name ?? row.source ?? '';
+  const sourceName =
+    typeof rawSourceName === 'string' && rawSourceName.trim()
+      ? rawSourceName.trim()
+      : undefined;
+
+  const url = isSafeHttpUrl(row.url ?? row.link ?? row.sourceUrl ?? row.source_url);
+  const id = String(row.id ?? row.signal_id ?? row.slug ?? `signal-${index}`);
+
+  return {
+    id,
+    title,
+    summary,
+    category,
+    publishedAt,
+    sourceCount,
+    sourceName,
+    url,
+  };
+}
+
+export async function getLiveFeed(limit = 6): Promise<LiveFeedItem[]> {
+  const safeLimit = Math.max(1, Math.min(100, Math.floor(limit)));
+  const baseUrl = resolveDaemonBaseUrl();
+  const endpoint = `${baseUrl}/api/site/live-feed?limit=${safeLimit}`;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  try {
+    const res = await fetch(endpoint, {
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) return [];
+
+    const payload: unknown = await res.json();
+    let list: unknown[] = [];
+    if (Array.isArray(payload)) {
+      list = payload;
+    } else if (payload && typeof payload === 'object') {
+      const obj = payload as Record<string, unknown>;
+      if (Array.isArray(obj.items)) list = obj.items;
+      else if (Array.isArray(obj.signals)) list = obj.signals;
+      else if (Array.isArray(obj.docs)) list = obj.docs;
+      else if (Array.isArray(obj.data)) list = obj.data;
+    }
+
+    return list
+      .map((entry, idx) => normalizeLiveItem(entry, idx))
+      .filter((entry): entry is LiveFeedItem => entry !== null)
+      .slice(0, safeLimit);
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export function formatRelativeFrenchTime(iso?: string | null): string {
+  if (!iso) return 'À l’instant';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+
+  const diffMs = Date.now() - date.getTime();
+  const diffMin = Math.floor(diffMs / 60_000);
+
+  if (diffMin < 1) return 'À l’instant';
+  if (diffMin < 60) return `Il y a ${diffMin} min`;
+
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) return `Il y a ${diffHours} h`;
+
+  try {
+    return new Intl.DateTimeFormat('fr-FR', {
+      day: 'numeric',
+      month: 'short',
+    }).format(date);
+  } catch {
+    return '';
+  }
+}
+
+export function formatFrenchWireTime(iso?: string | null): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  try {
+    return new Intl.DateTimeFormat('fr-FR', {
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(date);
+  } catch {
+    return '';
+  }
+}

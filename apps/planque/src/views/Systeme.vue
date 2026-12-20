@@ -245,6 +245,90 @@
         </p>
       </section>
 
+      <!-- Pool de clés Gemini -->
+      <section class="space-y-3 border-t border-border/60 pt-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Pool de clés Gemini</h2>
+            <p class="text-[11px] text-muted-foreground">{{ poolCapacityLabel }}</p>
+          </div>
+          <Button variant="ghost" size="sm" class="h-7 text-xs" :disabled="geminiPoolLoading" @click="fetchGeminiKeyPool">
+            <RefreshCwIcon class="size-3" :class="geminiPoolLoading ? 'animate-spin' : ''" />
+            Actualiser
+          </Button>
+        </div>
+
+        <div v-if="geminiKeyPool.length > 0" class="divide-y divide-border/60 border-y border-border/60">
+          <div
+            v-for="item in geminiKeyPool"
+            :key="`${item.source}-${item.index}`"
+            class="flex items-center justify-between gap-3 py-2"
+          >
+            <div class="flex min-w-0 items-center gap-2">
+              <span class="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
+                #{{ item.index }}
+              </span>
+              <span class="truncate font-mono text-xs text-foreground">{{ item.masked }}</span>
+              <span
+                class="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium"
+                :class="item.source === 'env'
+                  ? 'border-border/80 bg-muted/40 text-muted-foreground'
+                  : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'"
+              >
+                {{ item.source === 'env' ? 'ENV' : 'Studio' }}
+              </span>
+            </div>
+            <Button
+              v-if="item.removable"
+              variant="ghost"
+              size="sm"
+              class="h-7 shrink-0 px-2 text-xs text-muted-foreground hover:text-destructive"
+              :disabled="removingKeyIndex === item.index"
+              @click="removeGeminiKey(item.index)"
+            >
+              {{ removingKeyIndex === item.index ? 'Retrait…' : 'Retirer' }}
+            </Button>
+          </div>
+        </div>
+        <p v-else class="rounded-md border border-border/70 px-3 py-2 text-xs text-muted-foreground">
+          {{ geminiPoolError ? `Impossible de lire le pool (${geminiPoolError}).` : (geminiPoolLoading ? 'Chargement du pool…' : 'Aucune clé Gemini active dans le pool.') }}
+        </p>
+
+        <form class="flex flex-wrap items-center gap-2" @submit.prevent="addGeminiKey">
+          <Input
+            v-model="newGeminiKey"
+            type="password"
+            autocomplete="off"
+            class="h-8 min-w-[220px] flex-1 font-mono text-xs"
+            placeholder="Nouvelle clé API Gemini (AQ.… ou AIza…)"
+            :disabled="addingKey"
+          />
+          <Button
+            type="submit"
+            variant="outline"
+            size="sm"
+            class="h-8 text-xs"
+            :disabled="addingKey || !newGeminiKey.trim()"
+          >
+            {{ addingKey ? 'Ajout…' : 'Ajouter' }}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            class="h-8 text-xs"
+            :disabled="poolTesting || geminiKeyPool.length === 0"
+            @click="testGeminiPool"
+          >
+            <RefreshCwIcon class="size-3" :class="poolTesting ? 'animate-spin' : ''" />
+            {{ poolTesting ? 'Test…' : 'Tester le pool' }}
+          </Button>
+        </form>
+        <p v-if="poolTestResult" class="text-xs" :class="poolTestResult.ok ? 'text-emerald-400' : 'text-destructive'">
+          {{ poolTestResult.ok ? `OK · ${poolTestResult.latencyMs} ms · ${poolTestResult.model || 'gemini-3.5-flash-lite'}` : poolTestResult.error }}
+        </p>
+      </section>
+
       <!-- Jeton d'authentification daemon (localStorage) -->
       <section class="space-y-2 border-t border-border/60 pt-4">
         <div class="flex flex-wrap items-end gap-2">
@@ -419,6 +503,7 @@ const daemonTokenInput = ref(getStoredDaemonToken())
 onMounted(() => {
   system.fetchHealth()
   system.fetchQuotas()
+  fetchGeminiKeyPool()
 })
 
 const resetCountdown = computed(() => formatPTResetCountdown(system.quotas?.resetAtPT ?? null))
@@ -471,6 +556,7 @@ function saveDaemonToken() {
   toast.success('Token daemon enregistré localement')
   system.fetchHealth()
   system.fetchQuotas()
+  fetchGeminiKeyPool()
 }
 
 function clearDaemonToken() {
@@ -480,7 +566,7 @@ function clearDaemonToken() {
 }
 
 async function refresh() {
-  await Promise.all([system.fetchHealth(), system.fetchQuotas()])
+  await Promise.all([system.fetchHealth(), system.fetchQuotas(), fetchGeminiKeyPool()])
 }
 async function scan() {
   try {
@@ -506,6 +592,124 @@ function statusLabel(b: { status: string; lastRun?: string; errors?: number }): 
     case 'warning': return `Échec (${b.errors ?? 1})`
     case 'danger': return `Panne (${b.errors ?? 3})`
     default: return 'Jamais exécuté'
+  }
+}
+
+interface GeminiKeyPoolItem {
+  index: number
+  masked: string
+  source: 'env' | 'secrets'
+  removable: boolean
+}
+
+const geminiKeyPool = ref<GeminiKeyPoolItem[]>([])
+const geminiPoolLoading = ref(false)
+const geminiPoolError = ref<string | null>(null)
+const newGeminiKey = ref('')
+const addingKey = ref(false)
+const removingKeyIndex = ref<number | null>(null)
+const poolTesting = ref(false)
+const poolTestResult = ref<{ ok: boolean; error?: string; latencyMs?: number; model?: string } | null>(null)
+
+const poolCapacityLabel = computed(() => {
+  const n = geminiKeyPool.value.length
+  if (n === 0) return 'Aucune clé active · 0 article/jour (Helium → Hydrogen → 3.8 Flash)'
+  const plural = n > 1 ? 's' : ''
+  return `${n} clé${plural} active${plural} · ${n} × 60 articles/jour (Helium → Hydrogen → 3.8 Flash)`
+})
+
+async function extractApiError(res: Response): Promise<string> {
+  try {
+    const text = await res.text()
+    if (!text) return `HTTP ${res.status}`
+    const parsed = JSON.parse(text)
+    if (typeof parsed?.error === 'string' && parsed.error) return parsed.error
+    if (typeof parsed?.message === 'string' && parsed.message) return parsed.message
+  } catch {
+    // ignore parse failure
+  }
+  return `HTTP ${res.status}`
+}
+
+async function fetchGeminiKeyPool() {
+  geminiPoolLoading.value = true
+  geminiPoolError.value = null
+  try {
+    const res = await api('/api/secrets')
+    if (!res.ok) throw new Error(await extractApiError(res))
+    const data = await res.json()
+    const raw = Array.isArray(data?.geminiKeyPool) ? data.geminiKeyPool : []
+    geminiKeyPool.value = raw.filter(
+      (k: any): k is GeminiKeyPoolItem =>
+        typeof k?.index === 'number' &&
+        typeof k?.masked === 'string' &&
+        (k?.source === 'env' || k?.source === 'secrets') &&
+        typeof k?.removable === 'boolean',
+    )
+  } catch (e: any) {
+    geminiPoolError.value = e?.message || 'Erreur réseau'
+  } finally {
+    geminiPoolLoading.value = false
+  }
+}
+
+async function addGeminiKey() {
+  const key = newGeminiKey.value.trim()
+  if (!key) return
+  addingKey.value = true
+  try {
+    const res = await api('/api/secrets', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ addGeminiApiKey: key }),
+    })
+    if (!res.ok) throw new Error(await extractApiError(res))
+    newGeminiKey.value = ''
+    await Promise.all([fetchGeminiKeyPool(), system.fetchQuotas()])
+    toast.success('Clé Gemini ajoutée au pool')
+  } catch (e: any) {
+    toast.error(e?.message || 'Clé refusée')
+  } finally {
+    addingKey.value = false
+  }
+}
+
+async function removeGeminiKey(index: number) {
+  removingKeyIndex.value = index
+  try {
+    const res = await api('/api/secrets', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ removeGeminiApiKeyIndex: index }),
+    })
+    if (!res.ok) throw new Error(await extractApiError(res))
+    await Promise.all([fetchGeminiKeyPool(), system.fetchQuotas()])
+    toast.success(`Clé #${index} retirée du pool`)
+  } catch (e: any) {
+    toast.error(e?.message || 'Impossible de retirer la clé')
+  } finally {
+    removingKeyIndex.value = null
+  }
+}
+
+async function testGeminiPool() {
+  poolTesting.value = true
+  poolTestResult.value = null
+  try {
+    const res = await api('/api/gemini/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: 'gemini-3.5-flash-lite' }),
+    })
+    const data = await res.json()
+    poolTestResult.value = data
+    if (data?.ok) toast.success(`Pool OK · ${data.latencyMs} ms · ${data.model || 'gemini-3.5-flash-lite'}`)
+    else toast.error(data?.error ?? 'Échec du test du pool')
+  } catch (e: any) {
+    poolTestResult.value = { ok: false, error: e?.message || String(e) }
+    toast.error(poolTestResult.value.error ?? 'Échec du test du pool')
+  } finally {
+    poolTesting.value = false
   }
 }
 

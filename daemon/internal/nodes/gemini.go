@@ -4,12 +4,35 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/Flayrox/lassez.fr/daemon/internal/config"
+	"gopkg.in/yaml.v3"
 )
+
+var (
+	secretsFileMu sync.RWMutex
+	secretsFile   string
+)
+
+// SetSecretsFile indique à nodes le chemin exact de .secrets.yaml géré par l'API.
+func SetSecretsFile(path string) {
+	secretsFileMu.Lock()
+	secretsFile = strings.TrimSpace(path)
+	secretsFileMu.Unlock()
+}
+
+// MaskAPIKey masque une clé API pour l'affichage (jamais de clé brute exposée).
+func MaskAPIKey(key string) string {
+	k := strings.TrimSpace(key)
+	if len(k) <= 10 {
+		return "***"
+	}
+	return k[:6] + "..." + k[len(k)-4:]
+}
 
 // NamedAPIKey associe une clé Gemini à son numéro (1, 2, 3, 4...).
 type NamedAPIKey struct {
@@ -32,11 +55,95 @@ func envGeminiKeyPool() []NamedAPIKey {
 	return pool
 }
 
-// GeminiAPIKeyPool retourne toutes les clés numérotées GEMINI_API_KEY_1..20
-// dans l'ordre, dédupliquées. En l'absence de pool numéroté, retombe sur
+// secretsGeminiKeyPool lit la liste geminiApiKeys depuis resolver.Settings()
+// (si présente) ou directement depuis .secrets.yaml (sans jamais logger les clés).
+func secretsGeminiKeyPool(resolver *config.Resolver) []string {
+	if resolver != nil {
+		if settings, err := resolver.Settings(); err == nil && settings != nil {
+			if raw, ok := settings["geminiApiKeys"]; ok && raw != nil {
+				if keys := extractStringSlice(raw); len(keys) > 0 {
+					return keys
+				}
+			}
+		}
+	}
+	secretsFileMu.RLock()
+	path := secretsFile
+	secretsFileMu.RUnlock()
+	candidates := make([]string, 0, 3)
+	if path != "" {
+		candidates = append(candidates, path)
+	}
+	candidates = append(candidates,
+		filepath.Join("config", ".secrets.yaml"),
+		filepath.Join("daemon", "config", ".secrets.yaml"),
+	)
+	for _, p := range candidates {
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		var doc struct {
+			GeminiAPIKeys []string `yaml:"geminiApiKeys"`
+		}
+		if err := yaml.Unmarshal(raw, &doc); err != nil {
+			continue
+		}
+		if keys := extractStringSlice(doc.GeminiAPIKeys); len(keys) > 0 {
+			return keys
+		}
+	}
+	return nil
+}
+
+func extractStringSlice(v any) []string {
+	out := make([]string, 0)
+	seen := map[string]bool{}
+	add := func(s string) {
+		k := strings.TrimSpace(s)
+		if k == "" || seen[k] {
+			return
+		}
+		seen[k] = true
+		out = append(out, k)
+	}
+	switch t := v.(type) {
+	case []string:
+		for _, s := range t {
+			add(s)
+		}
+	case []any:
+		for _, item := range t {
+			if s, ok := item.(string); ok {
+				add(s)
+			}
+		}
+	}
+	return out
+}
+
+// GeminiAPIKeyPool retourne toutes les clés Gemini disponibles en fusionnant
+// GEMINI_API_KEY_1..20 et geminiApiKeys (.secrets.yaml / settings), dédupliquées
+// et indexées séquentiellement 1..N. En l'absence de pool, retombe sur
 // GeminiAPIKey comme clé #1.
 func GeminiAPIKeyPool(resolver *config.Resolver, nodeType string) []NamedAPIKey {
-	if pool := envGeminiKeyPool(); len(pool) > 0 {
+	seen := map[string]bool{}
+	pool := make([]NamedAPIKey, 0, 8)
+	appendKey := func(k string) {
+		k = strings.TrimSpace(k)
+		if k == "" || seen[k] {
+			return
+		}
+		seen[k] = true
+		pool = append(pool, NamedAPIKey{Index: len(pool) + 1, Key: k})
+	}
+	for _, entry := range envGeminiKeyPool() {
+		appendKey(entry.Key)
+	}
+	for _, k := range secretsGeminiKeyPool(resolver) {
+		appendKey(k)
+	}
+	if len(pool) > 0 {
 		return pool
 	}
 	if single := strings.TrimSpace(GeminiAPIKey(resolver, nodeType)); single != "" {

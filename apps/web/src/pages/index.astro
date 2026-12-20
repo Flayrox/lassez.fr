@@ -2,9 +2,13 @@
 import BaseLayout from '@/layouts/BaseLayout.astro';
 import { SiteHomeIsland } from '@/components/site/SiteHomeIsland';
 import { getPublicPosts } from '@/lib/qoe';
+import { getLiveFeed } from '@/lib/liveFeed';
 import { getArticleUrl } from '@/lib/getArticleUrl';
 
-const postsRes = await getPublicPosts({ limit: 16 });
+const [postsRes, liveItems] = await Promise.all([
+  getPublicPosts({ limit: 16 }),
+  getLiveFeed(6),
+]);
 const featuredSlugs = Astro.locals.settings?.featuredSlugs ?? [];
 const featuredCategorySlug = (Astro.locals.settings?.featuredCategorySlug ?? '').trim().toLowerCase();
 const orderedDocs = [...postsRes.docs];
@@ -54,6 +58,7 @@ const homeLd = {
   <SiteHomeIsland
     client:load
     posts={orderedDocs}
+    liveItems={liveItems}
     featuredCategory={featuredCategory ? { name: featuredCategory.name, slug: featuredCategory.slug } : null}
     support={Astro.locals.settings?.support ?? null}
   />

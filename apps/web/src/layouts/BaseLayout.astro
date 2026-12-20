@@ -1,4 +1,5 @@
 ---
+import { ClientRouter } from 'astro:transitions';
 import '../styles/global.css';
 import { SiteHeader } from '@/components/site/SiteHeader';
 import { SiteFooter } from '@/components/site/SiteFooter';
@@ -98,6 +99,7 @@ const websiteJsonLd = {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <ClientRouter />
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={resolvedCanonical} />
@@ -159,6 +161,18 @@ const websiteJsonLd = {
     {extraJsonLd.map((ld) => (
       <script type="application/ld+json" set:html={serializeJsonLd(ld)} />
     ))}
+    <style is:global>
+      ::view-transition-old(root),
+      ::view-transition-new(root) {
+        animation-duration: 120ms;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        ::view-transition-old(root),
+        ::view-transition-new(root) {
+          animation-duration: 0ms;
+        }
+      }
+    </style>
   </head>
   <body class="min-h-screen flex flex-col bg-[#FAF9F6] text-[#0B0B0D] font-body antialiased overflow-x-clip">
     {showBanner && settings.banner && (
@@ -176,6 +190,7 @@ const websiteJsonLd = {
     {!minimalLayout && (
       <SiteHeader
         client:load
+        transition:persist="lassez-header"
         pathname={pathname}
         categories={categories}
         latestActus={latestActus}

@@ -47,6 +47,7 @@ export function SiteHeader({
   const mobileCloseBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const [dateShort, setDateShort] = useState('');
+  const [currentPath, setCurrentPath] = useState(pathname);
   const [isPinned, setIsPinned] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
@@ -79,9 +80,24 @@ export function SiteHeader({
     ];
   }, [categories, headerNav]);
 
-  const isHome = pathname === '/';
-  const isSoutenir = pathname === '/soutenir';
+  const isHome = currentPath === '/';
+  const isSoutenir = currentPath === '/soutenir';
   const showDropTab = !isSoutenir && (!isHome || isScrolled);
+
+  useEffect(() => {
+    const syncNavigation = () => {
+      setCurrentPath(window.location.pathname);
+      setMobileMenuOpen(false);
+      setSearchOpen(false);
+    };
+    setCurrentPath(window.location.pathname);
+    document.addEventListener('astro:page-load', syncNavigation);
+    document.addEventListener('astro:after-swap', syncNavigation);
+    return () => {
+      document.removeEventListener('astro:page-load', syncNavigation);
+      document.removeEventListener('astro:after-swap', syncNavigation);
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -153,8 +169,8 @@ export function SiteHeader({
   }, [mobileMenuOpen]);
 
   const isNavActive = (entry: NavEntry) => {
-    if (entry.href === '/') return pathname === '/';
-    return pathname === entry.href || pathname.startsWith(`${entry.href}/`);
+    if (entry.href === '/') return currentPath === '/';
+    return currentPath === entry.href || currentPath.startsWith(`${entry.href}/`);
   };
 
   return (
@@ -254,6 +270,7 @@ export function SiteHeader({
                     <a
                       key={entry.key}
                       href={entry.href}
+                      onClick={() => setMobileMenuOpen(false)}
                       aria-current={active ? 'page' : undefined}
                       className={`group relative h-full inline-flex items-center px-0.5 font-semibold tracking-[-0.01em] snap-settle-type cursor-pointer whitespace-nowrap lassez-focus ${
                         isScrolled
@@ -409,6 +426,7 @@ export function SiteHeader({
                     <a
                       key={entry.key}
                       href={entry.href}
+                      onClick={() => setMobileMenuOpen(false)}
                       aria-current={active ? 'page' : undefined}
                       className={`py-4 flex items-center justify-between gap-3 text-left font-display font-black text-2xl tracking-[-0.02em] ${
                         active ? 'text-[#C81700]' : 'text-[#0B0B0D]'
@@ -424,12 +442,14 @@ export function SiteHeader({
             <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#0B0B0D]/15 pt-4">
               <a
                 href="/comprendre"
+                onClick={() => setMobileMenuOpen(false)}
                 className="text-sm font-semibold text-[#0B0B0D]"
               >
                 Comprendre
               </a>
               <a
                 href="/soutenir"
+                onClick={() => setMobileMenuOpen(false)}
                 className="text-sm font-bold text-[#C81700]"
               >
                 Soutenir L’Assez

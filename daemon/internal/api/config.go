@@ -11,11 +11,15 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
 
+	"github.com/Flayrox/lassez.fr/daemon/internal/nodes"
 	"gopkg.in/yaml.v3"
 )
 
@@ -41,11 +45,144 @@ func (srv *Server) secretsPath() string {
 	return filepath.Join(filepath.Dir(srv.ConfigPath), ".secrets.yaml")
 }
 
+// GeminiKeyPoolEntry expose une clé du pool Gemini sous forme masquée uniquement.
+type GeminiKeyPoolEntry struct {
+	Index     int    `json:"index"`
+	Masked    string `json:"masked"`
+	Source    string `json:"source"` // "env" | "secrets"
+	Removable bool   `json:"removable"`
+}
+
+func readEnvGeminiKeys() []string {
+	seen := map[string]bool{}
+	out := make([]string, 0, 4)
+	for i := 1; i <= 20; i++ {
+		k := strings.TrimSpace(os.Getenv(fmt.Sprintf("GEMINI_API_KEY_%d", i)))
+		if k == "" || seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, k)
+	}
+	return out
+}
+
+func readSecretsGeminiKeys(doc *yaml.Node) []string {
+	if doc == nil || doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 {
+		return nil
+	}
+	root := doc.Content[0]
+	if root.Kind != yaml.MappingNode {
+		return nil
+	}
+	idx := findKey(root, "geminiApiKeys")
+	if idx < 0 {
+		return nil
+	}
+	seq := root.Content[idx+1]
+	if seq.Kind != yaml.SequenceNode {
+		return nil
+	}
+	seen := map[string]bool{}
+	out := make([]string, 0, len(seq.Content))
+	for _, n := range seq.Content {
+		if n.Kind != yaml.ScalarNode {
+			continue
+		}
+		k := strings.TrimSpace(n.Value)
+		if k == "" || seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, k)
+	}
+	return out
+}
+
+func setSecretsGeminiKeys(doc *yaml.Node, keys []string) {
+	if doc == nil || doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 {
+		return
+	}
+	root := doc.Content[0]
+	if root.Kind != yaml.MappingNode {
+		return
+	}
+	seq := &yaml.Node{Kind: yaml.SequenceNode}
+	for _, k := range keys {
+		k = strings.TrimSpace(k)
+		if k == "" {
+			continue
+		}
+		seq.Content = append(seq.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: k})
+	}
+	if idx := findKey(root, "geminiApiKeys"); idx >= 0 {
+		root.Content[idx+1] = seq
+		return
+	}
+	root.Content = append(root.Content,
+		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "geminiApiKeys"},
+		seq,
+	)
+}
+
+func buildGeminiKeyPool(doc *yaml.Node) []GeminiKeyPoolEntry {
+	seen := map[string]bool{}
+	out := make([]GeminiKeyPoolEntry, 0, 8)
+	for _, k := range readEnvGeminiKeys() {
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, GeminiKeyPoolEntry{
+			Index:     len(out) + 1,
+			Masked:    nodes.MaskAPIKey(k),
+			Source:    "env",
+			Removable: false,
+		})
+	}
+	for _, k := range readSecretsGeminiKeys(doc) {
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, GeminiKeyPoolEntry{
+			Index:     len(out) + 1,
+			Masked:    nodes.MaskAPIKey(k),
+			Source:    "secrets",
+			Removable: true,
+		})
+	}
+	return out
+}
+
+func popMappingScalar(doc *yaml.Node, key string) (val string, found bool) {
+	if doc == nil || doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 {
+		return "", false
+	}
+	root := doc.Content[0]
+	if root.Kind != yaml.MappingNode {
+		return "", false
+	}
+	idx := findKey(root, key)
+	if idx < 0 {
+		return "", false
+	}
+	v := root.Content[idx+1]
+	root.Content = append(root.Content[:idx], root.Content[idx+2:]...)
+	if v.Kind == yaml.ScalarNode {
+		return strings.TrimSpace(v.Value), true
+	}
+	return "", true
+}
+
 func (srv *Server) getSecrets(w http.ResponseWriter, r *http.Request) {
 	doc, err := readConfigNode(srv.secretsPath())
 	if err != nil {
-		// Pas encore de fichier secrets → objet vide, pas une erreur.
-		writeJSON(w, 200, map[string]any{"publisher": map[string]any{}})
+		// Pas encore de fichier secrets → objet vide + pool issu de l'env.
+		writeJSON(w, 200, map[string]any{
+			"publisher":     map[string]any{},
+			"geminiKeyPool": buildGeminiKeyPool(nil),
+		})
 		return
 	}
 	var out map[string]any
@@ -53,6 +190,12 @@ func (srv *Server) getSecrets(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 500, map[string]any{"error": err.Error()})
 		return
 	}
+	if out == nil {
+		out = map[string]any{}
+	}
+	// Jamais de clés brutes geminiApiKeys dans la réponse HTTP.
+	delete(out, "geminiApiKeys")
+	out["geminiKeyPool"] = buildGeminiKeyPool(doc)
 	writeJSON(w, 200, out)
 }
 
@@ -71,8 +214,106 @@ func (srv *Server) patchSecrets(w http.ResponseWriter, r *http.Request) {
 		// Premier enregistrement : on part d'un document vide.
 		doc = &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{{Kind: yaml.MappingNode}}}
 	}
-	if !mergeNode(doc, &patch) {
-		writeJSON(w, 200, map[string]any{"ok": true})
+
+	// Empêche un patch brut de remplacer accidentellement geminiApiKeys sans validation.
+	popMappingScalar(&patch, "geminiApiKeys")
+	addKey, hasAdd := popMappingScalar(&patch, "addGeminiApiKey")
+	removeMasked, hasRemoveMasked := popMappingScalar(&patch, "removeGeminiApiKeyMasked")
+	removeIndexRaw, hasRemoveIndex := popMappingScalar(&patch, "removeGeminiApiKeyIndex")
+
+	changed := false
+
+	if hasAdd {
+		if len(addKey) < 16 {
+			writeJSON(w, 400, map[string]any{"error": "clé Gemini invalide (16 caractères minimum requis)"})
+			return
+		}
+		exists := false
+		for _, k := range readEnvGeminiKeys() {
+			if k == addKey {
+				exists = true
+				break
+			}
+		}
+		secretsKeys := readSecretsGeminiKeys(doc)
+		if !exists {
+			for _, k := range secretsKeys {
+				if k == addKey {
+					exists = true
+					break
+				}
+			}
+		}
+		if !exists {
+			secretsKeys = append(secretsKeys, addKey)
+			setSecretsGeminiKeys(doc, secretsKeys)
+			changed = true
+		}
+	}
+
+	if hasRemoveMasked && removeMasked != "" {
+		secretsKeys := readSecretsGeminiKeys(doc)
+		next := make([]string, 0, len(secretsKeys))
+		removed := false
+		for _, k := range secretsKeys {
+			if !removed && nodes.MaskAPIKey(k) == removeMasked {
+				removed = true
+				continue
+			}
+			next = append(next, k)
+		}
+		if removed {
+			setSecretsGeminiKeys(doc, next)
+			changed = true
+		}
+	}
+
+	if hasRemoveIndex && removeIndexRaw != "" {
+		targetIdx, convErr := strconv.Atoi(removeIndexRaw)
+		if convErr != nil || targetIdx < 1 {
+			writeJSON(w, 400, map[string]any{"error": "removeGeminiApiKeyIndex invalide"})
+			return
+		}
+		pool := buildGeminiKeyPool(doc)
+		var target *GeminiKeyPoolEntry
+		for i := range pool {
+			if pool[i].Index == targetIdx {
+				target = &pool[i]
+				break
+			}
+		}
+		if target == nil {
+			writeJSON(w, 404, map[string]any{"error": "clé introuvable dans le pool"})
+			return
+		}
+		if !target.Removable {
+			writeJSON(w, 400, map[string]any{"error": "impossible de supprimer une clé définie dans l'environnement"})
+			return
+		}
+		secretsKeys := readSecretsGeminiKeys(doc)
+		next := make([]string, 0, len(secretsKeys))
+		removed := false
+		for _, k := range secretsKeys {
+			if !removed && nodes.MaskAPIKey(k) == target.Masked {
+				removed = true
+				continue
+			}
+			next = append(next, k)
+		}
+		if removed {
+			setSecretsGeminiKeys(doc, next)
+			changed = true
+		}
+	}
+
+	if !isEmptyDocument(&patch) {
+		if mergeNode(doc, &patch) {
+			changed = true
+		}
+	}
+
+	if !changed {
+		writeJSON(w, 200, map[string]any{"ok": true, "geminiKeyPool": buildGeminiKeyPool(doc)})
 		return
 	}
 	if err := writeConfigNodeWithPerm(srv.secretsPath(), doc, 0o600); err != nil {
@@ -82,7 +323,7 @@ func (srv *Server) patchSecrets(w http.ResponseWriter, r *http.Request) {
 	if srv.Resolver != nil {
 		srv.Resolver.Invalidate()
 	}
-	writeJSON(w, 200, map[string]any{"ok": true})
+	writeJSON(w, 200, map[string]any{"ok": true, "geminiKeyPool": buildGeminiKeyPool(doc)})
 }
 
 func (srv *Server) patchConfig(w http.ResponseWriter, r *http.Request) {

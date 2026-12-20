@@ -45,6 +45,9 @@ type Server struct {
 
 func New(client *store.Client, cfgPath string, resolver *config.Resolver) *Server {
 	srv := &Server{Client: client, Mux: http.NewServeMux(), ConfigPath: cfgPath, Resolver: resolver, Events: NewEventHub()}
+	if cfgPath != "" {
+		nodes.SetSecretsFile(srv.secretsPath())
+	}
 	srv.Mux.HandleFunc("GET /api/healthz", srv.healthz)
 	srv.Mux.HandleFunc("GET /api/signals", srv.listSignals)
 	srv.Mux.HandleFunc("PATCH /api/signals", srv.patchSignals)
@@ -84,6 +87,7 @@ func New(client *store.Client, cfgPath string, resolver *config.Resolver) *Serve
 	srv.Mux.HandleFunc("GET /api/oauth/userinfo", srv.oauthUserInfo)
 	srv.Mux.HandleFunc("GET /api/site/settings", srv.getSiteSettings)
 	srv.Mux.HandleFunc("PATCH /api/site/settings", srv.patchSiteSettings)
+	srv.Mux.HandleFunc("GET /api/site/live-feed", srv.getLiveFeed)
 	srv.Mux.HandleFunc("GET /api/qoe/catalog", srv.getQoeCatalog)
 	srv.Mux.HandleFunc("GET /api/events", srv.streamEvents)
 	srv.Mux.HandleFunc("POST /api/ingest/push", srv.ingestPush)

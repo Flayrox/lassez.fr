@@ -38,7 +38,6 @@ const MODES: Record<MaintenanceMode, ModeConfig> = {
       { service: 'Podcasts & Audio', detail: 'Lecteur web et flux RSS externe', status: 'Disponible' },
       { service: 'Recherche', detail: 'Indexation plein texte', status: 'Maintenance' },
       { service: 'Espace Soutien', detail: 'Paiements mensuels et ponctuels', status: 'Maintenance' },
-      { service: 'La Régie', detail: 'Publication et mises à jour internes', status: 'Maintenance' },
     ],
   },
   incident: {
@@ -56,7 +55,6 @@ const MODES: Record<MaintenanceMode, ModeConfig> = {
       { service: 'Podcasts & Audio', detail: 'Flux RSS accessible via les applications', status: 'Disponible' },
       { service: 'Recherche', detail: 'Indexation plein texte', status: 'Perturbé' },
       { service: 'Espace Soutien', detail: 'Paiements mensuels et ponctuels', status: 'Perturbé' },
-      { service: 'La Régie', detail: 'Accès de secours actif', status: 'Mode lecture seule' },
     ],
   },
   degrade: {
@@ -74,7 +72,6 @@ const MODES: Record<MaintenanceMode, ModeConfig> = {
       { service: 'Podcasts & Audio', detail: 'Écoute directe et flux RSS', status: 'Disponible' },
       { service: 'Recherche', detail: 'Suspendue temporairement pour préserver la charge', status: 'Maintenance' },
       { service: 'Espace Soutien', detail: 'Lien de don externe maintenu', status: 'Mode lecture seule' },
-      { service: 'La Régie', detail: 'Publication prioritaire des alertes', status: 'Disponible' },
     ],
   },
 };
@@ -101,7 +98,7 @@ export function SiteMaintenanceIsland({
   customMessage?: string;
   customWindow?: string;
 }) {
-  const [mode, setMode] = useState<MaintenanceMode>(initialMode);
+  const [mode] = useState<MaintenanceMode>(initialMode);
   const current = MODES[mode];
 
   return (
@@ -122,40 +119,9 @@ export function SiteMaintenanceIsland({
 
       <main className="flex-1 w-full">
         <div className="max-w-[1160px] mx-auto px-5 sm:px-8 py-10 sm:py-16 space-y-12">
-          <div className="space-y-2.5">
-            <p className="text-xs font-bold uppercase tracking-[0.08em] text-[#45454B]">
-              Modes pilotables depuis La Régie
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {(['maintenance', 'incident', 'degrade'] as MaintenanceMode[]).map((id) => {
-                const cfg = MODES[id];
-                const active = id === mode;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setMode(id)}
-                    className={`px-4 py-2 text-xs sm:text-sm font-bold transition-[background-color,color] duration-150 cursor-pointer ${
-                      active
-                        ? id === 'incident'
-                          ? 'bg-[#FF1E00] text-[#FAF9F6]'
-                          : 'bg-[#0B0B0D] text-[#FAF9F6]'
-                        : 'bg-[#E9E9E5] text-[#0B0B0D] hover:bg-[#0B0B0D] hover:text-[#FAF9F6]'
-                    }`}
-                    style={{
-                      clipPath: 'polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)',
-                    }}
-                  >
-                    {cfg.tabLabel}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
           <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start border-b border-[#0B0B0D]/15 pb-12">
             <div className="lg:col-span-8 space-y-5">
-              <span className={`inline-flex items-center px-3 py-1 text-xs font-bold uppercase tracking-[0.06em] ${current.badgeClass}`}>
+              <span className={`inline-flex items-center px-3 py-1 text-xs font-bold ${current.badgeClass}`}>
                 {current.badge}
               </span>
               <h1 className="font-display font-black text-4xl sm:text-5xl leading-[1.02] tracking-[-0.035em] text-[#0B0B0D]">
@@ -170,12 +136,7 @@ export function SiteMaintenanceIsland({
             </div>
 
             <div className="lg:col-span-4 flex items-center lg:justify-end">
-              <div
-                className="bg-[#EDEBE4] p-8 flex items-center justify-center w-full max-w-[260px]"
-                style={{
-                  clipPath: 'polygon(0 0, calc(100% - 20px) 0, 100% 20px, 100% 100%, 0 100%)',
-                }}
-              >
+              <div className="bg-[#EDEBE4] p-8 flex items-center justify-center w-full max-w-[260px]">
                 <LassezApostropheWalker size={112} mode={current.mascotMode} />
               </div>
             </div>
@@ -200,12 +161,7 @@ export function SiteMaintenanceIsland({
             </div>
           </section>
 
-          <section
-            className="bg-[#0B0B0D] text-[#FAF9F6] p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6 border-l-4 border-[#FF1E00]"
-            style={{
-              clipPath: 'polygon(0 0, calc(100% - 20px) 0, 100% 20px, 100% 100%, 0 100%)',
-            }}
-          >
+          <section className="bg-[#0B0B0D] text-[#FAF9F6] p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6 border-l-4 border-[#FF1E00]">
             <div className="space-y-1.5">
               <p className="font-display font-black text-xl sm:text-2xl tracking-[-0.02em] uppercase">
                 L’avenir est antifasciste.

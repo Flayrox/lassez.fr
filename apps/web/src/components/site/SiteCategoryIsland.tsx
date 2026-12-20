@@ -128,10 +128,6 @@ export function SiteCategoryIsland({
                   ? 'bg-[#0B0B0D] text-[#FAF9F6]'
                   : 'bg-[#E9E9E5] text-[#0B0B0D] hover:bg-[#FF1E00] hover:text-[#FAF9F6]'
               }`}
-              style={{
-                clipPath:
-                  'polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)',
-              }}
             >
               Toutes les enquêtes
             </a>
@@ -148,10 +144,6 @@ export function SiteCategoryIsland({
                         ? 'bg-[#0B0B0D] text-[#FAF9F6]'
                         : 'bg-[#E9E9E5] text-[#0B0B0D] hover:bg-[#FF1E00] hover:text-[#FAF9F6]'
                     }`}
-                    style={{
-                      clipPath:
-                        'polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)',
-                    }}
                   >
                     {formatCategoryLabel(cat.slug, cat.name)}
                   </a>
@@ -161,7 +153,7 @@ export function SiteCategoryIsland({
 
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div className="space-y-2 max-w-2xl">
-              <p className="text-xs font-bold uppercase tracking-[0.08em] text-[#FF1E00]">
+              <p className="text-xs font-bold text-[#FF1E00]">
                 Rubrique
               </p>
               <h1 className="font-display font-black text-4xl sm:text-6xl leading-[0.96] tracking-[-0.035em] text-[#0B0B0D]">
@@ -182,13 +174,7 @@ export function SiteCategoryIsland({
           <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-7">
               <a href={getArticleUrl(lead)} className="block group">
-                <div
-                  className="relative aspect-[16/10] w-full overflow-hidden bg-[#0B0B0D]"
-                  style={{
-                    clipPath:
-                      'polygon(0 0, calc(100% - 26px) 0, 100% 26px, 100% 100%, 0 100%)',
-                  }}
-                >
+                <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#0B0B0D]">
                   <img
                     src={getPostImageUrl(lead)}
                     alt={lead.title}

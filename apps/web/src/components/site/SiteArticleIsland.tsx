@@ -171,7 +171,7 @@ export function SiteArticleIsland({
 
         <header className="max-w-4xl space-y-5">
           {cat && (
-            <p className="text-xs font-bold uppercase tracking-[0.08em] text-[#FF1E00]">
+            <p className="text-xs font-bold text-[#FF1E00]">
               {cat.name}
             </p>
           )}
@@ -204,13 +204,7 @@ export function SiteArticleIsland({
 
         {hasImage && (
           <figure className="space-y-2">
-            <div
-              className="w-full aspect-[16/9] max-h-[540px] overflow-hidden bg-[#0B0B0D]"
-              style={{
-                clipPath:
-                  'polygon(0 0, calc(100% - 28px) 0, 100% 28px, 100% 100%, 0 100%)',
-              }}
-            >
+            <div className="w-full aspect-[16/9] max-h-[540px] overflow-hidden bg-[#0B0B0D]">
               <img
                 src={imageUrl}
                 alt={post.title}
@@ -232,7 +226,7 @@ export function SiteArticleIsland({
             {activeNote && (
               <div className="lg:hidden bg-[#EDEBE4] border-l-4 border-[#FF1E00] p-4 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold uppercase tracking-[0.06em] text-[#FF1E00]">
+                  <span className="text-xs font-bold text-[#FF1E00]">
                     Note [{activeNote.num}]
                   </span>
                   <button
@@ -257,13 +251,7 @@ export function SiteArticleIsland({
               }}
             />
 
-            <section
-              className="mt-12 bg-[#0B0B0D] text-[#FAF9F6] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6 border-l-4 border-[#FF1E00]"
-              style={{
-                clipPath:
-                  'polygon(0 0, calc(100% - 20px) 0, 100% 20px, 100% 100%, 0 100%)',
-              }}
-            >
+            <section className="mt-12 bg-[#0B0B0D] text-[#FAF9F6] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6 border-l-4 border-[#FF1E00]">
               <div className="flex items-center gap-4">
                 <LassezApostropheWalker size={58} onDark mode="kick" />
                 <div className="space-y-1">
@@ -342,7 +330,7 @@ export function SiteArticleIsland({
 
             {relatedPosts.length > 0 && (
               <div className="space-y-3 border-t border-[#0B0B0D]/15 pt-5">
-                <h2 className="text-xs font-bold uppercase tracking-[0.08em] text-[#FF1E00]">
+                <h2 className="font-display text-sm font-bold text-[#FF1E00]">
                   À lire aussi
                 </h2>
                 <div className="divide-y divide-[#0B0B0D]/15">

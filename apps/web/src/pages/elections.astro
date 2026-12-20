@@ -58,11 +58,8 @@ const collectionLd = {
   extraJsonLd={[collectionLd]}
 >
   <div class="max-w-[1180px] mx-auto px-5 sm:px-8 pt-10 pb-24 space-y-12">
-    <section
-      class="bg-[#0B0B0D] text-[#FAF9F6] p-7 sm:p-11 lg:p-14 space-y-5"
-      style="clip-path: polygon(0 0, calc(100% - 26px) 0, 100% 26px, 100% 100%, 0 100%);"
-    >
-      <span class="inline-block bg-[#FF1E00] text-[#FAF9F6] px-3 py-1 text-xs font-bold uppercase tracking-[0.08em]">
+    <section class="bg-[#0B0B0D] text-[#FAF9F6] p-7 sm:p-11 lg:p-14 space-y-5">
+      <span class="inline-block bg-[#FF1E00] text-[#FAF9F6] px-3 py-1 text-xs font-bold">
         Dossier spécial
       </span>
       <h1 class="font-display font-black text-4xl sm:text-5xl lg:text-[54px] leading-[1.0] tracking-[-0.03em]">
@@ -78,11 +75,10 @@ const collectionLd = {
             <a
               href={lnk.href}
               class="inline-flex items-center gap-2 bg-[#FAF9F6] hover:bg-[#FF1E00] text-[#0B0B0D] hover:text-[#FAF9F6] px-5 py-2.5 text-sm font-bold transition-[background-color,color] duration-150"
-              style="clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);"
             >
               <span>{lnk.label}</span>
               {lnk.badge && (
-                <span class="text-[10px] uppercase tracking-[0.08em] px-1.5 py-0.5 bg-[#FF1E00] text-[#FAF9F6]">
+                <span class="text-[10px] px-1.5 py-0.5 bg-[#FF1E00] text-[#FAF9F6]">
                   {lnk.badge}
                 </span>
               )}
@@ -111,10 +107,7 @@ const collectionLd = {
             const image = getPostImageUrl(post);
             return (
               <a href={href} class="group block space-y-3">
-                <div
-                  class="aspect-[16/10] w-full overflow-hidden bg-[#0B0B0D]"
-                  style="clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);"
-                >
+                <div class="aspect-[16/10] w-full overflow-hidden bg-[#0B0B0D]">
                   <img
                     src={image}
                     alt={post.title}
@@ -145,7 +138,7 @@ const collectionLd = {
           })}
         </div>
       ) : (
-        <div class="bg-[#E9E9E5] p-8 space-y-3" style="clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);">
+        <div class="bg-[#E9E9E5] p-8 space-y-3">
           <p class="text-base font-bold text-[#0B0B0D]">
             Nos prochains dossiers électoraux paraîtront ici.
           </p>

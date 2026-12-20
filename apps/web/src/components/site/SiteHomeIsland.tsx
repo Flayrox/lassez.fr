@@ -7,11 +7,6 @@ import {
   HoverCoverProvider,
   useHoverCover,
 } from '@/components/lassez/HoverCoverPreview';
-import {
-  AcousticNeedleRibbon,
-  EditorialBevelDivider,
-} from '@/components/lassez/LassezEditorialAssets';
-import { LassezMicCartouche } from '@/components/lassez/LassezSigneEnMarche';
 import type { Post, SupportConfig } from '@/lib/types';
 import { getArticleUrl } from '@/lib/getArticleUrl';
 import {
@@ -50,13 +45,7 @@ function InvestigationCard({
   if (showImage) {
     return (
       <a href={href} className={`group block space-y-3 ${positionClass}`}>
-        <div
-          className="relative aspect-[16/10] w-full overflow-hidden bg-[#0B0B0D]"
-          style={{
-            clipPath:
-              'polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)',
-          }}
-        >
+        <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#0B0B0D]">
           <img
             src={image}
             alt={post.title}
@@ -224,7 +213,7 @@ export function SiteHomeIsland({
       <div className="max-w-[1400px] mx-auto px-5 sm:px-8 pt-6 pb-20 space-y-14">
         {featuredCategory && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#0B0B0D]/15 pb-3">
-            <span className="text-xs font-bold uppercase tracking-[0.08em] text-[#0B0B0D]">
+            <span className="text-xs font-bold text-[#0B0B0D]">
               À la une : {featuredCategory.name}
             </span>
             <a
@@ -281,7 +270,6 @@ export function SiteHomeIsland({
                 articles={heroArticles}
                 buttonFamily="cesure"
                 onSupportSelect={notify}
-                comprendreHref="/comprendre"
                 soutenirHref="/soutenir"
                 support={support}
               />
@@ -298,97 +286,32 @@ export function SiteHomeIsland({
           </div>
         </section>
 
-        <EditorialBevelDivider />
-
-        {lowerInvestigations.length > 0 ? (
-          <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            <div className="lg:col-span-3">
+        {lowerInvestigations.length > 0 && (
+          <section className="border-t border-[#0B0B0D]/15 pt-10 space-y-6">
+            <div className="flex items-baseline justify-between gap-4">
+              <h2 className="font-display font-black text-2xl sm:text-3xl tracking-[-0.03em]">
+                Enquêtes et dossiers récents
+              </h2>
               <a
-                href="/podcasts"
-                className="group block bg-[#E9E9E5] p-5 space-y-4 border-l-2 border-[#FF1E00]"
-                style={{
-                  clipPath:
-                    'polygon(0 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%)',
-                }}
+                href="/enquetes"
+                className="text-xs font-semibold text-[#FF1E00] hover:underline underline-offset-4"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <LassezMicCartouche logoHeight={16} />
-                </div>
-                <AcousticNeedleRibbon />
-                <h2 className="font-display font-black text-xl leading-tight tracking-[-0.02em] text-[#0B0B0D] group-hover:text-[#FF1E00] transition-[color] duration-150">
-                  Podcasts et entretiens sonores de la rédaction
-                </h2>
+                Tout voir
               </a>
             </div>
 
-            <div className="lg:col-span-9 space-y-6">
-              <div className="flex items-baseline justify-between gap-4">
-                <h2 className="font-display font-black text-2xl sm:text-3xl tracking-[-0.03em]">
-                  Enquêtes et dossiers récents
-                </h2>
-                <a
-                  href="/enquetes"
-                  className="text-xs font-semibold text-[#FF1E00] hover:underline underline-offset-4"
-                >
-                  Tout voir
-                </a>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-0 md:divide-x md:divide-[#0B0B0D]/15">
-                {lowerInvestigations.map((post, i) => (
-                  <InvestigationCard
-                    key={post.id}
-                    post={post}
-                    index={i}
-                    positionClass={
-                      i === 0 ? 'md:pr-6' : i === 2 ? 'md:pl-6' : 'md:px-6'
-                    }
-                  />
-                ))}
-              </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-0 md:divide-x md:divide-[#0B0B0D]/15">
+              {lowerInvestigations.map((post, i) => (
+                <InvestigationCard
+                  key={post.id}
+                  post={post}
+                  index={i}
+                  positionClass={
+                    i === 0 ? 'md:pr-6' : i === 2 ? 'md:pl-6' : 'md:px-6'
+                  }
+                />
+              ))}
             </div>
-          </section>
-        ) : (
-          <section className="grid grid-cols-1 md:grid-cols-12 gap-6 items-stretch">
-            <a
-              href="/podcasts"
-              className="md:col-span-7 group bg-[#E9E9E5] p-6 sm:p-8 flex flex-col justify-between gap-5 border-l-2 border-[#FF1E00]"
-              style={{
-                clipPath:
-                  'polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%)',
-              }}
-            >
-              <div className="flex items-center justify-between gap-3">
-                <LassezMicCartouche logoHeight={18} />
-              </div>
-              <AcousticNeedleRibbon />
-              <div className="space-y-1.5">
-                <h2 className="font-display font-black text-2xl sm:text-3xl leading-tight tracking-[-0.025em] text-[#0B0B0D] group-hover:text-[#FF1E00] transition-[color] duration-150">
-                  Podcasts et entretiens sonores
-                </h2>
-              </div>
-            </a>
-
-            <a
-              href="/comprendre"
-              className="md:col-span-5 group bg-[#0B0B0D] text-[#FAF9F6] p-6 sm:p-8 flex flex-col justify-between gap-5"
-              style={{
-                clipPath:
-                  'polygon(0 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%)',
-              }}
-            >
-              <div className="space-y-2">
-                <h2 className="font-display font-black text-2xl leading-tight tracking-[-0.025em]">
-                  Comprendre les mécanismes derrière l’actu
-                </h2>
-                <p className="text-sm text-white/75">
-                  Fiches claires, sources publiques et repères pour suivre les grands dossiers.
-                </p>
-              </div>
-              <span className="text-xs font-bold text-[#FF7B6B] group-hover:underline underline-offset-4">
-                Explorer Comprendre
-              </span>
-            </a>
           </section>
         )}
 

@@ -26,21 +26,19 @@ export function FinalHeroCarousel({
   articles,
   buttonFamily,
   onSupportSelect,
-  comprendreHref = '/da-preview/final/comprendre',
-  soutenirHref = '/da-preview/soutenir',
+  soutenirHref = '/soutenir',
   support,
 }: {
   articles: FinalHeroArticle[];
   buttonFamily: ButtonFamily;
   onSupportSelect?: (msg: string) => void;
-  comprendreHref?: string;
   soutenirHref?: string;
   support?: SupportConfig | null;
 }) {
   const showSupportCard = support?.showHomeSupportCard !== false;
   const supportMode = support?.mode ?? 'communaute';
   const prefersReduced = useReducedMotion();
-  const totalSlides = articles.length + 1;
+  const totalSlides = Math.max(1, articles.length);
   const [idx, setIdx] = useState(0);
   const [paused, setPaused] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -87,8 +85,7 @@ export function FinalHeroCarousel({
     return () => clearInterval(t);
   }, [paused, prefersReduced, idx, goTo]);
 
-  const isComprendreSlide = idx === articles.length;
-  const activeArticle = !isComprendreSlide ? articles[idx] : null;
+  const activeArticle = articles[idx] ?? articles[0] ?? null;
 
   const previewIndices =
     totalSlides <= 1
@@ -98,19 +95,9 @@ export function FinalHeroCarousel({
         : [(idx + 1) % totalSlides, (idx + 2) % totalSlides];
 
   const getPreviewItem = (slideIdx: number) => {
-    if (slideIdx === articles.length) {
-      return {
-        slideIdx,
-        num: `0${slideIdx + 1}`,
-        category: 'Série pédagogique',
-        title: 'Comprendre le système.',
-        image: '/img/ministry-duotone.jpg',
-      };
-    }
     const art = articles[slideIdx];
     return {
       slideIdx,
-      num: `0${slideIdx + 1}`,
       category: art.category,
       title: art.title,
       image: art.image,
@@ -135,7 +122,7 @@ export function FinalHeroCarousel({
                 'polygon(0 0, calc(100% - 26px) 0, 100% 26px, 100% 100%, 0 100%)',
             }}
           >
-            {!isComprendreSlide && activeArticle ? (
+            {activeArticle && (
               <>
                 <img
                   key={activeArticle.id}
@@ -160,41 +147,6 @@ export function FinalHeroCarousel({
                   {activeArticle.category}
                 </div>
               </>
-            ) : (
-              /* Slide 4 : Comprendre le système */
-              <div className="relative w-full h-full bg-[#E9E9E5] text-[#0B0B0D] flex items-center overflow-hidden p-6 sm:p-8">
-                <img
-                  src="/img/ministry-duotone.jpg"
-                  alt="Architecture institutionnelle"
-                  width={1000}
-                  height={700}
-                  className="hidden sm:block absolute right-0 top-0 bottom-0 w-[48%] h-full object-cover grayscale contrast-125 opacity-30"
-                  style={{
-                    maskImage:
-                      'linear-gradient(90deg, transparent 0%, #000 50%, #000 100%)',
-                    WebkitMaskImage:
-                      'linear-gradient(90deg, transparent 0%, #000 50%, #000 100%)',
-                  }}
-                />
-                <div className="relative z-10 max-w-md space-y-3">
-                  <h1 className="font-display font-black text-3xl sm:text-5xl leading-[0.94] tracking-[-0.035em]">
-                    Comprendre le système.
-                  </h1>
-                  <p className="text-sm sm:text-base text-[#45454B] leading-relaxed">
-                    Budget, institutions, médias : des repères courts pour suivre les dossiers.
-                  </p>
-                  <div className="pt-1">
-                    <FinalActionButton
-                      family={buttonFamily}
-                      label="Lire les fiches"
-                      href={comprendreHref}
-                      variant="primary"
-                      icon="none"
-                      compact
-                    />
-                  </div>
-                </div>
-              </div>
             )}
 
             {/* Contrôles carrousel haut-droit en ardoise */}
@@ -233,7 +185,7 @@ export function FinalHeroCarousel({
           </div>
 
           {/* TITRE QUI CHEVAUCHE UNIQUEMENT LE BORD BAS DE LA PHOTO + CHAPÔ & CTA SUR PAPIER */}
-          {!isComprendreSlide && activeArticle && (
+          {activeArticle && (
             <div className="space-y-4">
               <div className="-mt-9 sm:-mt-11 relative z-20 pr-4 sm:pr-8">
                 <h1 className="font-display font-black text-2xl sm:text-4xl lg:text-[2.45rem] leading-[1.08] tracking-[-0.03em]">
@@ -291,10 +243,6 @@ export function FinalHeroCarousel({
               onMouseEnter={() => setSupportHovered(true)}
               onMouseLeave={() => setSupportHovered(false)}
               className="scroll-mt-24 group bg-[#0B0B0D] text-[#FAF9F6] p-5 space-y-4"
-              style={{
-                clipPath:
-                  'polygon(0 0, calc(100% - 20px) 0, 100% 20px, 100% 100%, 0 100%)',
-              }}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-1.5">
@@ -404,14 +352,10 @@ export function FinalHeroCarousel({
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-3">
               {upcomingSlides.map((preview) => (
                 <button
-                  key={preview.num}
+                  key={preview.slideIdx}
                   type="button"
                   onClick={() => goTo(preview.slideIdx)}
                   className="group relative w-full h-[106px] overflow-hidden bg-[#0B0B0D] text-left text-white cursor-pointer focus-visible:outline-2 focus-visible:outline-[#FF1E00]"
-                  style={{
-                    clipPath:
-                      'polygon(14px 0, 100% 0, 100% 100%, 0 100%)',
-                  }}
                 >
                   <img
                     src={preview.image}

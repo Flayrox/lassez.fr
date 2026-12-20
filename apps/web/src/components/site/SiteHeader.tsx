@@ -175,23 +175,6 @@ export function SiteHeader({
               >
                 <RedactReveal play={redactPlay} lines={actuLines} />
               </a>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="hidden sm:inline text-xs font-medium text-white/70 tabular-nums">
-                  {activeActuIdx + 1}/{actus.length}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setRedactPlay((p) => p + 1)}
-                  className="min-h-[34px] sm:min-h-[30px] px-3.5 bg-white/15 hover:bg-[#FF1E00] text-white text-xs font-bold transition-[background-color] duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
-                  style={{
-                    clipPath:
-                      'polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%)',
-                  }}
-                >
-                  Suivante
-                </button>
-              </div>
             </div>
 
             <div className="hidden lg:flex items-center gap-5 text-xs text-white/80 shrink-0 tabular-nums">

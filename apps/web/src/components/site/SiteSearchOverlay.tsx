@@ -134,13 +134,9 @@ export function SiteSearchOverlay({
             transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-[780px] max-h-[82vh] flex flex-col bg-[#FAF9F6] text-[#0B0B0D] overflow-hidden shadow-[0_24px_60px_rgba(11,11,13,0.35)]"
-            style={{
-              clipPath:
-                'polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 0 100%)',
-            }}
           >
             <div className="bg-[#0B0B0D] text-[#FAF9F6] px-5 sm:px-6 py-3 flex items-center justify-between gap-4">
-              <div className="text-xs font-bold tracking-[0.06em] uppercase">
+              <div className="text-xs font-bold">
                 Rechercher dans L’Assez
               </div>
 
@@ -198,10 +194,6 @@ export function SiteSearchOverlay({
                       ? 'bg-[#0B0B0D] text-[#FAF9F6]'
                       : 'bg-[#E9E9E5] text-[#0B0B0D] hover:bg-[#FF1E00] hover:text-[#FAF9F6]'
                   }`}
-                  style={{
-                    clipPath:
-                      'polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%)',
-                  }}
                 >
                   Tout
                 </button>
@@ -215,10 +207,6 @@ export function SiteSearchOverlay({
                         ? 'bg-[#0B0B0D] text-[#FAF9F6]'
                         : 'bg-[#E9E9E5] text-[#0B0B0D] hover:bg-[#FF1E00] hover:text-[#FAF9F6]'
                     }`}
-                    style={{
-                      clipPath:
-                        'polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%)',
-                    }}
                   >
                     {formatCategoryLabel(cat.slug, cat.name)}
                   </button>

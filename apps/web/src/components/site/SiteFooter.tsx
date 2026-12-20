@@ -70,21 +70,12 @@ export function SiteFooter({
       <div className="max-w-[1400px] mx-auto px-5 sm:px-8 py-14 space-y-12">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10 lg:gap-8 items-start">
           <div className="lg:col-span-4 space-y-5">
-            <a href="/" className="inline-flex items-center gap-4 select-none">
+            <a href="/" className="inline-flex items-center select-none">
               <LassezStandaloneLogo
                 height={28}
                 inkColor="#FAF9F6"
                 accentColor="#FF1E00"
               />
-              <span
-                aria-hidden="true"
-                className="w-[2px] h-9 bg-[#FF1E00] shrink-0"
-              />
-              <div className="flex flex-col justify-center font-display font-bold text-[10px] leading-[1.3] tracking-[0.14em] text-[#FAF9F6]/90">
-                <span>ENQUÊTES</span>
-                <span>RÉCIT</span>
-                <span>RÉEL</span>
-              </div>
             </a>
             <p className="text-sm leading-relaxed text-white/75 max-w-xs">
               Journal indépendant. Enquêtes, reportages et actualité.
@@ -116,7 +107,7 @@ export function SiteFooter({
           </div>
 
           <div className="lg:col-span-2 space-y-4">
-            <h3 className="text-xs font-bold uppercase tracking-[0.08em] text-[#FF7B6B]">
+            <h3 className="font-display text-sm font-bold text-[#FF7B6B]">
               Rubriques
             </h3>
             <ul className="space-y-2.5 text-sm">
@@ -134,8 +125,8 @@ export function SiteFooter({
           </div>
 
           <div className="lg:col-span-2 space-y-4">
-            <h3 className="text-xs font-bold uppercase tracking-[0.08em] text-[#FF7B6B]">
-              Le Média
+            <h3 className="font-display text-sm font-bold text-[#FF7B6B]">
+              Le média
             </h3>
             <ul className="space-y-2.5 text-sm">
               <li>
@@ -200,7 +191,7 @@ export function SiteFooter({
           <div className="lg:col-span-4 space-y-4">
             {hideNewsletter ? (
               <>
-                <h3 className="text-xs font-bold uppercase tracking-[0.08em] text-[#FF7B6B]">
+                <h3 className="font-display text-sm font-bold text-[#FF7B6B]">
                   Le journal
                 </h3>
                 <p className="text-sm leading-relaxed text-white/75">
@@ -215,7 +206,7 @@ export function SiteFooter({
               </>
             ) : (
               <>
-                <h3 className="text-xs font-bold uppercase tracking-[0.08em] text-[#FF7B6B]">
+                <h3 className="font-display text-sm font-bold text-[#FF7B6B]">
                   Newsletter
                 </h3>
                 <p className="text-sm leading-relaxed text-white/75">
@@ -225,10 +216,6 @@ export function SiteFooter({
                 {confirmMsg ? (
                   <div
                     className="inline-flex items-start gap-2.5 bg-[#1A1A1F] border border-[#FF1E00]/60 px-4 py-3 text-sm leading-snug font-medium text-[#FAF9F6]"
-                    style={{
-                      clipPath:
-                        'polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)',
-                    }}
                   >
                     <IconCheck size={16} className="text-[#FF7B6B] shrink-0 mt-0.5" />
                     <span>{confirmMsg}</span>
@@ -269,10 +256,6 @@ export function SiteFooter({
                         type="submit"
                         disabled={submitting}
                         className="inline-flex items-center justify-center gap-2 bg-[#FF1E00] hover:bg-[#FAF9F6] text-[#FAF9F6] hover:text-[#0B0B0D] px-5 py-2.5 text-sm font-bold transition-[background-color,color] duration-150 cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-60 disabled:cursor-wait"
-                        style={{
-                          clipPath:
-                            'polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)',
-                        }}
                       >
                         {submitting ? 'Envoi…' : 'S’inscrire'}
                       </button>
@@ -284,14 +267,6 @@ export function SiteFooter({
                     )}
                   </form>
                 )}
-                <a
-                  href="https://assez.qoe.fi"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-xs text-white/65 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
-                >
-                  Ou suivre L’Assez sur qoe.fi
-                </a>
               </>
             )}
           </div>
@@ -299,7 +274,7 @@ export function SiteFooter({
 
         <div className="pt-6 border-t border-white/15 flex flex-wrap items-center justify-between gap-3 text-xs text-white/60">
           <span>© 2026 L’Assez · Média indépendant</span>
-          <span className="font-display font-bold tracking-[0.04em] uppercase text-[#FAF9F6]/90">
+          <span className="font-display font-bold text-[#FAF9F6]/90">
             L’avenir est antifasciste.
           </span>
           <span>Paris</span>

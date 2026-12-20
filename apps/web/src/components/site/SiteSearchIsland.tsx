@@ -115,7 +115,7 @@ export function SiteSearchIsland({
     <HoverCoverProvider>
       <div className="max-w-[1180px] mx-auto px-5 sm:px-8 pt-8 pb-20 space-y-10">
         <header className="space-y-5 border-b border-[#0B0B0D]/15 pb-8">
-          <p className="text-xs font-bold uppercase tracking-[0.08em] text-[#FF1E00]">
+          <p className="text-xs font-bold text-[#FF1E00]">
             Recherche
           </p>
           <h1 className="font-display font-black text-4xl sm:text-5xl leading-[0.98] tracking-[-0.035em]">
@@ -140,10 +140,6 @@ export function SiteSearchIsland({
             <button
               type="submit"
               className="bg-[#0B0B0D] hover:bg-[#FF1E00] text-[#FAF9F6] px-7 py-3 text-sm font-bold transition-[background-color] duration-150 cursor-pointer shrink-0"
-              style={{
-                clipPath:
-                  'polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)',
-              }}
             >
               Rechercher
             </button>
@@ -158,10 +154,6 @@ export function SiteSearchIsland({
                   ? 'bg-[#0B0B0D] text-[#FAF9F6]'
                   : 'bg-[#E9E9E5] text-[#0B0B0D] hover:bg-[#FF1E00] hover:text-[#FAF9F6]'
               }`}
-              style={{
-                clipPath:
-                  'polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%)',
-              }}
             >
               Tout
             </button>
@@ -175,10 +167,6 @@ export function SiteSearchIsland({
                     ? 'bg-[#0B0B0D] text-[#FAF9F6]'
                     : 'bg-[#E9E9E5] text-[#0B0B0D] hover:bg-[#FF1E00] hover:text-[#FAF9F6]'
                 }`}
-                style={{
-                  clipPath:
-                    'polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%)',
-                }}
               >
                 {formatCategoryLabel(cat.slug, cat.name)}
               </button>

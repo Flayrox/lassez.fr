@@ -1,24 +1,35 @@
 ---
 import BaseLayout from '@/layouts/BaseLayout.astro';
-import { FinalPodcastsPage } from '@/components/lassez/FinalPodcastsPage';
-
-const podcastLd = {
-  '@context': 'https://schema.org',
-  '@type': 'PodcastSeries',
-  name: "Les podcasts de L'Assez",
-  description:
-    "Chaque semaine, nos journalistes racontent leurs enquêtes au micro avec leurs sources et les acteurs de terrain.",
-  url: 'https://lassez.fr/podcasts',
-  webFeed: 'https://lassez.fr/rss.xml',
-  inLanguage: 'fr-FR',
-};
 ---
 
 <BaseLayout
   title="Podcasts | L'Assez"
-  description="Écoutez les formats audio, entretiens et archives sonores de L'Assez."
+  description="Les entretiens et formats audio de L'Assez arrivent bientôt."
   articleSection="Podcasts"
-  extraJsonLd={[podcastLd]}
 >
-  <FinalPodcastsPage client:load embedded defaultArticleHref="/enquetes" />
+  <div class="max-w-[820px] mx-auto px-5 sm:px-8 pt-12 pb-24 space-y-8">
+    <header class="space-y-4 border-b border-[#0B0B0D]/15 pb-8">
+      <h1 class="font-display font-black text-4xl sm:text-5xl leading-[0.98] tracking-[-0.03em] text-[#0B0B0D]">
+        Podcasts
+      </h1>
+      <p class="text-base sm:text-lg leading-relaxed text-[#45454B]">
+        Les entretiens et formats audio de la rédaction arrivent bientôt. En attendant, retrouvez nos articles et le flux RSS.
+      </p>
+    </header>
+
+    <div class="flex flex-wrap items-center gap-6 text-sm font-bold">
+      <a
+        href="/enquetes"
+        class="text-[#FF1E00] hover:underline underline-offset-4"
+      >
+        Lire nos articles
+      </a>
+      <a
+        href="/rss.xml"
+        class="text-[#0B0B0D] hover:text-[#FF1E00] hover:underline underline-offset-4"
+      >
+        Flux RSS
+      </a>
+    </div>
+  </div>
 </BaseLayout>

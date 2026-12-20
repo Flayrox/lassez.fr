@@ -1,11 +1,31 @@
 ---
 import BaseLayout from '@/layouts/BaseLayout.astro';
-import { FinalComprendrePage } from '@/components/lassez/FinalComprendrePage';
 ---
 
 <BaseLayout
   title="Comprendre | L'Assez"
-  description="Des fiches courtes et sourcées pour suivre les mécanismes publics, budgétaires et sociaux."
+  description="Des parcours courts et interactifs pour comprendre les grandes notions politiques : capitalisme, libéralisme, communisme."
 >
-  <FinalComprendrePage client:load embedded defaultArticleHref="/enquetes" />
+  <div class="max-w-[820px] mx-auto px-5 sm:px-8 pt-12 pb-24 space-y-8">
+    <header class="space-y-4 border-b border-[#0B0B0D]/15 pb-8">
+      <h1 class="font-display font-black text-4xl sm:text-5xl leading-[0.98] tracking-[-0.03em] text-[#0B0B0D]">
+        Comprendre
+      </h1>
+      <p class="text-base sm:text-lg leading-relaxed text-[#45454B]">
+        Des parcours courts et interactifs pour comprendre les grandes notions politiques : capitalisme, libéralisme, communisme, institutions, droit social. Cette rubrique est en préparation.
+      </p>
+    </header>
+
+    <div class="space-y-4 text-sm sm:text-base text-[#45454B]">
+      <p>
+        En attendant son ouverture, vous pouvez retrouver les articles de la rédaction.
+      </p>
+      <a
+        href="/enquetes"
+        class="inline-block font-bold text-[#FF1E00] hover:underline underline-offset-4"
+      >
+        Lire nos articles
+      </a>
+    </div>
+  </div>
 </BaseLayout>

@@ -7,7 +7,6 @@ import {
 import type { QoeBillingTier, SocialLink, SupportConfig } from '@/lib/types';
 import { CesureButton } from './FinalButtons';
 import { EditorialBevelDivider } from './LassezEditorialAssets';
-import { LassezStandaloneLogo } from './LassezRibbonLogo';
 import { LassezApostropheWalker } from './LassezSigneEnMarche';
 
 const DEFAULT_SUPPORT: SupportConfig = {
@@ -41,21 +40,6 @@ const BUDGET_BREAKDOWN = [
     pct: '16 %',
     title: 'Technique et audio',
     detail: 'Hébergement du site, outils de publication et studio podcast.',
-  },
-];
-
-const FAQ_ITEMS = [
-  {
-    q: 'Pourquoi pas de publicité ?',
-    a: 'Pour ne dépendre d’aucun annonceur ni d’aucun groupe industriel. Les lecteurs restent notre seule source de financement.',
-  },
-  {
-    q: 'Comment soutenir sans payer ?',
-    a: 'S’inscrire à la dépêche, nous suivre sur nos réseaux et partager les enquêtes autour de vous change déjà beaucoup de choses.',
-  },
-  {
-    q: 'Les articles restent-ils gratuits ?',
-    a: 'Oui. L’accès libre est au cœur de notre projet, pour que chacun puisse lire et vérifier nos sources.',
   },
 ];
 
@@ -201,15 +185,9 @@ export function FinalSoutenirPage({
     typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
   const newsletterCard = (
-    <div
-      className="bg-[#0B0B0D] text-[#FAF9F6] p-6 sm:p-8 space-y-4"
-      style={{
-        clipPath:
-          'polygon(0 0, calc(100% - 20px) 0, 100% 20px, 100% 100%, 0 100%)',
-      }}
-    >
+    <div className="bg-[#0B0B0D] text-[#FAF9F6] p-6 sm:p-8 space-y-4">
       <div className="space-y-1.5">
-        <span className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#FF7B6B]">
+        <span className="font-display text-sm font-bold text-[#FF7B6B]">
           Newsletter
         </span>
         <h3 className="font-display font-black text-2xl leading-tight tracking-[-0.02em]">
@@ -258,10 +236,6 @@ export function FinalSoutenirPage({
               type="submit"
               disabled={notifySubmitting}
               className="inline-flex items-center justify-center gap-2 bg-[#FF1E00] hover:bg-[#FAF9F6] text-[#FAF9F6] hover:text-[#0B0B0D] px-5 py-2.5 text-sm font-bold transition-[background-color,color] duration-150 cursor-pointer shrink-0 disabled:opacity-60 disabled:cursor-wait"
-              style={{
-                clipPath:
-                  'polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)',
-              }}
             >
               {notifySubmitting ? 'Envoi…' : 'S’inscrire'}
             </button>
@@ -277,16 +251,10 @@ export function FinalSoutenirPage({
   );
 
   const shareCard = (
-    <div
-      className="bg-[#E9E9E5] p-6 sm:p-8 flex flex-col justify-between gap-5"
-      style={{
-        clipPath:
-          'polygon(0 0, 100% 0, 100% calc(100% - 20px), calc(100% - 20px) 100%, 0 100%)',
-      }}
-    >
+    <div className="bg-[#E9E9E5] p-6 sm:p-8 flex flex-col justify-between gap-5">
       <div className="space-y-1.5">
-        <span className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#FF1E00]">
-          Bouche-à-oreille
+        <span className="font-display text-sm font-bold text-[#FF1E00]">
+          Partager
         </span>
         <h3 className="font-display font-black text-2xl leading-tight tracking-[-0.02em] text-[#0B0B0D]">
           Faire connaître L’Assez
@@ -300,9 +268,6 @@ export function FinalSoutenirPage({
           type="button"
           onClick={handleCopyLink}
           className="inline-flex items-center gap-2 bg-[#0B0B0D] hover:bg-[#FF1E00] text-[#FAF9F6] px-5 py-2.5 text-sm font-bold transition-[background-color] duration-150 cursor-pointer"
-          style={{
-            clipPath: 'polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)',
-          }}
         >
           {copied ? <IconCheck size={15} /> : <IconCopy size={15} />}
           <span>{copied ? 'Lien copié' : 'Copier lassez.fr'}</span>
@@ -325,8 +290,8 @@ export function FinalSoutenirPage({
     <section aria-label="Nous suivre sur les réseaux" className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
-          <span className="text-xs font-bold uppercase tracking-[0.08em] text-[#FF1E00]">
-            Réseaux & canaux
+          <span className="font-display text-sm font-bold text-[#FF1E00]">
+            Réseaux
           </span>
           <h2 className="font-display font-black text-2xl sm:text-3xl tracking-[-0.025em]">
             Nous suivre et relayer
@@ -356,10 +321,6 @@ export function FinalSoutenirPage({
               target="_blank"
               rel="noopener noreferrer"
               className="group bg-[#FAF9F6] border border-[#0B0B0D]/15 hover:border-[#FF1E00] p-6 flex flex-col justify-between gap-4 transition-[border-color,transform] duration-150 hover:-translate-y-0.5"
-              style={{
-                clipPath:
-                  'polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)',
-              }}
             >
               <div className="space-y-2">
                 <div className="flex items-start justify-between gap-2">
@@ -409,10 +370,6 @@ export function FinalSoutenirPage({
       <section
         aria-label="Soutenir L'Assez"
         className="bg-[#FF1E00] text-[#FAF9F6] p-7 sm:p-11 lg:p-14 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center"
-        style={{
-          clipPath:
-            'polygon(0 0, calc(100% - 28px) 0, 100% 28px, 100% 100%, 0 100%)',
-        }}
       >
         <div className="lg:col-span-8 space-y-5">
           <h1 className="font-display font-black text-4xl sm:text-5xl lg:text-[54px] leading-[1.0] tracking-[-0.03em]">
@@ -424,13 +381,7 @@ export function FinalSoutenirPage({
         </div>
 
         <div className="lg:col-span-4 flex justify-start lg:justify-end">
-          <div
-            className="bg-[#0B0B0D] px-8 py-7 flex items-center justify-center"
-            style={{
-              clipPath:
-                'polygon(0 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%)',
-            }}
-          >
+          <div className="bg-[#0B0B0D] px-8 py-7 flex items-center justify-center">
             <LassezApostropheWalker size={114} onDark mode="push" />
           </div>
         </div>
@@ -441,10 +392,6 @@ export function FinalSoutenirPage({
         <section
           aria-label="Campagne en cours"
           className="bg-[#0B0B0D] text-[#FAF9F6] p-7 sm:p-10 flex flex-col sm:flex-row sm:items-center justify-between gap-6"
-          style={{
-            clipPath:
-              'polygon(0 0, calc(100% - 24px) 0, 100% 24px, 100% 100%, 0 100%)',
-          }}
         >
           <div className="space-y-2 max-w-xl">
             <h2 className="font-display font-black text-2xl sm:text-3xl tracking-[-0.02em]">
@@ -461,10 +408,6 @@ export function FinalSoutenirPage({
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center justify-center gap-2 bg-[#FF1E00] hover:bg-[#FAF9F6] text-[#FAF9F6] hover:text-[#0B0B0D] px-6 py-3.5 text-sm font-bold transition-[background-color,color] duration-150 shrink-0"
-            style={{
-              clipPath:
-                'polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)',
-            }}
           >
             {support.campaignCtaLabel || 'Participer à la campagne'}
           </a>
@@ -474,9 +417,9 @@ export function FinalSoutenirPage({
       {mode === 'qoe_tiers' && (
         <section
           aria-label="Choisir votre contribution"
-          className="grid grid-cols-1 lg:grid-cols-12 gap-8 xl:gap-12 items-start"
+          className="max-w-2xl space-y-6"
         >
-          <div className="lg:col-span-7 space-y-6">
+          <div className="space-y-6">
             <h2 className="font-display font-black text-2xl sm:text-3xl tracking-[-0.025em]">
               Choisir votre contribution
             </h2>
@@ -730,71 +673,11 @@ export function FinalSoutenirPage({
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-2 bg-[#FF1E00] hover:bg-[#0B0B0D] text-[#FAF9F6] px-6 py-3.5 text-sm font-bold transition-[background-color,color] duration-150"
-                    style={{
-                      clipPath:
-                        'polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)',
-                    }}
                   >
                     Rejoindre L’Assez sur qoe.fi
                   </a>
-                  <p className="text-xs text-[#45454B]">
-                    Les paliers payants Stripe s’afficheront ici automatiquement dès leur activation sur qoe.fi.
-                  </p>
                 </div>
               )}
-            </div>
-          </div>
-
-          <div className="lg:col-span-5">
-            <div
-              aria-label="Aperçu de la carte de soutien L'Assez"
-              className="relative bg-[#0B0B0D] text-[#FAF9F6] p-6 sm:p-7 space-y-7 overflow-hidden"
-              style={{
-                clipPath:
-                  'polygon(0 0, calc(100% - 26px) 0, 100% 26px, 100% 100%, 0 100%)',
-              }}
-            >
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute -right-10 -top-10 w-36 h-36 bg-[#FF1E00]/20 -rotate-12"
-              />
-              <div className="relative z-10 flex items-start justify-between gap-4">
-                <div className="space-y-2">
-                  <LassezStandaloneLogo
-                    height={22}
-                    inkColor="#FAF9F6"
-                    accentColor="#FF1E00"
-                  />
-                  <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#FF7B6B]">
-                    Carte de soutien
-                  </div>
-                </div>
-                <span className="text-xs font-bold tabular-nums text-white/75">
-                  N° 2026-0418
-                </span>
-              </div>
-              <div className="relative z-10 flex items-end justify-between gap-4 pt-3 border-t border-white/15">
-                <div className="space-y-3 min-w-0">
-                  <div className="space-y-0.5">
-                    <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-white/60">
-                      Titulaire
-                    </div>
-                    <div className="font-display font-black text-xl sm:text-2xl tracking-[-0.02em] truncate">
-                      {displayName}
-                    </div>
-                  </div>
-                  <div className="inline-flex items-center bg-[#FF1E00] text-[#FAF9F6] px-3 py-1 text-xs font-bold tabular-nums">
-                    <span>{cardBadge}</span>
-                  </div>
-                </div>
-                <div className="shrink-0">
-                  <LassezApostropheWalker
-                    size={74}
-                    onDark
-                    mode={confirmed ? 'kick' : 'walk'}
-                  />
-                </div>
-              </div>
             </div>
           </div>
         </section>
@@ -819,16 +702,9 @@ export function FinalSoutenirPage({
       {support.showBudget && (
         <>
           <EditorialBevelDivider />
-          <section
-            aria-label="Budget"
-            className="bg-[#E9E9E5] p-6 sm:p-9 space-y-8"
-            style={{
-              clipPath:
-                'polygon(0 0, calc(100% - 24px) 0, 100% 24px, 100% 100%, 0 100%)',
-            }}
-          >
+          <section aria-label="Budget" className="bg-[#E9E9E5] p-6 sm:p-9 space-y-8">
             <div className="space-y-1">
-              <span className="text-xs font-bold uppercase tracking-[0.08em] text-[#FF1E00]">
+              <span className="font-display text-sm font-bold text-[#FF1E00]">
                 Répartition prévue
               </span>
               <h2 className="font-display font-black text-2xl sm:text-3xl tracking-[-0.025em]">
@@ -858,27 +734,6 @@ export function FinalSoutenirPage({
             </div>
           </section>
         </>
-      )}
-
-      {/* 4. FAQ CONCISE */}
-      {support.showFaq && (
-        <section aria-label="Questions fréquentes" className="space-y-6">
-          <h2 className="font-display font-black text-2xl sm:text-3xl tracking-[-0.025em]">
-            Questions fréquentes
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 border-t border-[#0B0B0D]/15 pt-6">
-            {FAQ_ITEMS.map((item) => (
-              <div key={item.q} className="space-y-2">
-                <h3 className="font-display font-bold text-lg leading-snug text-[#0B0B0D]">
-                  {item.q}
-                </h3>
-                <p className="text-sm leading-relaxed text-[#45454B]">
-                  {item.a}
-                </p>
-              </div>
-            ))}
-          </div>
-        </section>
       )}
     </div>
   );

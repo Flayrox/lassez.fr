@@ -17,9 +17,15 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	_ "modernc.org/sqlite"
+)
+
+var (
+	slideTemplatesDBsMu sync.Mutex
+	slideTemplatesDBs   = map[string]*sql.DB{}
 )
 
 var slideTemplateIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{3,64}$`)
@@ -85,6 +91,11 @@ func (srv *Server) slideTemplatesDbPath() string {
 }
 
 func openSlideTemplatesDb(path string) (*sql.DB, error) {
+	slideTemplatesDBsMu.Lock()
+	defer slideTemplatesDBsMu.Unlock()
+	if db, ok := slideTemplatesDBs[path]; ok {
+		return db, nil
+	}
 	if dir := filepath.Dir(path); dir != "" && dir != "." {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return nil, err
@@ -92,6 +103,11 @@ func openSlideTemplatesDb(path string) (*sql.DB, error) {
 	}
 	db, err := sql.Open("sqlite", path+"?mode=rwc")
 	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	if _, err := db.Exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;`); err != nil {
+		_ = db.Close()
 		return nil, err
 	}
 	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS slide_templates (
@@ -107,9 +123,10 @@ func openSlideTemplatesDb(path string) (*sql.DB, error) {
 		created_at INTEGER NOT NULL,
 		updated_at INTEGER NOT NULL
 	)`); err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, err
 	}
+	slideTemplatesDBs[path] = db
 	return db, nil
 }
 
@@ -128,7 +145,6 @@ func (srv *Server) listSlideTemplates(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, 500, map[string]any{"error": "base templates : " + err.Error()})
 		return
 	}
-	defer db.Close()
 
 	rows, err := db.Query(`SELECT id, name, category, description, base_type, format,
 		template_state, layers, thumbnail, created_at, updated_at
@@ -213,7 +229,6 @@ func (srv *Server) upsertSlideTemplate(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 500, map[string]any{"error": "base templates : " + err.Error()})
 		return
 	}
-	defer db.Close()
 
 	now := time.Now().UnixMilli()
 	var created int64
@@ -253,7 +268,6 @@ func (srv *Server) deleteSlideTemplate(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 500, map[string]any{"error": "base templates : " + err.Error()})
 		return
 	}
-	defer db.Close()
 
 	res, err := db.Exec(`DELETE FROM slide_templates WHERE id = ?`, id)
 	if err != nil {

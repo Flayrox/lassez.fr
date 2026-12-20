@@ -12,14 +12,19 @@
 package main
 
 import (
+	"context"
+	"database/sql"
 	"flag"
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -27,14 +32,15 @@ import (
 	"time"
 
 	"github.com/joho/godotenv"
+	_ "modernc.org/sqlite"
 
 	"github.com/Flayrox/lassez.fr/daemon/internal/api"
 	"github.com/Flayrox/lassez.fr/daemon/internal/config"
 	"github.com/Flayrox/lassez.fr/daemon/internal/logger"
 	"github.com/Flayrox/lassez.fr/daemon/internal/nodes"
-	"github.com/Flayrox/lassez.fr/daemon/internal/store"
 	"github.com/Flayrox/lassez.fr/daemon/internal/pipeline"
 	"github.com/Flayrox/lassez.fr/daemon/internal/scheduler"
+	"github.com/Flayrox/lassez.fr/daemon/internal/store"
 )
 
 func main() {
@@ -86,35 +92,41 @@ func main() {
 	}
 
 	// Arrêt propre sur SIGTERM/SIGINT (PM2).
-	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT)
-	go func() {
-		<-stop
-		log.Println("🛑 Signal reçu, arrêt propre du démon...")
-		fan.closeAll()
-		os.Exit(0)
-	}()
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
 
 	// Une goroutine par instance active — les pipelines tournent en parallèle.
+	var instances []*instance
 	for _, m := range metas {
 		if !m.Enabled {
 			continue
 		}
-		m := m
 		inst := newInstance(m, metas, daemonRoot, repoRoot, logDir, fan)
-		go inst.run()
+		instances = append(instances, inst)
+		inst.run(ctx)
 	}
 
-	select {}
+	<-ctx.Done()
+	log.Println("🛑 Signal reçu, arrêt propre du démon...")
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	for _, inst := range instances {
+		inst.shutdown(shutdownCtx)
+	}
+	api.CloseCachedDBs()
+	fan.closeAll()
 }
 
 // ── Une instance de pipeline ────────────────────────────────────────────────
 
 type instance struct {
-	meta     config.PipelineMeta
-	client   *store.Client
-	resolver *config.Resolver
-	log      *logger.Logger
+	meta           config.PipelineMeta
+	dbPath         string
+	client         *store.Client
+	resolver       *config.Resolver
+	log            *logger.Logger
+	httpServer     *http.Server
 	trigger        chan struct{}
 	publishTrigger chan struct{}
 	events         *api.EventHub
@@ -135,7 +147,7 @@ func newInstance(m config.PipelineMeta, all []config.PipelineMeta, daemonRoot, r
 	if !filepath.IsAbs(dbPath) {
 		dbPath = filepath.Join(daemonRoot, dbPath)
 	}
-	if p := os.Getenv("PIPELINE_DB_PATH"); p != "" {
+	if p := os.Getenv("PIPELINE_DB_PATH"); p != "" && (m.ID == "principal" || m.Port == 4406 || m.Port == 0) {
 		dbPath = p
 	}
 	client, err := store.NewLocal(dbPath, func() (map[string]any, error) {
@@ -163,6 +175,7 @@ func newInstance(m config.PipelineMeta, all []config.PipelineMeta, daemonRoot, r
 
 	inst := &instance{
 		meta:           m,
+		dbPath:         dbPath,
 		client:         client,
 		resolver:       resolver,
 		log:            instanceLogger,
@@ -172,16 +185,30 @@ func newInstance(m config.PipelineMeta, all []config.PipelineMeta, daemonRoot, r
 
 	// API HTTP de La Planque : un port par instance.
 	{
+		addr := listenAddr(m.Port)
+		requireAuth := isNonLoopbackAddr(addr) || isProductionEnv()
+		if requireAuth && strings.TrimSpace(os.Getenv("DAEMON_API_TOKEN")) == "" {
+			log.Fatalf("[Daemon:%s] 💥 Refus de démarrer : bind non-loopback ou production (%s) sans DAEMON_API_TOKEN.", m.ID, addr)
+		}
 		srv := api.New(client, cfgPath, resolver)
 		srv.Trigger = inst.trigger
 		srv.PublishTrigger = inst.publishTrigger
 		srv.LogPath = filepath.Join(logDir, "daemon-"+m.ID+".log")
 		srv.Pipelines = all
+		srv.RequireAuth = requireAuth
 		inst.events = srv.Events
-		addr := listenAddr(m.Port)
+		httpSrv := &http.Server{
+			Addr:              addr,
+			Handler:           srv.Handler(),
+			ReadHeaderTimeout: 10 * time.Second,
+			ReadTimeout:       30 * time.Second,
+			WriteTimeout:      0, // SSE-safe
+			IdleTimeout:       120 * time.Second,
+		}
+		inst.httpServer = httpSrv
 		go func() {
 			log.Printf("[Daemon:%s] API studio sur %s (signaux : %s)", m.ID, addr, dbPath)
-			if err := http.ListenAndServe(addr, srv.Handler()); err != nil {
+			if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 				log.Fatalf("[Daemon:%s] 💥 Impossible de joindre le studio : écoute sur %s échouée (%v).", m.ID, addr, err)
 			}
 		}()
@@ -196,75 +223,124 @@ func newInstance(m config.PipelineMeta, all []config.PipelineMeta, daemonRoot, r
 	return inst
 }
 
-// run — les deux boucles autonomes de l'instance (pipeline + publisher).
-func (inst *instance) run() {
+// run — les boucles autonomes de l'instance (pipeline + publisher + maintenance).
+func (inst *instance) run(ctx context.Context) {
 	// Purge périodique des vieux journaux (rétention système).
-	go pruneLogsLoop(inst.client, inst.resolver, inst.log)
+	go safeRun("pruneLogsLoop:"+inst.meta.ID, inst.log, func() {
+		pruneLogsLoop(ctx, inst.client, inst.dbPath, inst.resolver, inst.log)
+	})
+
+	// Sauvegarde quotidienne à chaud SQLite (VACUUM INTO, 7 derniers jours).
+	go safeRun("backupLoop:"+inst.meta.ID, inst.log, func() {
+		backupLoop(ctx, inst.dbPath, inst.log)
+	})
 
 	// 1. Boucle principale (ingestion réactive & détection d'actualités/updates).
-	//    Tourne en continu avec un intervalle court (par défaut 60s, ou selon pulse/planification).
 	//    Un scan manuel (POST /api/scan du studio) réveille l'attente immédiatement.
-	go func() {
+	go safeRun("pipelineLoop:"+inst.meta.ID, inst.log, func() {
 		for {
 			settings, _ := inst.resolver.Settings()
+			pollDelay, label := computePollDelay(settings, time.Now())
+			inst.log.Info("Daemon", label)
 
-			// Mode veille / réactivité : par défaut 60s pour l'absorption instantanée des dépêches,
-			// sauf si l'utilisateur a configuré un calendrier strict dans Emploi du Temps.
-			pollDelay := 60 * time.Second
-			schedMode, _ := settings["schedulingMode"].(string)
-			if schedMode == "calendar" {
-				next := scheduler.Compute(settings, time.Now())
-				pollDelay = next.Delay
-				inst.log.Info("Daemon", "⏳ Prochain scan programmé (mode calendrier strict) : "+next.Label+" ("+formatMinutes(pollDelay)+" min).")
-			} else {
-				if v, ok := settings["scrapingInterval"].(float64); ok && v > 0 {
-					// Si scrapingInterval est défini explicitement et > 0
-					if v < 1 {
-						pollDelay = time.Duration(v*60) * time.Second
-					}
-				}
-				inst.log.Info("Daemon", fmt.Sprintf("⚡ Surveillance continue active — cycle toutes les %v.", pollDelay))
-			}
-
+			timer := time.NewTimer(pollDelay)
 			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return
 			case <-inst.trigger:
+				timer.Stop()
 				inst.log.Info("Daemon", "⚡ Scan manuel demandé par le studio — cycle immédiat.")
-			case <-time.After(pollDelay):
+			case <-timer.C:
 			}
 
 			if err := inst.runCycle(); err != nil {
 				inst.log.Error("Daemon", "❌ Erreur critique dans le pipeline : "+err.Error())
 			}
 		}
-	}()
+	})
 
 	// 2. Boucle publisher (tour de contrôle) toutes les 2 minutes + heartbeat.
-	go func() {
+	go safeRun("publisherLoop:"+inst.meta.ID, inst.log, func() {
 		for {
-			pubStart := time.Now()
-			pubErr := nodes.RunPublisher(inst.client, inst.resolver)
-			nodes.RecordBrickRun("publisher", "Publisher", pubErr, time.Since(pubStart))
-			recordPublisherRun(inst.client, pubStart)
-			if pubErr != nil {
-				inst.log.Error("Daemon", "❌ Erreur dans la boucle Publisher : "+pubErr.Error())
-			}
+			func() {
+				defer recoverAndLog("publisherCycle:"+inst.meta.ID, inst.log)
+				pubStart := time.Now()
+				pubErr := nodes.RunPublisher(inst.client, inst.resolver)
+				nodes.RecordBrickRun("publisher", "Publisher", pubErr, time.Since(pubStart))
+				recordPublisherRun(inst.client, pubStart)
+				if pubErr != nil {
+					inst.log.Error("Daemon", "❌ Erreur dans la boucle Publisher : "+pubErr.Error())
+				}
 
-			// Heartbeat : rafraîchit updatedAt.
-			if err := inst.client.UpdateSettings(map[string]any{"updatedAt": time.Now().UTC().Format(time.RFC3339)}); err != nil {
-				inst.log.Warn("Daemon", "⚠️ Heartbeat updatedAt : "+err.Error())
-			}
-			inst.resolver.Invalidate()
+				// Heartbeat : rafraîchit updatedAt.
+				if err := inst.client.UpdateSettings(map[string]any{"updatedAt": time.Now().UTC().Format(time.RFC3339)}); err != nil {
+					inst.log.Warn("Daemon", "⚠️ Heartbeat updatedAt : "+err.Error())
+				}
+				inst.resolver.Invalidate()
+			}()
+
+			timer := time.NewTimer(2 * time.Minute)
 			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return
 			case <-inst.publishTrigger:
+				timer.Stop()
 				inst.log.Info("Daemon", "⚡ Réveil immédiat Publisher (breaking news validée).")
-			case <-time.After(2 * time.Minute):
+			case <-timer.C:
 			}
 		}
-	}()
+	})
+}
+
+func computePollDelay(settings map[string]any, now time.Time) (time.Duration, string) {
+	schedMode, _ := settings["schedulingMode"].(string)
+	switch schedMode {
+	case "calendar", "hybrid":
+		next := scheduler.Compute(settings, now)
+		if next.Delay <= 0 {
+			next.Delay = 60 * time.Second
+		}
+		return next.Delay, fmt.Sprintf("⏳ Prochain scan programmé (mode %s) : %s (%s min).", schedMode, next.Label, formatMinutes(next.Delay))
+	default:
+		pollDelay := 60 * time.Second
+		if v, ok := settings["scrapingInterval"].(float64); ok && v > 0 {
+			pollDelay = time.Duration(v * float64(time.Minute))
+			if pollDelay < 10*time.Second {
+				pollDelay = 10 * time.Second
+			}
+		}
+		return pollDelay, fmt.Sprintf("⚡ Surveillance continue active — cycle toutes les %v.", pollDelay)
+	}
+}
+
+func safeRun(label string, logInst *logger.Logger, fn func()) {
+	defer recoverAndLog(label, logInst)
+	fn()
+}
+
+func recoverAndLog(label string, logInst *logger.Logger) {
+	if r := recover(); r != nil {
+		msg := fmt.Sprintf("💥 Panic récupérée dans %s : %v\n%s", label, r, debug.Stack())
+		if logInst != nil {
+			logInst.Error("Daemon", msg)
+		} else {
+			log.Println(msg)
+		}
+	}
 }
 
 // runCycle — un passage complet du moteur temps réel v2 de l'instance.
-func (inst *instance) runCycle() error {
+func (inst *instance) runCycle() (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("panic dans runCycle (%s) : %v", inst.meta.ID, r)
+			if inst.log != nil {
+				inst.log.Error("Daemon", fmt.Sprintf("💥 %v\n%s", err, debug.Stack()))
+			}
+		}
+	}()
 	var emitFn func(nodes.TriageEvent)
 	if inst.events != nil {
 		emitFn = inst.events.Publish
@@ -275,24 +351,65 @@ func (inst *instance) runCycle() error {
 	})
 }
 
-func (inst *instance) close() {
-	inst.log.Close()
+func (inst *instance) shutdown(ctx context.Context) {
+	if inst.httpServer != nil {
+		if err := inst.httpServer.Shutdown(ctx); err != nil && inst.log != nil {
+			inst.log.Warn("Daemon", "⚠️ Arrêt HTTP : "+err.Error())
+		}
+	}
+	inst.close()
 }
 
-// listenAddr — port de l'API de l'instance. Pour l'instance historique :4406,
-// on respecte les envs STUDIO_API_ADDR / DAEMON_PORT (compat). Les autres
-// instances utilisent leur port déclaré dans le registre.
+func (inst *instance) close() {
+	if inst.client != nil {
+		_ = inst.client.Close()
+	}
+	if inst.log != nil {
+		inst.log.Close()
+	}
+}
+
+func isProductionEnv() bool {
+	for _, key := range []string{"APP_ENV", "LASSEZ_ENV"} {
+		if strings.EqualFold(strings.TrimSpace(os.Getenv(key)), "production") {
+			return true
+		}
+	}
+	return false
+}
+
+func isNonLoopbackAddr(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return true
+	}
+	host = strings.TrimSpace(host)
+	if host == "" {
+		return true // ":4406" binds all interfaces
+	}
+	if strings.EqualFold(host, "localhost") {
+		return false
+	}
+	ip := net.ParseIP(strings.Trim(host, "[]"))
+	if ip == nil {
+		return true
+	}
+	return !ip.IsLoopback()
+}
+
+// listenAddr — port de l'API de l'instance. Défaut strictement loopback (127.0.0.1).
+// Pour l'instance historique :4406, on respecte STUDIO_API_ADDR / DAEMON_PORT.
 func listenAddr(port int) string {
 	if port == 0 || port == 4406 {
 		if addr := os.Getenv("STUDIO_API_ADDR"); addr != "" {
 			return addr
 		}
 		if p := os.Getenv("DAEMON_PORT"); p != "" {
-			return ":" + p
+			return "127.0.0.1:" + p
 		}
-		return ":4406"
+		return "127.0.0.1:4406"
 	}
-	return ":" + strconv.Itoa(port)
+	return "127.0.0.1:" + strconv.Itoa(port)
 }
 
 // ── Fan-out des log.Printf des nœuds vers tous les logger d'instances ──────
@@ -357,7 +474,7 @@ func recordPublisherRun(client *store.Client, start time.Time) {
 // pruneLogsLoop supprime périodiquement les vieux journaux (plus vieux que
 // logRetentionDays, 0 = jamais). Lit les réglages à chaque passage pour
 // prendre en compte un changement sans redémarrage.
-func pruneLogsLoop(client *store.Client, resolver *config.Resolver, loggerInstance *logger.Logger) {
+func pruneLogsLoop(ctx context.Context, client *store.Client, dbPath string, resolver *config.Resolver, loggerInstance *logger.Logger) {
 	prune := func() {
 		settings, err := resolver.Settings()
 		if err != nil || settings == nil {
@@ -367,20 +484,121 @@ func pruneLogsLoop(client *store.Client, resolver *config.Resolver, loggerInstan
 		if days <= 0 {
 			return
 		}
-		cutoff := time.Now().Add(-time.Duration(days) * 24 * time.Hour)
+		cutoff := time.Now().UTC().Add(-time.Duration(days) * 24 * time.Hour)
 		if err := client.PruneLogs(cutoff); err != nil {
 			loggerInstance.Warn("Daemon", "⚠️ Purge des logs échouée : "+err.Error())
-		} else {
-			loggerInstance.Warn("Daemon", "🧹 Purge des vieux journaux effectuée.")
+		}
+		if dbPath != "" {
+			if err := pruneOldSQLiteRows(dbPath, cutoff); err != nil {
+				loggerInstance.Warn("Daemon", "⚠️ Purge SQLite échouée : "+err.Error())
+			} else {
+				loggerInstance.Info("Daemon", fmt.Sprintf("🧹 Purge des journaux antérieurs à %s effectuée.", cutoff.Format("2006-01-02")))
+			}
 		}
 		resolver.Invalidate()
 	}
 
 	// Première purge au démarrage, puis toutes les 6 heures.
 	prune()
-	for range time.Tick(6 * time.Hour) {
-		prune()
+	ticker := time.NewTicker(6 * time.Hour)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			prune()
+		}
 	}
+}
+
+func pruneOldSQLiteRows(dbPath string, cutoff time.Time) error {
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	_, _ = db.Exec(`PRAGMA busy_timeout=5000;`)
+	ts := cutoff.UTC().Format(time.RFC3339)
+	_, _ = db.Exec(`DELETE FROM daemon_cycle_steps WHERE cycle_id IN (SELECT id FROM daemon_cycles WHERE started_at < ?)`, ts)
+	_, _ = db.Exec(`DELETE FROM daemon_cycles WHERE started_at < ?`, ts)
+	_, _ = db.Exec(`DELETE FROM daemon_orchestration WHERE created_at < ?`, ts)
+	return nil
+}
+
+// backupLoop réalise une sauvegarde à chaud SQLite quotidienne (VACUUM INTO)
+// dans <dbDir>/backups/, en conservant les 7 dernières copies.
+func backupLoop(ctx context.Context, dbPath string, logInst *logger.Logger) {
+	if dbPath == "" {
+		return
+	}
+	runBackup := func() {
+		if err := performSQLiteBackup(dbPath, 7); err != nil {
+			if logInst != nil {
+				logInst.Warn("Daemon", "⚠️ Sauvegarde SQLite échouée : "+err.Error())
+			}
+		} else if logInst != nil {
+			logInst.Info("Daemon", "💾 Sauvegarde SQLite à chaud effectuée.")
+		}
+	}
+
+	// Sauvegarde initiale au démarrage (non bloquante car dans sa goroutine).
+	runBackup()
+	ticker := time.NewTicker(24 * time.Hour)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			runBackup()
+		}
+	}
+}
+
+func performSQLiteBackup(dbPath string, keep int) error {
+	if _, err := os.Stat(dbPath); err != nil {
+		return err
+	}
+	backupDir := filepath.Join(filepath.Dir(dbPath), "backups")
+	if err := os.MkdirAll(backupDir, 0o700); err != nil {
+		return err
+	}
+	base := strings.TrimSuffix(filepath.Base(dbPath), filepath.Ext(dbPath))
+	dst := filepath.Join(backupDir, fmt.Sprintf("%s-%s.db", base, time.Now().UTC().Format("2006-01-02-150405")))
+
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	_, _ = db.Exec(`PRAGMA busy_timeout=5000;`)
+	escaped := strings.ReplaceAll(dst, "'", "''")
+	if _, err := db.Exec(`VACUUM INTO '` + escaped + `'`); err != nil {
+		_ = os.Remove(dst)
+		return err
+	}
+	_ = os.Chmod(dst, 0o600)
+
+	// Rétention : garder uniquement les `keep` sauvegardes les plus récentes.
+	entries, err := os.ReadDir(backupDir)
+	if err != nil {
+		return nil
+	}
+	prefix := base + "-"
+	var matches []string
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasPrefix(e.Name(), prefix) && strings.HasSuffix(e.Name(), ".db") {
+			matches = append(matches, filepath.Join(backupDir, e.Name()))
+		}
+	}
+	sort.Strings(matches)
+	if len(matches) > keep {
+		for _, old := range matches[:len(matches)-keep] {
+			_ = os.Remove(old)
+		}
+	}
+	return nil
 }
 
 // settingString lit une valeur texte d'un map de réglages (avec défaut).

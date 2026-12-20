@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"os"
 	"strings"
@@ -28,9 +29,10 @@ type qoeCatalogResponse struct {
 }
 
 var (
-	qoeCatalogMu        sync.RWMutex
-	qoeCatalogCache     qoeCatalogResponse
-	qoeCatalogExpiresAt time.Time
+	qoeCatalogHTTPClient = &http.Client{Timeout: 10 * time.Second}
+	qoeCatalogMu         sync.RWMutex
+	qoeCatalogCache      qoeCatalogResponse
+	qoeCatalogExpiresAt  time.Time
 )
 
 func (srv *Server) getQoeCatalog(w http.ResponseWriter, r *http.Request) {
@@ -57,15 +59,13 @@ func (srv *Server) getQoeCatalog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	client := &http.Client{Timeout: 5 * time.Second}
-
 	fetchJSON := func(path string) ([]byte, error) {
 		req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, baseURL+path, nil)
 		if err != nil {
 			return nil, err
 		}
 		req.Header.Set("Authorization", "Bearer "+apiKey)
-		resp, err := client.Do(req)
+		resp, err := qoeCatalogHTTPClient.Do(req)
 		if err != nil {
 			return nil, err
 		}
@@ -74,7 +74,7 @@ func (srv *Server) getQoeCatalog(w http.ResponseWriter, r *http.Request) {
 			return nil, http.ErrNotSupported
 		}
 		var raw json.RawMessage
-		if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&raw); err != nil {
 			return nil, err
 		}
 		return raw, nil

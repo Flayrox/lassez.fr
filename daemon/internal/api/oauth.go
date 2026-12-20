@@ -9,6 +9,8 @@ import (
 	"time"
 )
 
+const maxOAuthRespBytes int64 = 1 << 20 // 1 MiB
+
 var oauthHTTPClient = &http.Client{Timeout: 15 * time.Second}
 
 func (srv *Server) qoeOAuthBaseURL() string {
@@ -60,7 +62,11 @@ func (srv *Server) oauthToken(w http.ResponseWriter, r *http.Request) {
 	}
 	defer resp.Body.Close()
 
-	respBody, _ := io.ReadAll(resp.Body)
+	respBody, err := io.ReadAll(io.LimitReader(resp.Body, maxOAuthRespBytes))
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]any{"error": "bad_gateway", "error_description": "Réponse amont illisible"})
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(resp.StatusCode)
@@ -88,7 +94,11 @@ func (srv *Server) oauthUserInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	defer resp.Body.Close()
 
-	respBody, _ := io.ReadAll(resp.Body)
+	respBody, err := io.ReadAll(io.LimitReader(resp.Body, maxOAuthRespBytes))
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]any{"error": "bad_gateway", "error_description": "Réponse amont illisible"})
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(resp.StatusCode)
 	_, _ = w.Write(respBody)

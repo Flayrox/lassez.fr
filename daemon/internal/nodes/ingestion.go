@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"net/url"
@@ -229,6 +230,9 @@ func TestSource(rawURL string) (*SourceTestResult, error) {
 		return nil, fmt.Errorf("URL vide")
 	}
 	rawURL = strings.TrimSpace(rawURL)
+	if err := isSafeExternalURL(rawURL); err != nil {
+		return nil, err
+	}
 
 	start := time.Now()
 	parser := gofeed.NewParser()
@@ -267,21 +271,37 @@ func TestSource(rawURL string) (*SourceTestResult, error) {
 // alors qu'il fonctionnent parfaitement dans un navigateur.
 const rssUserAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 
+type limitedReadCloser struct {
+	io.Reader
+	io.Closer
+}
+
 // rssRoundTripper injecte le User-Agent navigateur dans chaque requête du
-// client gofeed. On clone la requête pour ne pas muter l'objet partagé.
+// client gofeed et borne la réponse à 4 Mo. On clone la requête pour ne pas muter l'objet partagé.
 type rssRoundTripper struct{ base http.RoundTripper }
 
 func (rt *rssRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
 	r := req.Clone(req.Context())
 	r.Header.Set("User-Agent", rssUserAgent)
-	return rt.base.RoundTrip(r)
+	resp, err := rt.base.RoundTrip(r)
+	if err != nil {
+		return nil, err
+	}
+	if resp.Body != nil {
+		resp.Body = &limitedReadCloser{
+			Reader: io.LimitReader(resp.Body, maxHTTPResponseBytes),
+			Closer: resp.Body,
+		}
+	}
+	return resp, nil
 }
 
-// newRSSClient renvoie un client HTTP timed avec un vrai UA navigateur.
+// newRSSClient renvoie un client HTTP timed avec garde-fou SSRF, limite 4 Mo et vrai UA navigateur.
 func newRSSClient() *http.Client {
 	return &http.Client{
-		Timeout:   30 * time.Second,
-		Transport: &rssRoundTripper{base: http.DefaultTransport},
+		Timeout:       30 * time.Second,
+		Transport:     &rssRoundTripper{base: newSSRFTransport()},
+		CheckRedirect: ssrfCheckRedirect,
 	}
 }
 

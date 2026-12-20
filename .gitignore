@@ -78,6 +78,7 @@ __MACOSX/
 
 # Bases SQLite lourdes (récupérables via VPS / backups locaux)
 data/pipeline.db*
+data/backups/
 data/*.bak
 # Bases par élection (data/elections/{slug}.db) + registre
 # (couverts par *.db ci-dessus, mais explicite pour le registre JSON)

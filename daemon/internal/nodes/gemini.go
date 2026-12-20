@@ -17,10 +17,8 @@ type NamedAPIKey struct {
 	Key   string
 }
 
-// GeminiAPIKeyPool retourne toutes les clés numérotées GEMINI_API_KEY_1..20
-// dans l'ordre, dédupliquées. En l'absence de pool numéroté, retombe sur
-// GeminiAPIKey comme clé #1.
-func GeminiAPIKeyPool(resolver *config.Resolver, nodeType string) []NamedAPIKey {
+// envGeminiKeyPool lit les variables d'environnement GEMINI_API_KEY_1..20, dédupliquées.
+func envGeminiKeyPool() []NamedAPIKey {
 	seen := map[string]bool{}
 	pool := make([]NamedAPIKey, 0, 4)
 	for i := 1; i <= 20; i++ {
@@ -31,7 +29,14 @@ func GeminiAPIKeyPool(resolver *config.Resolver, nodeType string) []NamedAPIKey 
 		seen[k] = true
 		pool = append(pool, NamedAPIKey{Index: i, Key: k})
 	}
-	if len(pool) > 0 {
+	return pool
+}
+
+// GeminiAPIKeyPool retourne toutes les clés numérotées GEMINI_API_KEY_1..20
+// dans l'ordre, dédupliquées. En l'absence de pool numéroté, retombe sur
+// GeminiAPIKey comme clé #1.
+func GeminiAPIKeyPool(resolver *config.Resolver, nodeType string) []NamedAPIKey {
+	if pool := envGeminiKeyPool(); len(pool) > 0 {
 		return pool
 	}
 	if single := strings.TrimSpace(GeminiAPIKey(resolver, nodeType)); single != "" {
@@ -46,7 +51,8 @@ func GeminiAPIKeyPool(resolver *config.Resolver, nodeType string) []NamedAPIKey 
 //  2. Variable d'environnement dédiée GEMINI_DAEMON_API_KEY ;
 //  3. Secrets studio (daemon/config/.secrets.yaml → champ geminiApiKey, écrit
 //     par le studio via Système → Clé API Gemini) ;
-//  4. Ancienne variable GEMINI_API_KEY (repli de compatibilité).
+//  4. Ancienne variable GEMINI_API_KEY (repli de compatibilité) ;
+//  5. Première clé du pool GEMINI_API_KEY_1..20 (repli unifié).
 //
 // La clé du daemon est volontairement séparée de celle utilisée par les
 // autres consommateurs (SEO, studio-ai, GEMINI_API_KEY) : la variable dédiée
@@ -54,23 +60,34 @@ func GeminiAPIKeyPool(resolver *config.Resolver, nodeType string) []NamedAPIKey 
 // clé des autres usages, même si quelqu'un remplit le champ dans l'interface.
 func GeminiAPIKey(resolver *config.Resolver, nodeType string) string {
 	// 1. Override par nœud dans le graphe (priorité absolue).
-	if v, ok := resolver.GraphOverride(nodeType, "geminiApiKey"); ok {
-		if s, ok := v.(string); ok && s != "" {
-			return s
+	if resolver != nil {
+		if v, ok := resolver.GraphOverride(nodeType, "geminiApiKey"); ok {
+			if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
+				return strings.TrimSpace(s)
+			}
 		}
 	}
 	// 2. Clé dédiée du daemon (environnement).
-	if k := os.Getenv("GEMINI_DAEMON_API_KEY"); k != "" {
+	if k := strings.TrimSpace(os.Getenv("GEMINI_DAEMON_API_KEY")); k != "" {
 		return k
 	}
 	// 3. Clé dans la config (geminiApiKey, gérée par le Studio).
-	if settings, err := resolver.Settings(); err == nil && settings != nil {
-		if s, ok := settings["geminiApiKey"].(string); ok && s != "" {
-			return s
+	if resolver != nil {
+		if settings, err := resolver.Settings(); err == nil && settings != nil {
+			if s, ok := settings["geminiApiKey"].(string); ok && strings.TrimSpace(s) != "" {
+				return strings.TrimSpace(s)
+			}
 		}
 	}
 	// 4. Repli de compatibilité.
-	return os.Getenv("GEMINI_API_KEY")
+	if k := strings.TrimSpace(os.Getenv("GEMINI_API_KEY")); k != "" {
+		return k
+	}
+	// 5. Repli unifié sur le pool GEMINI_API_KEY_1..20.
+	if pool := envGeminiKeyPool(); len(pool) > 0 {
+		return pool[0].Key
+	}
+	return ""
 }
 
 // VertexAIConfig résout le secours Vertex AI pour un nœud du pipeline : le
@@ -202,7 +219,48 @@ func isQuotaError(err error) bool {
 	return strings.Contains(msg, "429") ||
 		strings.Contains(msg, "quota") ||
 		strings.Contains(msg, "rate limit") ||
-		strings.Contains(msg, "resource has been exhausted")
+		strings.Contains(msg, "resource has been exhausted") ||
+		strings.Contains(msg, "resource_exhausted")
+}
+
+// isDailyQuotaError distingue un épuisement réel du quota journalier (RPD)
+// d'un simple rate-limit par minute (RPM 429) ou d'une surcharge temporaire (503).
+func isDailyQuotaError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	// Un 503 / UNAVAILABLE n'est jamais un épuisement journalier.
+	if strings.Contains(msg, "503") || strings.Contains(msg, "unavailable") || strings.Contains(msg, "overloaded") {
+		return false
+	}
+	// Signaux explicites d'un quota RPM transitoire (à ne pas confondre avec RPD).
+	isRPMOnly := (strings.Contains(msg, "perminute") || strings.Contains(msg, "per minute") || strings.Contains(msg, "rpm")) &&
+		!(strings.Contains(msg, "perday") || strings.Contains(msg, "per day") || strings.Contains(msg, "per_day") || strings.Contains(msg, "daily"))
+	if isRPMOnly {
+		return false
+	}
+	return strings.Contains(msg, "perday") ||
+		strings.Contains(msg, "per day") ||
+		strings.Contains(msg, "per_day") ||
+		strings.Contains(msg, "requestsperday") ||
+		strings.Contains(msg, "daily quota") ||
+		strings.Contains(msg, "daily limit") ||
+		strings.Contains(msg, "quota exceeded for metric: generativelanguage.googleapis.com/generate_requests_per_model_per_day")
+}
+
+// isTransientQuotaOrUnavailableError détecte les erreurs transitoires (RPM 429, 503,
+// UNAVAILABLE, surcharge) qui méritent un cooldown court (~65s) sans empoisonner le RPD.
+func isTransientQuotaOrUnavailableError(err error) bool {
+	if err == nil || isDailyQuotaError(err) {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return isQuotaError(err) ||
+		strings.Contains(msg, "503") ||
+		strings.Contains(msg, "unavailable") ||
+		strings.Contains(msg, "overloaded") ||
+		strings.Contains(msg, "high demand")
 }
 
 // maxItemsPerCycle lit la limite de sujets traités par cycle (maxItemsPerCycle),

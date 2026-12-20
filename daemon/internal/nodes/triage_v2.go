@@ -12,11 +12,18 @@ import (
 )
 
 const (
-	exactDuplicateThreshold = 0.90
-	threadAttachThreshold   = 0.78
-	autoPublishMinScore     = 88.0
-	autoPublishMinSources   = 2
-	defaultCooldownDuration = 4 * time.Hour
+	exactDuplicateThreshold    = 0.90
+	threadAttachThreshold      = 0.78
+	eventClusterThreshold      = 0.72
+	eventClusterWindow         = 36 * time.Hour
+	eventClusterMaxDrafts24h   = 2
+	defaultStagingWindow       = 10 * time.Minute
+	stagingFastTrackScore      = 82.0
+	stagingFastTrackMinOutlets = 2
+	autoPublishMinScore        = 88.0
+	autoPublishMinSources      = 2
+	draftCooldownDuration      = 2 * time.Hour
+	defaultCooldownDuration    = 4 * time.Hour
 )
 
 // TriageEvent est émis vers le flux SSE de La Planque (events_sse.go).
@@ -33,14 +40,16 @@ type TriageEvent struct {
 	Timestamp   string  `json:"timestamp"`
 }
 
-// TriageResult résume le passage d'une dépêche dans l'entonnoir en 3 étages.
+// TriageResult résume le passage d'une dépêche dans l'entonnoir temps réel.
 type TriageResult struct {
 	Action           string  `json:"action"`
 	ThreadID         int64   `json:"thread_id"`
+	EventClusterID   int64   `json:"event_cluster_id,omitempty"`
 	SignalID         int64   `json:"signal_id,omitempty"`
 	SourceCount      int     `json:"source_count"`
 	Score            float64 `json:"score"`
 	AutoPublish      bool    `json:"auto_publish"`
+	Staged           bool    `json:"staged,omitempty"`
 	HasContradiction bool    `json:"has_contradiction"`
 	ModelUsed        string  `json:"model_used,omitempty"`
 	Reason           string  `json:"reason"`
@@ -48,14 +57,15 @@ type TriageResult struct {
 
 // TriageOptions permet d'injecter des doubles en test ou de brancher le daemon réel.
 type TriageOptions struct {
-	APIKey          string
-	DecisionModel   string
-	PublishTrigger  chan struct{}
-	Emit            func(TriageEvent)
-	Cooldown        time.Duration
-	SkipEmbedding   bool
-	InitialStatus   string
-	EvaluateFn      func(ctx context.Context, input string, taxonomies map[string]string, hasThread, inCooldown bool) (*TriageDecision, error)
+	APIKey         string
+	DecisionModel  string
+	PublishTrigger chan struct{}
+	Emit           func(TriageEvent)
+	Cooldown       time.Duration
+	StagingWindow  time.Duration
+	SkipEmbedding  bool
+	InitialStatus  string
+	EvaluateFn     func(ctx context.Context, input string, taxonomies map[string]string, hasThread, inCooldown bool) (*TriageDecision, error)
 }
 
 func emitEvent(fn func(TriageEvent), ev TriageEvent) {
@@ -69,15 +79,70 @@ func emitEvent(fn func(TriageEvent), ev TriageEvent) {
 }
 
 // ShouldAutoPublish applique le garde-fou validé :
-// auto-publication immédiate UNIQUEMENT si score >= 88 ET >= 2 sources concordantes.
-func ShouldAutoPublish(action string, score float64, sourceCount int) bool {
+// auto-publication immédiate UNIQUEMENT si score >= 88 ET >= 2 médias distincts concordants.
+func ShouldAutoPublish(action string, score float64, distinctSourceCount int) bool {
 	if action != "PUBLISH_NOW" && action != "UPDATE_NOW" {
 		return false
 	}
-	return score >= autoPublishMinScore && sourceCount >= autoPublishMinSources
+	return score >= autoPublishMinScore && distinctSourceCount >= autoPublishMinSources
 }
 
-// ProcessIncomingArticle exécute l'entonnoir temps réel en 3 étages pour une dépêche.
+func effectiveTargetStatus(opts TriageOptions) string {
+	if s := strings.TrimSpace(opts.InitialStatus); s != "" {
+		return s
+	}
+	return "PENDING"
+}
+
+// PromoteStagedThreads promeut les dossiers en tampon STAGING dès qu'ils atteignent
+// >= 2 médias distincts OU que leur fenêtre de tampon (10 min) est écoulée.
+func PromoteStagedThreads(client *store.Client, resolver *config.Resolver, opts TriageOptions) (int, error) {
+	window := opts.StagingWindow
+	if window <= 0 {
+		window = defaultStagingWindow
+	}
+	staged, err := client.GetStagedStoryThreads(200)
+	if err != nil {
+		return 0, err
+	}
+	targetStatus := effectiveTargetStatus(opts)
+	cutoff := time.Now().Add(-window)
+	promoted := 0
+
+	for _, th := range staged {
+		corroborated := th.DistinctSourceCount >= stagingFastTrackMinOutlets
+		aged := false
+		if t, pErr := time.Parse(time.RFC3339, th.CreatedAt); pErr == nil && !t.After(cutoff) {
+			aged = true
+		}
+		if !corroborated && !aged {
+			continue
+		}
+		if _, err := client.PromoteThreadSignals(th.ID, targetStatus); err != nil {
+			continue
+		}
+		promoted++
+		reason := "tampon STAGING expiré (10 min)"
+		if corroborated {
+			reason = fmt.Sprintf("corroboré par %d médias distincts", th.DistinctSourceCount)
+		}
+		emitEvent(opts.Emit, TriageEvent{
+			Type:        "signal_ready",
+			Title:       th.CanonicalTitle,
+			ThreadID:    th.ID,
+			SourceCount: th.DistinctSourceCount,
+			Action:      "PROMOTE_STAGING",
+			Reason:      reason,
+		})
+	}
+	return promoted, nil
+}
+
+// ProcessIncomingArticle exécute l'entonnoir temps réel en 3 étages :
+//   - Étage 0 : Embedding nettoyé (taskType CLUSTERING) via pool 4 clés + matching thread (0.90 / 0.78)
+//   - Étage 1 : Decision 2 (ou fallback) via pool 4 clés — création thread DIFFÉRÉE après le DROP
+//   - Étage 2 : Clustering niveau 2 (EventCluster >= 0.72 / 36h, max 2 brouillons/24h)
+//     + tampon STAGING 10 min (fast-track si score >= 82 ou >= 2 médias distincts).
 func ProcessIncomingArticle(
 	ctx context.Context,
 	client *store.Client,
@@ -89,23 +154,30 @@ func ProcessIncomingArticle(
 	if cooldown <= 0 {
 		cooldown = defaultCooldownDuration
 	}
-	apiKey := opts.APIKey
-	if apiKey == "" && resolver != nil {
-		apiKey = GeminiAPIKey(resolver, "research")
+	keyPool := GeminiAPIKeyPool(resolver, "research")
+	if strings.TrimSpace(opts.APIKey) != "" {
+		keyPool = []NamedAPIKey{{Index: 1, Key: strings.TrimSpace(opts.APIKey)}}
 	}
 
-	queryText := strings.TrimSpace(article.Title + "\n" + truncateRunes(article.Content, 800))
+	sourceDomain := store.NormalizeSourceDomain(article.URL, article.SourceName)
+	cleanedContent := cleanForEmbedding(article.Content)
+	articleSummary := truncateRunes(cleanedContent, 1500)
+	queryText := cleanForEmbedding(article.Title + "\n" + truncateRunes(cleanedContent, 1200))
+	pubISO := ""
+	if !article.PubDate.IsZero() {
+		pubISO = article.PubDate.UTC().Format(time.RFC3339)
+	}
 
-	// ── ÉTAGE 0 : Embeddings vectoriels / tokens (0 € si cache ou fallback) ──
+	// ── ÉTAGE 0 : Embeddings vectoriels / tokens via pool unifié ──
 	var queryVec []float32
-	if !opts.SkipEmbedding && apiKey != "" {
-		if v, err := ComputeEmbedding(ctx, apiKey, queryText); err == nil && len(v) > 0 {
+	if !opts.SkipEmbedding && len(keyPool) > 0 && queryText != "" {
+		if v, err := ComputeEmbeddingPool(ctx, keyPool, queryText); err == nil && len(v) > 0 {
 			queryVec = v
 		}
 	}
 	queryBlob := EncodeFloat32(queryVec)
 
-	// Recherche du dossier (story_thread) actif le plus proche sur 14 jours.
+	// Recherche du dossier (story_thread) actif/staging/muté le plus proche sur 14 jours.
 	threads, _ := client.GetActiveStoryThreads(time.Now().AddDate(0, 0, -14), 500)
 	var matchedThread *store.StoryThread
 	bestSim := 0.0
@@ -116,7 +188,7 @@ func ProcessIncomingArticle(
 			sim = CosineSimilarity(queryVec, DecodeFloat32(t.Embedding))
 		} else {
 			titleSim := TokenSimilarity(article.Title, t.CanonicalTitle)
-			fullSim := TokenSimilarity(article.Title+" "+article.Content, t.CanonicalTitle+" "+t.Summary)
+			fullSim := TokenSimilarity(article.Title+" "+cleanedContent, t.CanonicalTitle+" "+t.Summary)
 			if titleSim > fullSim {
 				sim = titleSim
 			} else {
@@ -136,14 +208,14 @@ func ProcessIncomingArticle(
 				Type:        "thread_muted",
 				Title:       article.Title,
 				ThreadID:    matchedThread.ID,
-				SourceCount: matchedThread.SourceCount,
+				SourceCount: matchedThread.DistinctSourceCount,
 				Action:      "DROP",
 				Reason:      "dossier muté dans La Planque",
 			})
 			return &TriageResult{
 				Action:      "DROP",
 				ThreadID:    matchedThread.ID,
-				SourceCount: matchedThread.SourceCount,
+				SourceCount: matchedThread.DistinctSourceCount,
 				Reason:      "dossier muté",
 			}, nil
 		}
@@ -151,19 +223,45 @@ func ProcessIncomingArticle(
 
 	// Doublon quasi-exact (>= 0.90) sans flag update explicite -> fusion silencieuse (0 appel IA).
 	if matchedThread != nil && bestSim >= exactDuplicateThreshold && !article.IsUpdate {
-		newCount, _ := client.IncrementThreadSource(matchedThread.ID, article.SourceName+": "+article.Title)
+		_, distinctCount, _ := client.AddThreadArticle(store.ThreadArticle{
+			ThreadID:     matchedThread.ID,
+			ArticleHash:  article.ContentHash,
+			URL:          article.URL,
+			SourceDomain: sourceDomain,
+			Title:        article.Title,
+			Summary:      truncateRunes(cleanedContent, 600),
+			PublishedAt:  pubISO,
+		}, article.SourceName+": "+article.Title)
+
+		if len(queryVec) > 0 {
+			updated := UpdateCentroidL2(DecodeFloat32(matchedThread.Embedding), queryVec, matchedThread.SourceCount)
+			_ = client.UpdateThreadEmbedding(matchedThread.ID, EncodeFloat32(updated))
+		}
+		// Si un dossier STAGING vient de recevoir une 2e source distincte -> promotion immédiate !
+		if matchedThread.Status == "STAGING" && distinctCount >= stagingFastTrackMinOutlets {
+			_, _ = client.PromoteThreadSignals(matchedThread.ID, effectiveTargetStatus(opts))
+			emitEvent(opts.Emit, TriageEvent{
+				Type:        "signal_ready",
+				Title:       matchedThread.CanonicalTitle,
+				ThreadID:    matchedThread.ID,
+				SourceCount: distinctCount,
+				Action:      "PROMOTE_STAGING",
+				Reason:      fmt.Sprintf("corroboré par %d médias distincts", distinctCount),
+			})
+		}
+
 		emitEvent(opts.Emit, TriageEvent{
 			Type:        "duplicate_merged",
 			Title:       article.Title,
 			ThreadID:    matchedThread.ID,
-			SourceCount: newCount,
+			SourceCount: distinctCount,
 			Action:      "MERGE_SILENT",
 			Reason:      fmt.Sprintf("doublon sémantique (sim=%.2f)", bestSim),
 		})
 		return &TriageResult{
 			Action:      "MERGE_SILENT",
 			ThreadID:    matchedThread.ID,
-			SourceCount: newCount,
+			SourceCount: distinctCount,
 			Reason:      fmt.Sprintf("doublon exact fusionné (sim=%.2f)", bestSim),
 		}, nil
 	}
@@ -174,7 +272,7 @@ func ProcessIncomingArticle(
 	}
 	inCooldown := hasThread && isFutureISO(matchedThread.CooldownUntil)
 
-	// Récupération des Top-5 souvenirs sémantiques sur 90 jours.
+	// Récupération des Top-5 souvenirs sémantiques publiés sur 90 jours.
 	memEntries, _ := client.GetMemoryWithEmbeddings(90, 2000)
 	topMem := RankTopMemory(queryVec, queryText, memEntries, 5)
 
@@ -215,11 +313,11 @@ func ProcessIncomingArticle(
 	if rejectCriteria != "" {
 		fmt.Fprintf(&ctxBuf, "CRITÈRES DE REJET :\n%s\n\n", truncateRunes(rejectCriteria, 1000))
 	}
-	fmt.Fprintf(&ctxBuf, "DÉPÊCHE ENTRANTE\nTitre : %s\nSource : %s (trust %d/10, biais: %s)\nContenu : %s\n",
-		article.Title, article.SourceName, article.TrustScore, article.SourceBias, truncateRunes(article.Content, 1600))
+	fmt.Fprintf(&ctxBuf, "DÉPÊCHE ENTRANTE\nTitre : %s\nSource : %s (domaine: %s, trust %d/10, biais: %s)\nContenu : %s\n",
+		article.Title, article.SourceName, sourceDomain, article.TrustScore, article.SourceBias, truncateRunes(cleanedContent, 1600))
 	if hasThread {
-		fmt.Fprintf(&ctxBuf, "\nDOSSIER EXISTANT (#%d, %d sources déjà vues, cooldown actif=%v)\nTitre : %s\nRésumé : %s\n",
-			matchedThread.ID, matchedThread.SourceCount, inCooldown, matchedThread.CanonicalTitle, truncateRunes(matchedThread.Summary, 600))
+		fmt.Fprintf(&ctxBuf, "\nDOSSIER EXISTANT (#%d, %d médias distincts déjà vus, cooldown actif=%v)\nTitre : %s\nRésumé : %s\n",
+			matchedThread.ID, matchedThread.DistinctSourceCount, inCooldown, matchedThread.CanonicalTitle, truncateRunes(matchedThread.Summary, 1500))
 	}
 	if len(topMem) > 0 {
 		ctxBuf.WriteString("\nMÉMOIRE ÉDITORIALE (90 derniers jours, plus proches sémantiquement) :\n")
@@ -237,13 +335,13 @@ func ProcessIncomingArticle(
 		}
 	}
 
-	// ── ÉTAGE 1 : Gemini Decision 2 (0 output tokens) ──
+	// ── ÉTAGE 1 : Gemini Decision 2 (0 output tokens) via pool 4 clés ──
 	var decision *TriageDecision
 	var err error
 	if opts.EvaluateFn != nil {
 		decision, err = opts.EvaluateFn(ctx, ctxBuf.String(), taxMap, hasThread, inCooldown)
-	} else if apiKey != "" {
-		decision, err = EvaluateArticleWithDecision2(ctx, apiKey, decisionModel, ctxBuf.String(), taxMap, hasThread, inCooldown)
+	} else if len(keyPool) > 0 {
+		decision, err = EvaluateArticleWithPool(ctx, keyPool, decisionModel, ctxBuf.String(), taxMap, hasThread, inCooldown)
 	} else {
 		// Mode dégradé local sans clé API : rattachement + mise en attente manuelle.
 		decision = &TriageDecision{
@@ -260,21 +358,7 @@ func ProcessIncomingArticle(
 		return nil, fmt.Errorf("étage 1 triage: %w", err)
 	}
 
-	// Assure l'existence du thread et incrémente source_count si rattaché.
-	var threadID int64
-	sourceCount := 1
-	if hasThread {
-		threadID = matchedThread.ID
-		sourceCount, _ = client.IncrementThreadSource(threadID, article.SourceName+": "+article.Title)
-	} else {
-		threadID, err = client.CreateStoryThread(article.Title, truncateRunes(article.Content, 300), nil, queryBlob)
-		if err != nil {
-			return nil, fmt.Errorf("création thread: %w", err)
-		}
-		sourceCount = 1
-	}
-
-	// Rejet (hors ligne, action DROP ou score sous le seuil configuré sauf rebondissement cassant le cooldown).
+	// ── CONTRÔLE DROP AVANT création de thread (stoppe la pollution à la source !) ──
 	urgentBreak := inCooldown && decision.BreaksCooldown && (decision.Action == "PUBLISH_NOW" || decision.Action == "UPDATE_NOW")
 	belowThreshold := scoreThreshold > 0 && decision.Score < scoreThreshold && !urgentBreak
 	if !decision.FitsEditorial || decision.Action == "DROP" || belowThreshold {
@@ -282,23 +366,144 @@ func ProcessIncomingArticle(
 		if belowThreshold && decision.FitsEditorial && decision.Action != "DROP" {
 			reason = fmt.Sprintf("score %.0f < seuil %.0f", decision.Score, scoreThreshold)
 		}
+		tid := int64(0)
+		sc := 0
+		if hasThread {
+			tid = matchedThread.ID
+			sc = matchedThread.DistinctSourceCount
+		}
 		emitEvent(opts.Emit, TriageEvent{
 			Type:        "signal_dropped",
 			Title:       article.Title,
-			ThreadID:    threadID,
-			SourceCount: sourceCount,
+			ThreadID:    tid,
+			SourceCount: sc,
 			Action:      "DROP",
 			Score:       decision.Score,
 			Reason:      reason,
 		})
 		return &TriageResult{
 			Action:      "DROP",
-			ThreadID:    threadID,
-			SourceCount: sourceCount,
+			ThreadID:    tid,
+			SourceCount: sc,
 			Score:       decision.Score,
 			ModelUsed:   decision.ModelUsed,
 			Reason:      reason,
 		}, nil
+	}
+
+	// ── Clustering Niveau 2 : EventCluster (>= 0.72, fenêtre 36h, max 2 brouillons/24h) ──
+	var eventClusterID int64
+	if hasThread && matchedThread.EventClusterID != nil && *matchedThread.EventClusterID > 0 {
+		eventClusterID = *matchedThread.EventClusterID
+	} else {
+		eventClusterID = findMatchingEventCluster(client, queryVec, article.Title, cleanedContent)
+	}
+	if eventClusterID > 0 && !urgentBreak {
+		if drafts24h, cErr := client.CountEventClusterDraftsSince(eventClusterID, time.Now().Add(-24*time.Hour)); cErr == nil && drafts24h >= eventClusterMaxDrafts24h {
+			tid := int64(0)
+			distinctCount := 1
+			if hasThread {
+				tid = matchedThread.ID
+				_, distinctCount, _ = client.AddThreadArticle(store.ThreadArticle{
+					ThreadID:     tid,
+					ArticleHash:  article.ContentHash,
+					URL:          article.URL,
+					SourceDomain: sourceDomain,
+					Title:        article.Title,
+					Summary:      truncateRunes(cleanedContent, 600),
+					PublishedAt:  pubISO,
+				}, article.SourceName+": "+article.Title)
+			}
+			emitEvent(opts.Emit, TriageEvent{
+				Type:        "duplicate_merged",
+				Title:       article.Title,
+				ThreadID:    tid,
+				SourceCount: distinctCount,
+				Action:      "MERGE_SILENT",
+				Score:       decision.Score,
+				Reason:      fmt.Sprintf("plafond méga-événement atteint (%d brouillons/24h)", drafts24h),
+			})
+			return &TriageResult{
+				Action:         "MERGE_SILENT",
+				ThreadID:       tid,
+				EventClusterID: eventClusterID,
+				SourceCount:    distinctCount,
+				Score:          decision.Score,
+				ModelUsed:      decision.ModelUsed,
+				Reason:         "plafond méga-événement atteint (2 brouillons/24h)",
+			}, nil
+		}
+	}
+
+	// ── Création ou mise à jour du thread (uniquement pour les dépêches admises !) ──
+	var threadID int64
+	distinctCount := 1
+	isNewThread := !hasThread
+	if hasThread {
+		threadID = matchedThread.ID
+		_, distinctCount, _ = client.AddThreadArticle(store.ThreadArticle{
+			ThreadID:     threadID,
+			ArticleHash:  article.ContentHash,
+			URL:          article.URL,
+			SourceDomain: sourceDomain,
+			Title:        article.Title,
+			Summary:      truncateRunes(cleanedContent, 600),
+			PublishedAt:  pubISO,
+		}, article.SourceName+": "+article.Title)
+		if len(queryVec) > 0 {
+			updated := UpdateCentroidL2(DecodeFloat32(matchedThread.Embedding), queryVec, matchedThread.SourceCount)
+			_ = client.UpdateThreadEmbedding(threadID, EncodeFloat32(updated))
+		}
+	} else {
+		// Si nouveau thread, on le rattache au méga-événement ou on en crée un si embedding disponible.
+		if eventClusterID == 0 && len(queryVec) > 0 {
+			if ecID, ecErr := client.CreateEventCluster(article.Title, queryBlob); ecErr == nil {
+				eventClusterID = ecID
+			}
+		} else if eventClusterID > 0 {
+			if ec, ecErr := client.GetEventCluster(eventClusterID); ecErr == nil && ec != nil {
+				newCentroid := UpdateCentroidL2(DecodeFloat32(ec.Centroid), queryVec, ec.ArticleCount)
+				_ = client.UpdateEventClusterOnAttach(eventClusterID, EncodeFloat32(newCentroid), true)
+			}
+		}
+
+		// Tampon STAGING 10 min pour les nouveaux dossiers : fast-track si score >= 82 ou mise à jour.
+		initialThreadStatus := "ACTIVE"
+		if decision.Score < stagingFastTrackScore && !article.IsUpdate && decision.Action != "MERGE_SILENT" {
+			initialThreadStatus = "STAGING"
+		}
+		var ecPtr *int64
+		if eventClusterID > 0 {
+			ecPtr = &eventClusterID
+		}
+		threadID, err = client.CreateStoryThreadWithStatus(article.Title, articleSummary, nil, queryBlob, initialThreadStatus, ecPtr)
+		if err != nil {
+			return nil, fmt.Errorf("création thread: %w", err)
+		}
+		_, distinctCount, _ = client.AddThreadArticle(store.ThreadArticle{
+			ThreadID:     threadID,
+			ArticleHash:  article.ContentHash,
+			URL:          article.URL,
+			SourceDomain: sourceDomain,
+			Title:        article.Title,
+			Summary:      truncateRunes(cleanedContent, 600),
+			PublishedAt:  pubISO,
+		}, "")
+	}
+
+	if !isNewThread && eventClusterID > 0 {
+		if matchedThread.EventClusterID == nil || *matchedThread.EventClusterID == 0 {
+			_ = client.AttachThreadToEventCluster(threadID, eventClusterID)
+		}
+		if ec, ecErr := client.GetEventCluster(eventClusterID); ecErr == nil && ec != nil {
+			newCentroid := UpdateCentroidL2(DecodeFloat32(ec.Centroid), queryVec, ec.ArticleCount)
+			_ = client.UpdateEventClusterOnAttach(eventClusterID, EncodeFloat32(newCentroid), false)
+		}
+	}
+
+	// Si un dossier STAGING atteint >= 2 médias distincts -> promotion immédiate !
+	if hasThread && matchedThread.Status == "STAGING" && distinctCount >= stagingFastTrackMinOutlets {
+		_, _ = client.PromoteThreadSignals(threadID, effectiveTargetStatus(opts))
 	}
 
 	if decision.Action == "MERGE_SILENT" || (inCooldown && !decision.BreaksCooldown) {
@@ -306,31 +511,36 @@ func ProcessIncomingArticle(
 			Type:        "duplicate_merged",
 			Title:       article.Title,
 			ThreadID:    threadID,
-			SourceCount: sourceCount,
+			SourceCount: distinctCount,
 			Action:      "MERGE_SILENT",
 			Score:       decision.Score,
 			Reason:      "fusionné dans dossier (cooldown ou doublon)",
 		})
 		return &TriageResult{
-			Action:      "MERGE_SILENT",
-			ThreadID:    threadID,
-			SourceCount: sourceCount,
-			Score:       decision.Score,
-			ModelUsed:   decision.ModelUsed,
-			Reason:      "fusionné silencieusement",
+			Action:         "MERGE_SILENT",
+			ThreadID:       threadID,
+			EventClusterID: eventClusterID,
+			SourceCount:    distinctCount,
+			Score:          decision.Score,
+			ModelUsed:      decision.ModelUsed,
+			Reason:         "fusionné silencieusement",
 		}, nil
 	}
 
-	// ── ÉTAGE 2 : Création signal + Garde-fou auto-publication ──
-	autoPublish := ShouldAutoPublish(decision.Action, decision.Score, sourceCount)
+	// ── ÉTAGE 2 : Création signal + Tampon STAGING / Garde-fou auto-publication ──
+	staged := isNewThread && decision.Score < stagingFastTrackScore && distinctCount < stagingFastTrackMinOutlets && !article.IsUpdate
+	autoPublish := false
 	status := "PENDING"
-	if strings.TrimSpace(opts.InitialStatus) != "" {
-		// Cycle complet : passe par la rédaction (RESEARCHED → DRAFTED → PENDING)
-		// avant publication.
-		status = strings.TrimSpace(opts.InitialStatus)
-		autoPublish = false
-	} else if autoPublish {
-		status = "QUEUED"
+	if staged {
+		status = "STAGING"
+	} else {
+		autoPublish = ShouldAutoPublish(decision.Action, decision.Score, distinctCount)
+		if strings.TrimSpace(opts.InitialStatus) != "" {
+			status = strings.TrimSpace(opts.InitialStatus)
+			autoPublish = false
+		} else if autoPublish {
+			status = "QUEUED"
+		}
 	}
 
 	cluster := mergedTopic{
@@ -352,23 +562,13 @@ func ProcessIncomingArticle(
 		decision.Action,
 		decision.Score,
 		threadID,
-		sourceCount,
+		distinctCount,
 		hasThread || article.IsUpdate,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("création signal trié: %w", err)
 	}
-
-	// Enregistre en mémoire vectorielle pour la dédup future et les contradictions.
-	_ = client.AddMemoryWithEmbedding(store.MemoryEntry{
-		SignalID:    sigID,
-		Headline:    article.Title,
-		Body:        truncateRunes(article.Content, 500),
-		Tags:        "[]",
-		Geo:         decision.Geo,
-		Taxonomy:    decision.Taxonomy,
-		PublishedAt: time.Now().UTC().Format(time.RFC3339),
-	}, queryBlob, &threadID)
+	_ = client.LinkThreadArticleSignal(threadID, sigID, article.URL, article.ContentHash)
 
 	if autoPublish {
 		_ = client.MarkThreadPublished(threadID, time.Now().Add(cooldown))
@@ -385,9 +585,20 @@ func ProcessIncomingArticle(
 			SignalID:    sigID,
 			Action:      decision.Action,
 			Score:       decision.Score,
-			SourceCount: sourceCount,
+			SourceCount: distinctCount,
 			AutoPublish: true,
-			Reason:      fmt.Sprintf("score %.0f >= 88 & %d sources", decision.Score, sourceCount),
+			Reason:      fmt.Sprintf("score %.0f >= 88 & %d médias distincts", decision.Score, distinctCount),
+		})
+	} else if staged {
+		emitEvent(opts.Emit, TriageEvent{
+			Type:        "signal_staged",
+			Title:       article.Title,
+			ThreadID:    threadID,
+			SignalID:    sigID,
+			Action:      "STAGING",
+			Score:       decision.Score,
+			SourceCount: distinctCount,
+			Reason:      "tampon multi-sources (10 min ou 2e média)",
 		})
 	} else {
 		emitEvent(opts.Emit, TriageEvent{
@@ -397,7 +608,7 @@ func ProcessIncomingArticle(
 			SignalID:    sigID,
 			Action:      decision.Action,
 			Score:       decision.Score,
-			SourceCount: sourceCount,
+			SourceCount: distinctCount,
 			AutoPublish: false,
 			Reason:      "prêt pour validation 1 clic dans La Planque",
 		})
@@ -406,14 +617,38 @@ func ProcessIncomingArticle(
 	return &TriageResult{
 		Action:           decision.Action,
 		ThreadID:         threadID,
+		EventClusterID:   eventClusterID,
 		SignalID:         sigID,
-		SourceCount:      sourceCount,
+		SourceCount:      distinctCount,
 		Score:            decision.Score,
 		AutoPublish:      autoPublish,
+		Staged:           staged,
 		HasContradiction: decision.HasContradiction,
 		ModelUsed:        decision.ModelUsed,
 		Reason:           status,
 	}, nil
+}
+
+func findMatchingEventCluster(client *store.Client, queryVec []float32, title, content string) int64 {
+	clusters, err := client.GetActiveEventClusters(time.Now().Add(-eventClusterWindow), 200)
+	if err != nil || len(clusters) == 0 {
+		return 0
+	}
+	var bestID int64
+	bestSim := 0.0
+	for _, ec := range clusters {
+		var sim float64
+		if len(queryVec) > 0 && len(ec.Centroid) > 0 {
+			sim = CosineSimilarity(queryVec, DecodeFloat32(ec.Centroid))
+		} else {
+			sim = TokenSimilarity(title+" "+content, ec.CanonicalTitle)
+		}
+		if sim >= eventClusterThreshold && sim > bestSim {
+			bestSim = sim
+			bestID = ec.ID
+		}
+	}
+	return bestID
 }
 
 func isFutureISO(iso string) bool {

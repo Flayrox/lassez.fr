@@ -161,17 +161,17 @@ func RunCycleWithOptions(client *store.Client, resolver *config.Resolver, log *l
 	}
 
 	keptCount := 0
+	initialStatus := ""
+	if active["editor"] {
+		initialStatus = "RESEARCHED"
+	}
 	if len(articles) > 0 {
 		log.Info("Node 1", fmt.Sprintf("%d nouvelle(s) dépêche(s) détectée(s).", len(articles)))
 		if active["dedup"] || active["research"] {
 			log.Info("Node 2", "🧠 Entonnoir temps réel v2 (vecteurs + Decision 2 + Sujets suivis)...")
 			start := time.Now()
-			initialStatus := ""
-			if active["editor"] {
-				initialStatus = "RESEARCHED"
-			}
 			var triageErr error
-			dropped, merged := 0, 0
+			dropped, merged, staged := 0, 0, 0
 			for _, art := range articles {
 				res, err := nodes.ProcessIncomingArticle(ctx, client, resolver, art, nodes.TriageOptions{
 					DecisionModel:  modelFlash,
@@ -190,17 +190,33 @@ func RunCycleWithOptions(client *store.Client, resolver *config.Resolver, log *l
 				case "MERGE_SILENT":
 					merged++
 				default:
-					keptCount++
+					if res.Staged {
+						staged++
+					} else {
+						keptCount++
+					}
 				}
 			}
 			nodes.RecordBrickRun(NodeResearch, "Tri v2", triageErr, time.Since(start))
-			summary := fmt.Sprintf("%d gardé%s · %d doublon%s · %d écarté%s",
-				keptCount, plural(keptCount), merged, plural(merged), dropped, plural(dropped))
+			summary := fmt.Sprintf("%d gardé%s · %d staging · %d doublon%s · %d écarté%s",
+				keptCount, plural(keptCount), staged, merged, plural(merged), dropped, plural(dropped))
 			client.RecordCycleStep(cycleID, NodeResearch, "Trié", stepStatus(triageErr), time.Since(start), errMsg(triageErr), summary)
 			log.Info("Node 3", "✅ "+summary)
 		}
 	} else if active["ingestion"] {
 		log.Info("Node 1", "ℹ️ Aucune nouvelle dépêche (flux inchangés / 304).")
+	}
+
+	// Passe de promotion STAGING (dossiers >= 2 médias distincts ou >= 10 min).
+	if promoted, pErr := nodes.PromoteStagedThreads(client, resolver, nodes.TriageOptions{
+		InitialStatus:  initialStatus,
+		PublishTrigger: opts.PublishTrigger,
+		Emit:           opts.Emit,
+	}); pErr != nil {
+		log.Error("Node 3", "❌ Promotion STAGING: "+pErr.Error())
+	} else if promoted > 0 {
+		keptCount += promoted
+		log.Info("Node 3", fmt.Sprintf("⏩ %d dossier%s STAGING promu%s vers %s.", promoted, plural(promoted), plural(promoted), map[bool]string{true: initialStatus, false: "PENDING"}[initialStatus != ""]))
 	}
 
 	if active["editor"] {
@@ -253,8 +269,14 @@ func fetchConditionalRSS(ctx context.Context, client *store.Client, resolver *co
 		lookbackHours = v
 	}
 	maxArticles := 30
-	if v, ok := resolver.GetEffectiveParam("ingestion", "max_articles_per_scan", float64(30)).(float64); ok && v > 0 {
+	if v, ok := resolver.GetEffectiveParam("ingestion", "maxArticles", nil).(float64); ok && v > 0 {
 		maxArticles = int(v)
+	} else if v, ok := resolver.GetEffectiveParam("ingestion", "max_articles_per_scan", nil).(float64); ok && v > 0 {
+		maxArticles = int(v)
+	} else if settings, sErr := resolver.Settings(); sErr == nil && settings != nil {
+		if v, ok := settings["maxArticles"].(float64); ok && v > 0 {
+			maxArticles = int(v)
+		}
 	}
 	concurrency := 5
 	if v, ok := resolver.GetEffectiveParam("ingestion", "concurrency", float64(5)).(float64); ok && v > 0 {
@@ -289,7 +311,11 @@ func fetchConditionalRSS(ctx context.Context, client *store.Client, resolver *co
 				mu.Unlock()
 				return
 			}
-			_ = client.RecordSourceHealth(src.URL, src.Type, src.SourceName, true, "OK", "")
+			statusCode := "200"
+			if res.NotModified {
+				statusCode = "304"
+			}
+			_ = client.RecordSourceHealth(src.URL, src.Type, src.SourceName, true, statusCode, "")
 
 			mu.Lock()
 			defer mu.Unlock()

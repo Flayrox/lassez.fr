@@ -10,11 +10,14 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
@@ -24,6 +27,8 @@ import (
 	"github.com/Flayrox/lassez.fr/daemon/internal/nodes"
 	"github.com/Flayrox/lassez.fr/daemon/internal/store"
 )
+
+const maxRequestBodyBytes int64 = 2 << 20 // 2 MiB
 
 type Server struct {
 	Client     *store.Client         // daemon_signals : signaux réels du pipeline + santé
@@ -35,6 +40,7 @@ type Server struct {
 	Events         *EventHub             // Flux SSE temps réel vers La Planque
 	LogPath        string                // logs/daemon-<id>.log — lu pour le panneau de logs du studio
 	Pipelines      []config.PipelineMeta // registre multi-instances (GET /api/pipelines)
+	RequireAuth    bool                  // fail-closed si true (production ou bind non-loopback)
 }
 
 func New(client *store.Client, cfgPath string, resolver *config.Resolver) *Server {
@@ -80,7 +86,11 @@ func New(client *store.Client, cfgPath string, resolver *config.Resolver) *Serve
 	srv.Mux.HandleFunc("GET /api/events", srv.streamEvents)
 	srv.Mux.HandleFunc("POST /api/ingest/push", srv.ingestPush)
 	srv.Mux.HandleFunc("GET /api/threads", srv.listThreads)
+	srv.Mux.HandleFunc("GET /api/threads/{id}", srv.getThreadDetails)
 	srv.Mux.HandleFunc("POST /api/threads/mute", srv.muteThread)
+	srv.Mux.HandleFunc("POST /api/threads/merge", srv.mergeThreads)
+	srv.Mux.HandleFunc("POST /api/threads/split", srv.splitThreadSignal)
+	srv.Mux.HandleFunc("GET /api/quotas", srv.getQuotas)
 	return srv
 }
 
@@ -123,7 +133,14 @@ func (srv *Server) deleteAssistantSession(w http.ResponseWriter, r *http.Request
 
 func (srv *Server) assistantChat(w http.ResponseWriter, r *http.Request) {
 	var req assistant.ChatRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Message == "" {
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		if writeMaxBytesIfTooLarge(w, err) {
+			return
+		}
+		writeJSON(w, 400, map[string]any{"error": "message requis"})
+		return
+	}
+	if req.Message == "" {
 		writeJSON(w, 400, map[string]any{"error": "message requis"})
 		return
 	}
@@ -532,7 +549,14 @@ func (srv *Server) patchSignals(w http.ResponseWriter, r *http.Request) {
 		Taxonomy string  `json:"taxonomy"`
 		Delete   bool    `json:"delete"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.IDs) == 0 {
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		if writeMaxBytesIfTooLarge(w, err) {
+			return
+		}
+		writeJSON(w, 400, map[string]any{"error": "body invalide : {ids:[], status?|taxonomy?|delete?}"})
+		return
+	}
+	if len(body.IDs) == 0 {
 		writeJSON(w, 400, map[string]any{"error": "body invalide : {ids:[], status?|taxonomy?|delete?}"})
 		return
 	}
@@ -619,6 +643,38 @@ func CORS(next http.Handler) http.Handler {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func writeMaxBytesIfTooLarge(w http.ResponseWriter, err error) bool {
+	var maxErr *http.MaxBytesError
+	if errors.As(err, &maxErr) {
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": "corps de requête trop volumineux"})
+		return true
+	}
+	return false
+}
+
+// MaxBodyMiddleware applique http.MaxBytesReader sur le corps de requête.
+func MaxBodyMiddleware(limit int64, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Body != nil && r.Body != http.NoBody {
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// RecoverMiddleware capture toute panique HTTP, journalise la stack trace et renvoie 500 JSON.
+func RecoverMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				log.Printf("[API] 💥 Panic sur %s %s: %v\n%s", r.Method, r.URL.Path, rec, debug.Stack())
+				writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "erreur interne du serveur"})
+			}
+		}()
 		next.ServeHTTP(w, r)
 	})
 }

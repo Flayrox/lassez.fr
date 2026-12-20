@@ -20,11 +20,65 @@ import (
 //	GET /api/media/proxy?url=https://… → binaire (content-type d'origine)
 
 var (
-	mediaHTTPClient = &http.Client{Timeout: 15 * time.Second}
 	// Surchargé en tests (réseau local).
 	mediaAllowPrivate = false
-	mediaMaxBytes     = int64(25 << 20) // 25 Mo
+	mediaMaxBytes     = int64(4 << 20) // 4 Mo
+	cgnatCIDR         = func() *net.IPNet {
+		_, n, _ := net.ParseCIDR("100.64.0.0/10")
+		return n
+	}()
+	mediaHTTPClient = &http.Client{
+		Timeout: 15 * time.Second,
+		Transport: &http.Transport{
+			DialContext:         ssrfSafeDialContext,
+			MaxIdleConns:        16,
+			MaxIdleConnsPerHost: 4,
+			IdleConnTimeout:     45 * time.Second,
+		},
+		CheckRedirect: mediaCheckRedirect,
+	}
 )
+
+func ssrfSafeDialContext(ctx context.Context, network, addr string) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, fmt.Errorf("adresse invalide : %w", err)
+	}
+	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
+	if mediaAllowPrivate {
+		return dialer.DialContext(ctx, network, addr)
+	}
+	if isBlockedHostname(host) {
+		return nil, fmt.Errorf("hôte privé ou local interdit")
+	}
+	ips, err := lookupIP(ctx, host)
+	if err != nil || len(ips) == 0 {
+		return nil, fmt.Errorf("résolution DNS impossible")
+	}
+	for _, ip := range ips {
+		if isBlockedIP(ip) {
+			return nil, fmt.Errorf("IP privée ou réservée interdite")
+		}
+	}
+	// Dial directly on the validated IP literal to prevent DNS rebinding.
+	return dialer.DialContext(ctx, network, net.JoinHostPort(ips[0].String(), port))
+}
+
+func mediaCheckRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 5 {
+		return fmt.Errorf("trop de redirections")
+	}
+	if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
+		return fmt.Errorf("schéma de redirection interdit")
+	}
+	if req.URL.User != nil {
+		return fmt.Errorf("userinfo interdit dans la redirection")
+	}
+	if !mediaAllowPrivate && isPrivateHost(strings.ToLower(req.URL.Hostname())) {
+		return fmt.Errorf("redirection vers un hôte privé ou local interdite")
+	}
+	return nil
+}
 
 func (srv *Server) mediaProxy(w http.ResponseWriter, r *http.Request) {
 	raw := strings.TrimSpace(r.URL.Query().Get("url"))
@@ -83,10 +137,9 @@ func (srv *Server) mediaProxy(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", ct)
-	w.Header().Set("Cache-Control", "public, max-age=86400")
-	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Cache-Control", "private, max-age=86400")
 	w.WriteHeader(200)
-	_, _ = io.Copy(w, io.LimitReader(resp.Body, mediaMaxBytes+1))
+	_, _ = io.Copy(w, io.LimitReader(resp.Body, mediaMaxBytes))
 }
 
 // Résolution DNS injectable (tests déterministes, sans réseau).
@@ -94,30 +147,57 @@ var lookupIP = func(ctx context.Context, host string) ([]net.IP, error) {
 	return net.DefaultResolver.LookupIP(ctx, "ip", host)
 }
 
-// isPrivateHost refuse bouclage, RFC1918, lien-local, donné brut ou résolu.
-// La résolution DNS reste best-effort : échec → refus (fail-closed).
-func isPrivateHost(host string) bool {
-	if host == "" || host == "localhost" {
+func isBlockedIP(ip net.IP) bool {
+	if ip == nil {
 		return true
 	}
-	if ip := net.ParseIP(strings.Trim(host, "[]")); ip != nil {
-		return !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast()
+	if v4 := ip.To4(); v4 != nil {
+		ip = v4
 	}
-	// Nom se terminant en .local / .internal / .invalid / .test → privé.
-	lower := strings.ToLower(host)
+	if !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() ||
+		ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() {
+		return true
+	}
+	if cgnatCIDR != nil && cgnatCIDR.Contains(ip) {
+		return true
+	}
+	return false
+}
+
+func isBlockedHostname(host string) bool {
+	lower := strings.ToLower(strings.TrimSpace(host))
+	if lower == "" || lower == "localhost" {
+		return true
+	}
+	if ip := net.ParseIP(strings.Trim(lower, "[]")); ip != nil {
+		return isBlockedIP(ip)
+	}
 	for _, suffix := range []string{".local", ".internal", ".invalid", ".test", ".localhost"} {
 		if strings.HasSuffix(lower, suffix) {
 			return true
 		}
 	}
+	return false
+}
+
+// isPrivateHost refuse bouclage, RFC1918, lien-local, CGNAT, ULA, donné brut ou résolu.
+// La résolution DNS reste best-effort : échec → refus (fail-closed).
+func isPrivateHost(host string) bool {
+	lower := strings.ToLower(strings.TrimSpace(host))
+	if isBlockedHostname(lower) {
+		return true
+	}
+	if net.ParseIP(strings.Trim(lower, "[]")) != nil {
+		return false
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	ips, err := lookupIP(ctx, host)
+	ips, err := lookupIP(ctx, lower)
 	if err != nil || len(ips) == 0 {
 		return true
 	}
 	for _, ip := range ips {
-		if !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
+		if isBlockedIP(ip) {
 			return true
 		}
 	}

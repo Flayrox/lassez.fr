@@ -39,7 +39,7 @@ import (
 	"github.com/Flayrox/lassez.fr/daemon/internal/config"
 )
 
-const geminiRESTBase = "https://generativelanguage.googleapis.com/v1beta"
+var geminiRESTBase = "https://generativelanguage.googleapis.com/v1beta"
 
 // Presets de génération par nœud — semi-dur : la base de référence si rien
 // n'est configuré ailleurs. Regardés contre l'API Gemini :
@@ -89,21 +89,22 @@ type vertexConfig struct {
 }
 
 type geminiParams struct {
-	apiKey          string
-	model           string
-	modelFallback   string         // modèle de repli si 429 (ex: 3.7 flash hors quota → flash-lite)
-	system          string
-	user            string
-	temperature     float32
-	topP            float32
-	maxTokens       int32
-	thinkingBudget  int32          // thinking tokens (raisonnement) — 0 = pas de raisonnement
-	search          bool           // grounding Google Search (recherche web réelle)
-	responseSchema  map[string]any // sortie JSON structurée (nil = texte libre)
-	vertex          *vertexConfig  // secours Vertex AI (nil = pas de secours)
+	apiKey            string
+	model             string
+	modelFallback     string         // modèle de repli si 429 (ex: 3.7 flash hors quota → flash-lite)
+	system            string
+	user              string
+	temperature       float32
+	topP              float32
+	maxTokens         int32
+	thinkingBudget    int32          // thinking tokens (raisonnement) — 0 = pas de raisonnement
+	search            bool           // grounding Google Search (recherche web réelle)
+	noInlineFallbacks bool           // ne pas couper google_search ni changer de modèle sur place (le pool gère la rotation)
+	responseSchema    map[string]any // sortie JSON structurée (nil = texte libre)
+	vertex            *vertexConfig  // secours Vertex AI (nil = pas de secours)
 }
 
-var geminiHTTPClient = &http.Client{Timeout: 120 * time.Second}
+var geminiHTTPClient = &http.Client{Timeout: 250 * time.Second}
 
 // buildGeminiBody — le corps JSON de l'appel REST, testable sans réseau.
 // Les deux providers parlent le même protocole, mais avec des noms de champs
@@ -232,9 +233,12 @@ func callGemini(ctx context.Context, p geminiParams) (string, error) {
 
 // callGeminiWithFallbacks — un fournisseur donné, avec les replis recherche
 // web puis modèle de secours (les deux ne doivent jamais bloquer un cycle).
+// Quand noInlineFallbacks est actif (appels pilotés par le pool 4 clés), on
+// retourne immédiatement l'erreur pour laisser le pool tourner sur la clé suivante
+// en conservant Google Search.
 func callGeminiWithFallbacks(ctx context.Context, p geminiParams, prov geminiProvider) (string, error) {
 	text, err := callGeminiRaw(ctx, p, prov)
-	if err == nil || !isQuotaError(err) {
+	if err == nil || p.noInlineFallbacks || !isQuotaError(err) {
 		return text, err
 	}
 	// 1. La recherche web peut être le facteur limitant → sans grounding.
@@ -581,17 +585,96 @@ func schemaOrchestrator() map[string]any {
 	}, []string{"decisions"})
 }
 
-// CallGeminiDirect — appel direct pour l'Assistant IA conversationnel (Vertex AI en priorité, repli AI Studio)
+// CallGeminiWithPool exécute un appel Gemini en tournant sur le pool de clés fourni
+// (avec préservation de Google Search tant que d'autres clés sont disponibles).
+func CallGeminiWithPool(ctx context.Context, keys []NamedAPIKey, p geminiParams) (string, NamedAPIKey, error) {
+	// Si Vertex AI est configuré, on le tente une fois en priorité absolue.
+	if p.vertex != nil {
+		vp := p
+		vp.noInlineFallbacks = true
+		if text, err := callGeminiWithFallbacks(ctx, vp, providerVertex); err == nil {
+			return text, NamedAPIKey{}, nil
+		} else if len(keys) == 0 {
+			return "", NamedAPIKey{}, err
+		} else {
+			log.Printf("[Gemini] ⚠️ Vertex AI indisponible (%v) — bascule sur le pool AI Studio.", err)
+		}
+	}
+	if len(keys) == 0 {
+		return "", NamedAPIKey{}, fmt.Errorf("aucune configuration Gemini : ni compte de service Vertex AI ni clé AI Studio")
+	}
+
+	var lastErr error
+	tried := map[int]bool{}
+	for attempt := 0; attempt < len(keys); attempt++ {
+		k, ok := globalQuota.reserveModelSlot(keys, p.model, tried)
+		if !ok {
+			break
+		}
+		tried[k.Index] = true
+		globalQuota.limiterForKey(k.Index, p.model).Wait()
+
+		cp := p
+		cp.apiKey = k.Key
+		cp.vertex = nil
+		cp.noInlineFallbacks = true
+		text, err := callGeminiRaw(ctx, cp, providerStudio)
+		if err == nil {
+			return text, k, nil
+		}
+		lastErr = err
+		globalQuota.recordSlotFailure(k.Index, p.model, err)
+		if isDailyQuotaError(err) || isTransientQuotaOrUnavailableError(err) {
+			log.Printf("[Gemini] ↪️ Pool clé #%d · %s (%v) — rotation vers la clé suivante.", k.Index, p.model, err)
+			continue
+		}
+		return "", k, err
+	}
+
+	// Ultime repli sur un modèle secondaire si configuré et différent.
+	if p.modelFallback != "" && p.modelFallback != p.model {
+		triedFB := map[int]bool{}
+		for attempt := 0; attempt < len(keys); attempt++ {
+			k, ok := globalQuota.reserveModelSlot(keys, p.modelFallback, triedFB)
+			if !ok {
+				break
+			}
+			triedFB[k.Index] = true
+			globalQuota.limiterForKey(k.Index, p.modelFallback).Wait()
+			cp := p
+			cp.apiKey = k.Key
+			cp.model = p.modelFallback
+			cp.vertex = nil
+			cp.noInlineFallbacks = true
+			text, err := callGeminiRaw(ctx, cp, providerStudio)
+			if err == nil {
+				return text, k, nil
+			}
+			lastErr = err
+			globalQuota.recordSlotFailure(k.Index, p.modelFallback, err)
+			if isDailyQuotaError(err) || isTransientQuotaOrUnavailableError(err) {
+				continue
+			}
+			return "", k, err
+		}
+	}
+	if lastErr == nil {
+		lastErr = fmt.Errorf("toutes les clés du pool sont épuisées ou en cooldown pour %s", p.model)
+	}
+	return "", NamedAPIKey{}, lastErr
+}
+
+// CallGeminiDirect — appel direct pour l'Assistant IA conversationnel
+// (Vertex AI en priorité, puis rotation sur le pool unifié 4 clés AI Studio).
 func CallGeminiDirect(ctx context.Context, resolver *config.Resolver, prompt string, modelName string) (string, error) {
-	if modelName == "" {
+	if strings.TrimSpace(modelName) == "" {
 		modelName = "gemini-4-hydrogen"
 	}
-	apiKey := GeminiAPIKey(resolver, "assistant")
+	keys := GeminiAPIKeyPool(resolver, "assistant")
 	vc := VertexAIConfig(resolver)
 
 	params := geminiParams{
 		user:          prompt,
-		apiKey:        apiKey,
 		model:         modelName,
 		modelFallback: "gemini-3.8-flash",
 		temperature:   0.3,
@@ -601,6 +684,7 @@ func CallGeminiDirect(ctx context.Context, resolver *config.Resolver, prompt str
 		search:        false,
 	}
 
-	return callGemini(ctx, params)
+	text, _, err := CallGeminiWithPool(ctx, keys, params)
+	return text, err
 }
 

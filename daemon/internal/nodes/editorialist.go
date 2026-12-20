@@ -149,15 +149,14 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 		log.Printf("[Node 4] 🔍 Recherche web désactivée : l'IA rédige sans vérification en ligne.")
 	}
 
-	// Mémoire éditoriale (Palier 1) : ce qu'on a publié les N derniers jours —
-	// la rédaction évite les redites, reprend les fils et sort les
-	// contradictions (le cas Retailleau). Injectée dans le prompt de chaque
-	// brouillon.
-	var memory []store.MemoryEntry
+	// Mémoire éditoriale vectorielle (RAG sur daemon_memoire publié uniquement) :
+	// on charge les vecteurs une seule fois par cycle puis on sélectionne les Top-5
+	// souvenirs les plus proches de chaque dossier pour sortir contradictions/suites.
+	var memVectors []store.MemoryVectorEntry
 	if memEnabled(resolver) {
-		memory, err = client.GetMemory(memWindowDays(resolver))
+		memVectors, err = client.GetMemoryWithEmbeddings(memWindowDays(resolver), 2000)
 		if err != nil {
-			log.Printf("[Node 4] ⚠️ Mémoire illisible : %v", err)
+			log.Printf("[Node 4] ⚠️ Mémoire vectorielle illisible : %v", err)
 		}
 	}
 
@@ -229,13 +228,26 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 			material := buildSourceMaterial(raw.Articles)
 
 			memoryBlock := ""
-			if len(memory) > 0 {
-				var sbMem strings.Builder
-				sbMem.WriteString("\n\nMÉMOIRE ÉDITORIALE (ce que tu as déjà publié les derniers jours — si le sujet du jour contredit, prolonge ou répète une de ces publications, sors la contradiction ou l'angle de suite explicitement) :\n")
-				for _, m := range memory {
-					sbMem.WriteString(fmt.Sprintf("- %s [%s] (publié %s)\n", orTitle(m.Headline), orTitle(m.Taxonomy), dateOnly(m.PublishedAt)))
+			if len(memVectors) > 0 {
+				queryText := cleanForEmbedding(orTitle(raw.ClusterTitle) + "\n" + truncateRunes(material, 1200))
+				var queryVec []float32
+				if queryText != "" {
+					embCtx, embCancel := context.WithTimeout(context.Background(), 12*time.Second)
+					if v, embErr := ComputeEmbeddingPool(embCtx, keyPool, queryText); embErr == nil && len(v) > 0 {
+						queryVec = v
+					}
+					embCancel()
 				}
-				memoryBlock = sbMem.String()
+				topMem := RankTopMemory(queryVec, queryText, memVectors, 5)
+				if len(topMem) > 0 {
+					var sbMem strings.Builder
+					sbMem.WriteString("\n\nMÉMOIRE ÉDITORIALE (publications passées les plus proches sémantiquement — si le sujet du jour contredit, prolonge ou répète une de ces publications, sors la contradiction ou l'angle de suite explicitement) :\n")
+					for _, m := range topMem {
+						sbMem.WriteString(fmt.Sprintf("- [sim=%.2f | %s] %s [%s] : %s\n",
+							m.Similarity, dateOnly(m.Entry.PublishedAt), orTitle(m.Entry.Headline), orTitle(m.Entry.Taxonomy), truncateRunes(m.Entry.Body, 240)))
+					}
+					memoryBlock = sbMem.String()
+				}
 			}
 
 			// Traitement spécial si c'est une MISE À JOUR d'un article déjà existant
@@ -271,37 +283,41 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 				maxAttempts = 1
 			}
 			for attempt := 0; attempt < maxAttempts; attempt++ {
-				slot, ok := globalQuota.pickEditorialSlot(keyPool, prefModel)
+				slot, ok := globalQuota.reserveEditorialSlot(keyPool, prefModel)
 				if !ok {
-					log.Printf("[Node 4] ⏸️ Quotas épuisés sur les %d clé(s) (%d articles/jour). « %s » reporté.", len(keyPool), dailyEditorialCapacity(keyPool), topic.ID)
+					log.Printf("[Node 4] ⏸️ Quotas épuisés ou en cooldown sur les %d clé(s) (%d articles/jour). « %s » reporté.", len(keyPool), dailyEditorialCapacity(keyPool), topic.ID)
 					return
 				}
 
 				// Timeout par appel : le raisonnement + recherche peut être long → 240 s.
 				callCtx, cancel := context.WithTimeout(context.Background(), 240*time.Second)
 				globalQuota.limiterForKey(slot.Key.Index, slot.Model).Wait()
-				globalQuota.consumeKey(slot.Key.Index, slot.Model)
 				log.Printf("[Node 4] 🎯 « %s » (score %.0f) → clé #%d · %s", topic.ID, topic.TriageScore, slot.Key.Index, slot.Model)
 				text, err = callGemini(callCtx, geminiParams{
-					apiKey:         slot.Key.Key,
-					model:          slot.Model,
-					system:         sb.String(),
-					user:           userPrompt,
-					temperature:    editorTemp,
-					topP:           editorTopP,
-					maxTokens:      editorTokens,
-					thinkingBudget: thinkingBudget,
-					search:         searchWeb,
-					responseSchema: schemaEditorialist(),
-					vertex:         VertexAIConfig(resolver),
+					apiKey:            slot.Key.Key,
+					model:             slot.Model,
+					system:            sb.String(),
+					user:              userPrompt,
+					temperature:       editorTemp,
+					topP:              editorTopP,
+					maxTokens:         editorTokens,
+					thinkingBudget:    thinkingBudget,
+					search:            searchWeb,
+					noInlineFallbacks: true, // grounding 429 → rotation clé suivante AVEC Google Search
+					responseSchema:    schemaEditorialist(),
+					vertex:            VertexAIConfig(resolver),
 				})
 				cancel()
 				if err == nil {
 					break
 				}
-				if isQuotaError(err) || strings.Contains(err.Error(), "503") || strings.Contains(err.Error(), "UNAVAILABLE") {
-					globalQuota.markExhaustedKey(slot.Key.Index, slot.Model)
-					log.Printf("[Node 4] ↪️ Clé #%d · %s indisponible/quota (%v) — bascule sur le slot suivant.", slot.Key.Index, slot.Model, err)
+				if isDailyQuotaError(err) || isTransientQuotaOrUnavailableError(err) {
+					globalQuota.recordSlotFailure(slot.Key.Index, slot.Model, err)
+					if isDailyQuotaError(err) {
+						log.Printf("[Node 4] ↪️ Clé #%d · %s quota RPD épuisé (%v) — bascule sur le slot suivant.", slot.Key.Index, slot.Model, err)
+					} else {
+						log.Printf("[Node 4] ↪️ Clé #%d · %s erreur transitoire RPM/503 (%v) — cooldown 65s (RPD préservé), bascule sur le slot suivant.", slot.Key.Index, slot.Model, err)
+					}
 					continue
 				}
 				log.Printf("[Node 4] ❌ Erreur rédaction %s (clé #%d · %s): %v", topic.ID, slot.Key.Index, slot.Model, err)
@@ -351,6 +367,15 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 			}); err != nil {
 				log.Printf("[Node 4] ❌ Update %s: %v", topic.ID, err)
 				return
+			}
+			// Cooldown 2h à la création du brouillon + mise à jour exacte de post_count et du méga-événement.
+			if topic.ThreadID != nil && *topic.ThreadID > 0 {
+				if err := client.MarkThreadPublished(*topic.ThreadID, time.Now().Add(draftCooldownDuration)); err != nil {
+					log.Printf("[Node 4] ⚠️ Cooldown dossier #%d : %v", *topic.ThreadID, err)
+				}
+				if th, tErr := client.GetStoryThread(*topic.ThreadID); tErr == nil && th != nil && th.EventClusterID != nil && *th.EventClusterID > 0 {
+					_ = client.MarkEventClusterDrafted(*th.EventClusterID)
+				}
 			}
 			log.Printf("[Node 4] ✅ Article rédigé : %s", draft.Headline)
 		}(topic)

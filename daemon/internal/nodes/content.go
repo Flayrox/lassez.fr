@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"sort"
@@ -34,21 +35,125 @@ const (
 	fullFetchLimit = 2
 	// snippetLimit : taille maximale d'un extrait RSS injecté dans le prompt.
 	snippetLimit = 600
+	// maxHTTPResponseBytes : plafond de lecture pour les flux RSS et pages distantes (4 Mo).
+	maxHTTPResponseBytes int64 = 4 << 20
 )
 
-var fetchClient = &http.Client{
-	Timeout: 15 * time.Second,
-	Transport: &http.Transport{
-		MaxIdleConns:        12,
+var nodeCGNATCIDR = func() *net.IPNet {
+	_, n, _ := net.ParseCIDR("100.64.0.0/10")
+	return n
+}()
+
+func isNodeBlockedIP(ip net.IP) bool {
+	if ip == nil {
+		return true
+	}
+	if v4 := ip.To4(); v4 != nil {
+		ip = v4
+	}
+	if !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() ||
+		ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() {
+		return true
+	}
+	if nodeCGNATCIDR != nil && nodeCGNATCIDR.Contains(ip) {
+		return true
+	}
+	return false
+}
+
+func isSafeExternalURL(rawURL string) error {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("URL http(s) absolue requise")
+	}
+	if u.User != nil {
+		return fmt.Errorf("userinfo interdit dans l'URL")
+	}
+	host := strings.ToLower(strings.TrimSpace(u.Hostname()))
+	if host == "" || host == "localhost" {
+		return fmt.Errorf("hôte local interdit")
+	}
+	if ip := net.ParseIP(strings.Trim(host, "[]")); ip != nil {
+		if isNodeBlockedIP(ip) {
+			return fmt.Errorf("IP privée ou réservée interdite")
+		}
+		return nil
+	}
+	for _, suffix := range []string{".local", ".internal", ".invalid", ".test", ".localhost"} {
+		if strings.HasSuffix(host, suffix) {
+			return fmt.Errorf("domaine local ou réservé interdit")
+		}
+	}
+	return nil
+}
+
+func ssrfSafeDialContext(ctx context.Context, network, addr string) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, fmt.Errorf("adresse invalide : %w", err)
+	}
+	lower := strings.ToLower(strings.TrimSpace(host))
+	if lower == "" || lower == "localhost" {
+		return nil, fmt.Errorf("hôte local interdit")
+	}
+	for _, suffix := range []string{".local", ".internal", ".invalid", ".test", ".localhost"} {
+		if strings.HasSuffix(lower, suffix) {
+			return nil, fmt.Errorf("domaine local ou réservé interdit")
+		}
+	}
+	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
+	if ip := net.ParseIP(strings.Trim(lower, "[]")); ip != nil {
+		if isNodeBlockedIP(ip) {
+			return nil, fmt.Errorf("IP privée ou réservée interdite")
+		}
+		return dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+	}
+	lookupCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	ips, err := net.DefaultResolver.LookupIP(lookupCtx, "ip", lower)
+	if err != nil || len(ips) == 0 {
+		return nil, fmt.Errorf("résolution DNS impossible")
+	}
+	for _, ip := range ips {
+		if isNodeBlockedIP(ip) {
+			return nil, fmt.Errorf("IP privée ou réservée interdite")
+		}
+	}
+	return dialer.DialContext(ctx, network, net.JoinHostPort(ips[0].String(), port))
+}
+
+func ssrfCheckRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 5 {
+		return fmt.Errorf("trop de redirections")
+	}
+	if err := isSafeExternalURL(req.URL.String()); err != nil {
+		return fmt.Errorf("redirection bloquée : %w", err)
+	}
+	return nil
+}
+
+func newSSRFTransport() *http.Transport {
+	return &http.Transport{
+		DialContext:         ssrfSafeDialContext,
+		MaxIdleConns:        16,
 		MaxIdleConnsPerHost: 4,
 		IdleConnTimeout:     45 * time.Second,
-	},
+	}
+}
+
+var fetchClient = &http.Client{
+	Timeout:       15 * time.Second,
+	Transport:     newSSRFTransport(),
+	CheckRedirect: ssrfCheckRedirect,
 }
 
 // fetchFullContent retourne le texte lisible d'un article, ou une erreur
 // (réseau, HTTP ≠ 200, HTML illisible, contenu trop court). L'appelant garde
 // l'extrait RSS en repli — le fetch ne doit jamais bloquer le pipeline.
 func fetchFullContent(ctx context.Context, pageURL string) (string, error) {
+	if err := isSafeExternalURL(pageURL); err != nil {
+		return "", err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, pageURL, nil)
 	if err != nil {
 		return "", err

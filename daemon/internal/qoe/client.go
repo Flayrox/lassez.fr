@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
+	"time"
 )
 
 // Client minimal qoe.fi Creator API — mock tant que QOE_MOCK=true
@@ -41,7 +43,7 @@ func New(cfg Config) *Client {
 	}
 	httpClient := cfg.HTTP
 	if httpClient == nil {
-		httpClient = &http.Client{}
+		httpClient = &http.Client{Timeout: 30 * time.Second}
 	}
 	return &Client{
 		BaseURL:       cfg.BaseURL,
@@ -76,8 +78,14 @@ func (c *Client) CreateArticle(in CreateArticleInput) (string, error) {
 	if c.APIKey == "" || c.PublicationID == "" {
 		return "", fmt.Errorf("QOE_API_KEY / QOE_PUBLICATION_ID manquants")
 	}
-	body, _ := json.Marshal(in)
-	req, _ := http.NewRequest("POST", c.BaseURL+"/articles", bytes.NewReader(body))
+	body, err := json.Marshal(in)
+	if err != nil {
+		return "", err
+	}
+	req, err := http.NewRequest("POST", c.BaseURL+"/articles", bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
 	req.Header.Set("Authorization", "Bearer "+c.APIKey)
 	req.Header.Set("Content-Type", "application/json")
 	res, err := c.HTTP.Do(req)
@@ -89,7 +97,7 @@ func (c *Client) CreateArticle(in CreateArticleInput) (string, error) {
 		return "", fmt.Errorf("qoe create status %d", res.StatusCode)
 	}
 	var out struct{ ID string `json:"id"` }
-	json.NewDecoder(res.Body).Decode(&out)
+	_ = json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(&out)
 	return out.ID, nil
 }
 
@@ -98,7 +106,10 @@ func (c *Client) PublishArticle(id string) error {
 		log.Printf("[QOE MOCK] PublishArticle %s -> ok", id)
 		return nil
 	}
-	req, _ := http.NewRequest("POST", c.BaseURL+"/articles/"+id+"/publish", nil)
+	req, err := http.NewRequest("POST", c.BaseURL+"/articles/"+id+"/publish", nil)
+	if err != nil {
+		return err
+	}
 	req.Header.Set("Authorization", "Bearer "+c.APIKey)
 	res, err := c.HTTP.Do(req)
 	if err != nil {

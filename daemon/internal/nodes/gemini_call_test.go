@@ -280,3 +280,58 @@ func TestBuildGeminiBodyGemini4ThinkingLevel(t *testing.T) {
 		t.Errorf("thinkingBudget attendu 8192 pour gemini-3.8-flash, obtenu %v", th3["thinkingBudget"])
 	}
 }
+
+func TestGeminiHTTPTimeoutExceedsEditorialist(t *testing.T) {
+	if geminiHTTPClient.Timeout < 250*time.Second {
+		t.Fatalf("geminiHTTPClient.Timeout doit être >= 250s, obtenu %v", geminiHTTPClient.Timeout)
+	}
+}
+
+func TestCallGeminiWithPoolRotatesWithGroundingIntact(t *testing.T) {
+	var seenKeys []string
+	var seenTools []bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		key := r.Header.Get("x-goog-api-key")
+		seenKeys = append(seenKeys, key)
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		_, hasTools := body["tools"]
+		seenTools = append(seenTools, hasTools)
+
+		w.Header().Set("Content-Type", "application/json")
+		if key == "pool-1" {
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(`{"error":{"code":429,"message":"quota exceeded per minute"}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"candidates":[{"content":{"parts":[{"text":"OK"}]}}]}`))
+	}))
+	defer srv.Close()
+
+	prevBase := geminiRESTBase
+	geminiRESTBase = srv.URL
+	defer func() { geminiRESTBase = prevBase }()
+
+	keys := []NamedAPIKey{
+		{Index: 91, Key: "pool-1"},
+		{Index: 92, Key: "pool-2"},
+	}
+	text, usedKey, err := CallGeminiWithPool(context.Background(), keys, geminiParams{
+		model:       "gemini-helium",
+		system:      "sys",
+		user:        "usr",
+		temperature: 0.2,
+		topP:        0.9,
+		maxTokens:   64,
+		search:      true,
+	})
+	if err != nil {
+		t.Fatalf("CallGeminiWithPool failed: %v", err)
+	}
+	if text != "OK" || usedKey.Index != 92 {
+		t.Fatalf("attendu OK sur clé #92, obtenu text=%q key=%+v", text, usedKey)
+	}
+	if len(seenKeys) != 2 || !seenTools[0] || !seenTools[1] {
+		t.Fatalf("google_search doit être préservé lors de la rotation entre clés: keys=%v tools=%v", seenKeys, seenTools)
+	}
+}

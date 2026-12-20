@@ -45,11 +45,16 @@ func (h *EventHub) Subscribe() (chan nodes.TriageEvent, func()) {
 	h.mu.Lock()
 	h.clients[ch] = struct{}{}
 	h.mu.Unlock()
+	var once sync.Once
 	unsub := func() {
-		h.mu.Lock()
-		delete(h.clients, ch)
-		close(ch)
-		h.mu.Unlock()
+		once.Do(func() {
+			h.mu.Lock()
+			if _, ok := h.clients[ch]; ok {
+				delete(h.clients, ch)
+				close(ch)
+			}
+			h.mu.Unlock()
+		})
 	}
 	return ch, unsub
 }

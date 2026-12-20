@@ -49,6 +49,7 @@ type Signal struct {
 	Geo            string          `json:"geo"`
 	ImageURL       string          `json:"image_url"`
 	ParentSignalID *int64          `json:"parent_signal_id,omitempty"`
+	ThreadID       *int64          `json:"thread_id,omitempty"`
 	IsUpdate       bool            `json:"is_update"`
 	TriageScore    float64         `json:"triage_score,omitempty"`
 	CreatedAt      string          `json:"created_at"`
@@ -154,6 +155,8 @@ func NewLocal(dbPath string, settingsProvider func() (map[string]any, error)) (*
 	db.SetMaxOpenConns(1)
 	for _, pragma := range []string{
 		"PRAGMA journal_mode=WAL",
+		"PRAGMA synchronous=NORMAL",
+		"PRAGMA foreign_keys=ON",
 		"PRAGMA busy_timeout=5000",
 	} {
 		if _, err := db.Exec(pragma); err != nil {
@@ -289,7 +292,9 @@ func (c *Client) migrate() error {
 			entities_json TEXT DEFAULT '[]',
 			embedding BLOB,
 			source_count INTEGER NOT NULL DEFAULT 1,
+			distinct_source_count INTEGER NOT NULL DEFAULT 1,
 			post_count INTEGER NOT NULL DEFAULT 0,
+			event_cluster_id INTEGER,
 			last_published_at TEXT,
 			cooldown_until TEXT,
 			status TEXT NOT NULL DEFAULT 'ACTIVE',
@@ -297,6 +302,39 @@ func (c *Client) migrate() error {
 			updated_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_threads_status ON daemon_story_threads(status, updated_at DESC)`,
+		// Méga-événements (Niveau 2 : regroupement de plusieurs threads sous un même événement <= 36h).
+		`CREATE TABLE IF NOT EXISTS daemon_event_clusters (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			canonical_title TEXT NOT NULL,
+			centroid BLOB,
+			article_count INTEGER NOT NULL DEFAULT 0,
+			thread_count INTEGER NOT NULL DEFAULT 0,
+			draft_count INTEGER NOT NULL DEFAULT 0,
+			first_seen_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+			last_seen_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+			last_draft_at TEXT,
+			status TEXT NOT NULL DEFAULT 'ACTIVE',
+			created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+			updated_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_event_clusters_status ON daemon_event_clusters(status, last_seen_at DESC)`,
+		// Articles individuels rattachés à chaque dossier (comptage réel des médias distincts + fusion/split).
+		`CREATE TABLE IF NOT EXISTS daemon_thread_articles (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			thread_id INTEGER NOT NULL,
+			signal_id INTEGER,
+			article_hash TEXT,
+			url TEXT,
+			source_domain TEXT NOT NULL DEFAULT '',
+			title TEXT NOT NULL,
+			summary TEXT DEFAULT '',
+			published_at TEXT,
+			created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+			FOREIGN KEY (thread_id) REFERENCES daemon_story_threads(id) ON DELETE CASCADE
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_thread_articles_thread ON daemon_thread_articles(thread_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_thread_articles_domain ON daemon_thread_articles(thread_id, source_domain)`,
+		`CREATE INDEX IF NOT EXISTS idx_thread_articles_signal ON daemon_thread_articles(signal_id)`,
 		// Suivi persistant des quotas quotidiens Gemini par (jour Pacific Time, clé #i, modèle).
 		`CREATE TABLE IF NOT EXISTS daemon_quota_usage (
 			day TEXT NOT NULL,
@@ -331,6 +369,10 @@ func (c *Client) migrate() error {
 		`ALTER TABLE daemon_signals ADD COLUMN triage_action TEXT`,
 		`ALTER TABLE daemon_signals ADD COLUMN triage_score REAL DEFAULT 0`,
 		`ALTER TABLE daemon_signals ADD COLUMN source_count INTEGER DEFAULT 1`,
+		`ALTER TABLE daemon_story_threads ADD COLUMN event_cluster_id INTEGER`,
+		`ALTER TABLE daemon_story_threads ADD COLUMN distinct_source_count INTEGER NOT NULL DEFAULT 1`,
+		`CREATE INDEX IF NOT EXISTS idx_threads_event_cluster ON daemon_story_threads(event_cluster_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_dsignals_thread ON daemon_signals(thread_id)`,
 	} {
 		// Ignore les erreurs d'ALTER TABLE si les colonnes existent déjà
 		_, _ = c.db.Exec(s)
@@ -707,17 +749,17 @@ func (c *Client) PurgeSeenURLs(before time.Time) error {
 
 // ── Signaux ─────────────────────────────────────────────────────────────────
 
-const signalCols = `id, raw_data, final_draft, tags, status, taxonomy, geo, image_url, parent_signal_id, is_update, COALESCE(triage_score, 0), created_at`
+const signalCols = `id, raw_data, final_draft, tags, status, taxonomy, geo, image_url, parent_signal_id, thread_id, is_update, COALESCE(triage_score, 0), created_at`
 
 func scanSignal(row interface{ Scan(...any) error }) (Signal, error) {
 	var sig Signal
 	var id int64
 	var rawData, finalDraft, tags, createdAt sql.NullString
 	var taxonomy, geo, imageURL sql.NullString
-	var parentID sql.NullInt64
+	var parentID, threadID sql.NullInt64
 	var isUpdate sql.NullInt64
 	var triageScore sql.NullFloat64
-	err := row.Scan(&id, &rawData, &finalDraft, &tags, &sig.Status, &taxonomy, &geo, &imageURL, &parentID, &isUpdate, &triageScore, &createdAt)
+	err := row.Scan(&id, &rawData, &finalDraft, &tags, &sig.Status, &taxonomy, &geo, &imageURL, &parentID, &threadID, &isUpdate, &triageScore, &createdAt)
 	sig.ID = ID(strconv.FormatInt(id, 10))
 	sig.RawData = json.RawMessage(fromNull(rawData))
 	sig.FinalDraft = json.RawMessage(fromNull(finalDraft))
@@ -731,6 +773,10 @@ func scanSignal(row interface{ Scan(...any) error }) (Signal, error) {
 	if parentID.Valid {
 		p := parentID.Int64
 		sig.ParentSignalID = &p
+	}
+	if threadID.Valid {
+		tid := threadID.Int64
+		sig.ThreadID = &tid
 	}
 	sig.IsUpdate = isUpdate.Valid && isUpdate.Int64 == 1
 	sig.CreatedAt = fromNull(createdAt)
@@ -837,6 +883,7 @@ var signalFieldCols = map[string]string{
 	"tags":             "tags",
 	"publishedAt":      "published_at",
 	"parent_signal_id": "parent_signal_id",
+	"thread_id":        "thread_id",
 	"is_update":        "is_update",
 }
 

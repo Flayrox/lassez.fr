@@ -105,9 +105,15 @@ func FetchFeedConditional(ctx context.Context, client *store.Client, src store.S
 		itemSum := sha256.Sum256([]byte(item.Title + "\n" + content))
 		itemHash := hex.EncodeToString(itemSum[:])
 
+		isUpdate := false
 		if client != nil {
-			if seen, err := client.GetSeenURLHeader(item.Link); err == nil && seen != nil && seen.ContentHash == itemHash {
-				continue
+			if seen, err := client.GetSeenURLHeader(item.Link); err == nil && seen != nil {
+				if seen.ContentHash == itemHash {
+					continue
+				}
+				if seen.ContentHash != "" {
+					isUpdate = true
+				}
 			}
 			_ = client.UpsertSeenURLWithHeaders(item.Link, itemHash, "", "")
 		}
@@ -121,6 +127,7 @@ func FetchFeedConditional(ctx context.Context, client *store.Client, src store.S
 			SourceBias:        src.SourceBias,
 			TrustScore:        src.TrustScore,
 			AllowSourceImages: src.AllowSourceImages,
+			IsUpdate:          isUpdate,
 			ContentHash:       itemHash,
 		})
 	}

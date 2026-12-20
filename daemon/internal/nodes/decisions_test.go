@@ -77,3 +77,52 @@ func TestBuildTriageQuestionsNoulHasNoCriteria(t *testing.T) {
 		}
 	}
 }
+
+func TestEvaluateArticleWithPoolRotatesOn429(t *testing.T) {
+	var seenKeys []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		key := r.Header.Get("x-goog-api-key")
+		seenKeys = append(seenKeys, key)
+		w.Header().Set("Content-Type", "application/json")
+		if key == "dec-1" {
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(`{"error":{"code":429,"message":"rate limit per minute"}}`))
+			return
+		}
+		_ = json.NewEncoder(w).Encode(DecisionResponse{
+			Answers: map[string]DecisionAnswer{
+				"fits_editorial":    {Type: "noul", Noul: 0.91},
+				"is_duplicate":      {Type: "noul", Noul: 0.05},
+				"has_contradiction": {Type: "noul", Noul: 0.10},
+				"impact_score":      {Type: "score", Score: 3.2, Confidence: 0.9},
+				"action":            {Type: "choice", Choice: "QUEUE_SCHEDULE"},
+				"geo":               {Type: "choice", Choice: "france"},
+				"taxonomy":          {Type: "choice", Choice: "FLASH"},
+			},
+		})
+	}))
+	defer srv.Close()
+
+	prev := DecisionsEndpointBase
+	DecisionsEndpointBase = srv.URL
+	defer func() { DecisionsEndpointBase = prev }()
+
+	dec, err := EvaluateArticleWithPool(
+		context.Background(),
+		[]NamedAPIKey{{Index: 71, Key: "dec-1"}, {Index: 72, Key: "dec-2"}},
+		"gemini-decision-2",
+		"Grève générale dans les transports",
+		map[string]string{"FLASH": "Actu chaude"},
+		false,
+		false,
+	)
+	if err != nil {
+		t.Fatalf("EvaluateArticleWithPool failed: %v", err)
+	}
+	if len(seenKeys) != 2 || seenKeys[0] != "dec-1" || seenKeys[1] != "dec-2" {
+		t.Fatalf("expected key rotation dec-1 -> dec-2, got %v", seenKeys)
+	}
+	if !dec.FitsEditorial || dec.Action != "QUEUE_SCHEDULE" || dec.Score < 79 || dec.Score > 81 {
+		t.Fatalf("unexpected decision: %+v", dec)
+	}
+}

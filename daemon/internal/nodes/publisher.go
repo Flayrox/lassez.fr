@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -353,20 +354,47 @@ func dispatchPublication(client *store.Client, resolver *config.Resolver, regist
 			if err := client.UpdateSignal(topicID, map[string]any{"status": "PUBLISHED", "publishedAt": now}); err != nil {
 				log.Printf("[Node 6: Phase B] ⚠️ Update signal %s : %v", topicID, err)
 			}
-			// Mémoire éditoriale : archive la publication (titre + corps) pour
-			// que l'orchestrateur et la rédaction repèrent les contradictions
-			// et les suites dans les 30 prochains jours.
+			// Prolonge le cooldown à 4h lors de la publication finale (post_count exact).
+			if topic.ThreadID != nil && *topic.ThreadID > 0 {
+				if err := client.MarkThreadPublished(*topic.ThreadID, now.Add(defaultCooldownDuration)); err != nil {
+					log.Printf("[Node 6: Phase B] ⚠️ Cooldown dossier #%d : %v", *topic.ThreadID, err)
+				}
+			}
+			// Mémoire éditoriale vectorisée : archive la publication (sans doublon)
+			// avec son embedding pour le RAG et la détection de contradictions.
 			if memEnabled(resolver) {
-				if err := client.AddMemoryEntry(store.MemoryEntry{
-					SignalID:    topicID.Number(),
-					Headline:    draft.Headline,
-					Body:        draft.Body,
-					Tags:        string(topic.Tags),
-					Geo:         topic.Geo,
-					Taxonomy:    topic.Taxonomy,
-					PublishedAt: now.UTC().Format(time.RFC3339),
-				}); err != nil {
-					log.Printf("[Node 6: Phase B] ⚠️ Mémoire éditoriale : %v", err)
+				memID, hasEmb, hErr := client.HasMemoryForSignal(topicID.Number())
+				if hErr != nil {
+					log.Printf("[Node 6: Phase B] ⚠️ Vérif mémoire éditoriale : %v", hErr)
+				} else if memID == 0 || !hasEmb {
+					var embBlob []byte
+					embText := cleanForEmbedding(draft.Headline + "\n" + draft.Body)
+					if keyPool := GeminiAPIKeyPool(resolver, "research"); len(keyPool) > 0 && embText != "" {
+						embCtx, embCancel := context.WithTimeout(context.Background(), 12*time.Second)
+						if vec, embErr := ComputeEmbeddingPool(embCtx, keyPool, embText); embErr == nil && len(vec) > 0 {
+							embBlob = EncodeFloat32(vec)
+						} else if embErr != nil {
+							log.Printf("[Node 6: Phase B] ⚠️ Embedding mémoire : %v", embErr)
+						}
+						embCancel()
+					}
+					if memID == 0 {
+						if err := client.AddMemoryWithEmbedding(store.MemoryEntry{
+							SignalID:    topicID.Number(),
+							Headline:    draft.Headline,
+							Body:        draft.Body,
+							Tags:        string(topic.Tags),
+							Geo:         topic.Geo,
+							Taxonomy:    topic.Taxonomy,
+							PublishedAt: now.UTC().Format(time.RFC3339),
+						}, embBlob, topic.ThreadID); err != nil {
+							log.Printf("[Node 6: Phase B] ⚠️ Mémoire éditoriale : %v", err)
+						}
+					} else if len(embBlob) > 0 {
+						if err := client.UpdateMemoryEmbedding(memID, embBlob); err != nil {
+							log.Printf("[Node 6: Phase B] ⚠️ Mise à jour embedding mémoire : %v", err)
+						}
+					}
 				}
 			}
 		}

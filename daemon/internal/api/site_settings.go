@@ -3,11 +3,18 @@ package api
 import (
 	"crypto/subtle"
 	"encoding/json"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
+)
+
+var (
+	siteSettingsWriteMu sync.Mutex
+	devAuthWarnOnce     sync.Once
 )
 
 // SiteBanner représente un bandeau de prévention programmable depuis La Régie.
@@ -263,19 +270,15 @@ func (srv *Server) readSiteSettings() SiteSettings {
 }
 
 func (srv *Server) writeSiteSettings(s SiteSettings) error {
+	siteSettingsWriteMu.Lock()
+	defer siteSettingsWriteMu.Unlock()
+
 	path := srv.siteSettingsPath()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
 	payload, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, payload, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return atomicWriteFile(path, payload, 0o644)
 }
 
 func isValidSiteMode(mode string) bool {
@@ -359,6 +362,9 @@ func (srv *Server) patchSiteSettings(w http.ResponseWriter, r *http.Request) {
 		Support              *SupportConfig   `json:"support"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&patch); err != nil {
+		if writeMaxBytesIfTooLarge(w, err) {
+			return
+		}
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "JSON invalide : " + err.Error()})
 		return
 	}
@@ -540,7 +546,7 @@ func isPublicDaemonRoute(method, path string) bool {
 	if method == http.MethodOptions {
 		return true
 	}
-	if method == http.MethodGet && (path == "/api/healthz" || path == "/api/site/settings" || path == "/api/oauth/userinfo" || path == "/api/media/proxy") {
+	if method == http.MethodGet && (path == "/api/healthz" || path == "/api/site/settings" || path == "/api/oauth/userinfo") {
 		return true
 	}
 	if method == http.MethodPost && path == "/api/oauth/token" {
@@ -549,21 +555,48 @@ func isPublicDaemonRoute(method, path string) bool {
 	return false
 }
 
-// AuthMiddleware protège les routes admin du daemon si DAEMON_API_TOKEN est défini.
+func isProductionEnv() bool {
+	for _, key := range []string{"APP_ENV", "LASSEZ_ENV"} {
+		if strings.EqualFold(strings.TrimSpace(os.Getenv(key)), "production") {
+			return true
+		}
+	}
+	return false
+}
+
+// AuthMiddleware protège les routes admin du daemon.
+// Fail-closed en production ou si srv.RequireAuth est true et DAEMON_API_TOKEN absent.
+// Sur /api/events (SSE browser EventSource), accepte aussi ?token= en repli.
 func (srv *Server) AuthMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		token := strings.TrimSpace(os.Getenv("DAEMON_API_TOKEN"))
-		if token == "" || isPublicDaemonRoute(r.Method, r.URL.Path) {
+		if isPublicDaemonRoute(r.Method, r.URL.Path) {
 			next.ServeHTTP(w, r)
 			return
 		}
+		token := strings.TrimSpace(os.Getenv("DAEMON_API_TOKEN"))
+		if token == "" {
+			if srv.RequireAuth || isProductionEnv() {
+				writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "authentification requise (DAEMON_API_TOKEN non configuré)"})
+				return
+			}
+			devAuthWarnOnce.Do(func() {
+				log.Printf("[API] ⚠️  DAEMON_API_TOKEN absent en mode dev loopback : routes admin non protégées !")
+			})
+			next.ServeHTTP(w, r)
+			return
+		}
+		provided := ""
 		auth := r.Header.Get("Authorization")
 		const prefix = "Bearer "
-		if !strings.HasPrefix(auth, prefix) {
+		if strings.HasPrefix(auth, prefix) {
+			provided = strings.TrimSpace(strings.TrimPrefix(auth, prefix))
+		} else if r.Method == http.MethodGet && r.URL.Path == "/api/events" {
+			provided = strings.TrimSpace(r.URL.Query().Get("token"))
+		}
+		if provided == "" {
 			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "authentification requise"})
 			return
 		}
-		provided := strings.TrimSpace(strings.TrimPrefix(auth, prefix))
 		if subtle.ConstantTimeCompare([]byte(provided), []byte(token)) != 1 {
 			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "jeton invalide"})
 			return
@@ -572,7 +605,8 @@ func (srv *Server) AuthMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-// Handler retourne le mux complet entouré du CORS strict et de l'auth middleware.
+// Handler retourne le mux complet entouré de la récupération de panique, du CORS strict,
+// de l'auth middleware et de la limite de taille des requêtes.
 func (srv *Server) Handler() http.Handler {
-	return CORS(srv.AuthMiddleware(srv.Mux))
+	return RecoverMiddleware(CORS(srv.AuthMiddleware(MaxBodyMiddleware(maxRequestBodyBytes, srv.Mux))))
 }

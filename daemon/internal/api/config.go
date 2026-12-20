@@ -14,9 +14,12 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"gopkg.in/yaml.v3"
 )
+
+var configWriteMu sync.Mutex
 
 func (srv *Server) getConfig(w http.ResponseWriter, r *http.Request) {
 	doc, err := readConfigNode(srv.ConfigPath)
@@ -57,6 +60,9 @@ func (srv *Server) patchSecrets(w http.ResponseWriter, r *http.Request) {
 	var patch yaml.Node
 	dec := yaml.NewDecoder(r.Body)
 	if err := dec.Decode(&patch); err != nil {
+		if writeMaxBytesIfTooLarge(w, err) {
+			return
+		}
 		writeJSON(w, 400, map[string]any{"error": "body invalide : " + err.Error()})
 		return
 	}
@@ -69,7 +75,7 @@ func (srv *Server) patchSecrets(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"ok": true})
 		return
 	}
-	if err := writeConfigNode(srv.secretsPath(), doc); err != nil {
+	if err := writeConfigNodeWithPerm(srv.secretsPath(), doc, 0o600); err != nil {
 		writeJSON(w, 500, map[string]any{"error": err.Error()})
 		return
 	}
@@ -83,6 +89,9 @@ func (srv *Server) patchConfig(w http.ResponseWriter, r *http.Request) {
 	var patch yaml.Node
 	dec := yaml.NewDecoder(r.Body)
 	if err := dec.Decode(&patch); err != nil {
+		if writeMaxBytesIfTooLarge(w, err) {
+			return
+		}
 		writeJSON(w, 400, map[string]any{"error": "body YAML/JSON invalide : " + err.Error()})
 		return
 	}
@@ -138,19 +147,72 @@ func readConfigNode(path string) (*yaml.Node, error) {
 }
 
 func writeConfigNode(path string, doc *yaml.Node) error {
+	return writeConfigNodeWithPerm(path, doc, 0o644)
+}
+
+func writeConfigNodeWithPerm(path string, doc *yaml.Node, perm os.FileMode) error {
 	raw, err := yaml.Marshal(doc)
 	if err != nil {
 		return err
 	}
+	configWriteMu.Lock()
+	defer configWriteMu.Unlock()
+
+	dir := filepath.Dir(path)
+	dirPerm := os.FileMode(0o755)
+	if perm == 0o600 {
+		dirPerm = 0o700
+	}
+	if _, err := os.Stat(dir); os.IsNotExist(err) {
+		if err := os.MkdirAll(dir, dirPerm); err != nil {
+			return err
+		}
+	}
+
 	// Backup du dernier état valide avant édition (jamais de config perdue).
 	if cur, err := os.ReadFile(path); err == nil {
-		_ = os.WriteFile(path+".bak", cur, 0o644)
+		_ = atomicWriteFile(path+".bak", cur, perm)
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o644); err != nil {
+	return atomicWriteFile(path, raw, perm)
+}
+
+// atomicWriteFile écrit via CreateTemp + Chmod + Sync + Close + Rename et nettoie en cas d'erreur.
+func atomicWriteFile(path string, data []byte, perm os.FileMode) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	return os.Rename(tmp, path) // écriture atomique
+	f, err := os.CreateTemp(dir, ".tmp-*")
+	if err != nil {
+		return err
+	}
+	tmpPath := f.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+	if err := f.Chmod(perm); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, path); err != nil {
+		return err
+	}
+	cleanup = false
+	return nil
 }
 
 // isEmptyDocument — true si le document YAML décodé ne contient aucun contenu.

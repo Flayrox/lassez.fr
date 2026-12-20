@@ -3,6 +3,7 @@ package nodes
 import (
 	"context"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -119,4 +120,173 @@ func TestProcessIncomingArticleDedupAndAutoPublishGuardrail(t *testing.T) {
 	if res4.Action != "DROP" {
 		t.Fatalf("expected DROP on muted thread, got %+v", res4)
 	}
+
+	// 5. Unmute via MuteStoryThread avec une date passée doit restaurer status='ACTIVE'.
+	if err := client.MuteStoryThread(res1.ThreadID, time.Now().Add(-time.Minute)); err != nil {
+		t.Fatalf("unmute failed: %v", err)
+	}
+	unmuted, err := client.GetStoryThread(res1.ThreadID)
+	if err != nil || unmuted == nil || unmuted.Status != "ACTIVE" {
+		t.Fatalf("expected status=ACTIVE after unmute, got %+v (err=%v)", unmuted, err)
+	}
+}
+
+func TestDropDefersThreadCreationAndNoMemoryStub(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	client, err := store.NewLocal(dbPath, func() (map[string]any, error) { return map[string]any{}, nil })
+	if err != nil {
+		t.Fatalf("NewLocal failed: %v", err)
+	}
+	defer client.Close()
+
+	// DROP -> aucun thread créé, aucune entrée daemon_memoire.
+	resDrop, err := ProcessIncomingArticle(context.Background(), client, nil, IngestedArticle{
+		Title:      "Résultats du match de tennis local",
+		Content:    "Une rencontre sportive amicale sans intérêt politique.",
+		URL:        "https://sport.example/tennis",
+		SourceName: "Sport",
+		PubDate:    time.Now().UTC(),
+	}, TriageOptions{
+		SkipEmbedding: true,
+		EvaluateFn: func(ctx context.Context, input string, taxonomies map[string]string, hasThread, inCooldown bool) (*TriageDecision, error) {
+			return &TriageDecision{FitsEditorial: false, Score: 10, Action: "DROP", ModelUsed: "mock"}, nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("DROP error: %v", err)
+	}
+	if resDrop.Action != "DROP" || resDrop.ThreadID != 0 {
+		t.Fatalf("expected DROP with ThreadID=0, got %+v", resDrop)
+	}
+	threads, _ := client.ListStoryThreads(50)
+	if len(threads) != 0 {
+		t.Fatalf("dropped article must NOT create a story thread, got %d", len(threads))
+	}
+
+	// Article admis (score 65 < 82, 1 média) -> STAGING, et AUCUN stub dans daemon_memoire !
+	resStaged, err := ProcessIncomingArticle(context.Background(), client, nil, IngestedArticle{
+		Title:      "Nouveau rapport sur les inégalités salariales dans le secteur privé",
+		Content:    "Une étude indépendante mesure un écart persistant entre dirigeants et salariés.",
+		URL:        "https://www.mediapart.fr/journal/inegalites-1",
+		SourceName: "Mediapart",
+		PubDate:    time.Now().UTC(),
+	}, TriageOptions{
+		SkipEmbedding: true,
+		InitialStatus: "RESEARCHED",
+		EvaluateFn: func(ctx context.Context, input string, taxonomies map[string]string, hasThread, inCooldown bool) (*TriageDecision, error) {
+			return &TriageDecision{FitsEditorial: true, Score: 65, Action: "QUEUE_SCHEDULE", Geo: "france", Taxonomy: "FLASH", ModelUsed: "mock"}, nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("STAGING error: %v", err)
+	}
+	if !resStaged.Staged || resStaged.Reason != "STAGING" {
+		t.Fatalf("expected STAGING status for score 65 single outlet, got %+v", resStaged)
+	}
+	mem, _ := client.GetMemoryWithEmbeddings(30, 100)
+	if len(mem) != 0 {
+		t.Fatalf("triage must NOT insert unpublished RSS stubs into daemon_memoire, got %d", len(mem))
+	}
+
+	// Deuxième article du MÊME domaine -> distinct_source_count reste 1, toujours STAGING.
+	resSameOutlet, _ := ProcessIncomingArticle(context.Background(), client, nil, IngestedArticle{
+		Title:      "Nouveau rapport sur les inégalités salariales dans le secteur privé",
+		Content:    "Mise à jour de l'article avec un graphique supplémentaire.",
+		URL:        "https://www.mediapart.fr/journal/inegalites-1?edit=2",
+		SourceName: "Mediapart",
+		PubDate:    time.Now().UTC(),
+	}, TriageOptions{SkipEmbedding: true, InitialStatus: "RESEARCHED"})
+	if resSameOutlet.SourceCount != 1 {
+		t.Fatalf("same outlet must count as 1 distinct source, got %d", resSameOutlet.SourceCount)
+	}
+
+	// Deuxième média DISTINCT -> promotion immédiate de STAGING vers RESEARCHED !
+	resSecondOutlet, _ := ProcessIncomingArticle(context.Background(), client, nil, IngestedArticle{
+		Title:      "Nouveau rapport sur les inégalités salariales dans le secteur privé",
+		Content:    "Confirmation du rapport par la presse nationale.",
+		URL:        "https://www.humanite.fr/social/inegalites-rapport",
+		SourceName: "Humanité",
+		PubDate:    time.Now().UTC(),
+	}, TriageOptions{SkipEmbedding: true, InitialStatus: "RESEARCHED"})
+	if resSecondOutlet.SourceCount != 2 {
+		t.Fatalf("expected 2 distinct sources, got %d", resSecondOutlet.SourceCount)
+	}
+	th, _ := client.GetStoryThread(resStaged.ThreadID)
+	if th == nil || th.Status != "ACTIVE" {
+		t.Fatalf("expected STAGING thread promoted to ACTIVE with 2 distinct outlets, got %+v", th)
+	}
+	sig, _ := client.GetSignal(store.ID(itoa64(resStaged.SignalID)))
+	if sig == nil || sig.Status != "RESEARCHED" {
+		t.Fatalf("expected staged signal promoted to RESEARCHED, got %+v", sig)
+	}
+}
+
+func TestThreadDetailsMergeSplitAndEventClusterCap(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	client, err := store.NewLocal(dbPath, func() (map[string]any, error) { return map[string]any{}, nil })
+	if err != nil {
+		t.Fatalf("NewLocal failed: %v", err)
+	}
+	defer client.Close()
+
+	emb := EncodeFloat32(normalizeL2([]float32{1, 0, 0, 0}))
+	t1, _ := client.CreateStoryThreadWithStatus("Loi retraites A", "résumé A", nil, emb, "ACTIVE", nil)
+	t2, _ := client.CreateStoryThreadWithStatus("Loi retraites B", "résumé B", nil, emb, "ACTIVE", nil)
+
+	_, _, _ = client.AddThreadArticle(store.ThreadArticle{ThreadID: t1, URL: "https://www.mediapart.fr/a", SourceDomain: "mediapart.fr", Title: "A"}, "")
+	_, _, _ = client.AddThreadArticle(store.ThreadArticle{ThreadID: t2, URL: "https://www.lemonde.fr/b", SourceDomain: "lemonde.fr", Title: "B"}, "")
+
+	sig1, _ := client.CreateTriageSignal(`{"clusterTitle":"Loi retraites A","articles":[{"title":"A","url":"https://www.mediapart.fr/a"}]}`, "DRAFTED", "FLASH", "france", "PUBLISH_NOW", 85, t1, 1, false)
+	sig2, _ := client.CreateTriageSignal(`{"clusterTitle":"Loi retraites B","articles":[{"title":"B","url":"https://www.lemonde.fr/b"}]}`, "PUBLISHED", "ALERTE", "france", "PUBLISH_NOW", 90, t2, 1, false)
+	_ = client.LinkThreadArticleSignal(t1, sig1, "https://www.mediapart.fr/a", "")
+	_ = client.LinkThreadArticleSignal(t2, sig2, "https://www.lemonde.fr/b", "")
+
+	// Cooldown + post_count exact (ne double-compte pas).
+	_ = client.MarkThreadPublished(t1, time.Now().Add(2*time.Hour))
+	_ = client.MarkThreadPublished(t1, time.Now().Add(4*time.Hour))
+	th1, _ := client.GetStoryThread(t1)
+	if th1.PostCount != 1 {
+		t.Fatalf("expected exact post_count=1 without double-count, got %d", th1.PostCount)
+	}
+
+	// GetThreadDetails inclut voisin cosinus t2.
+	details, err := client.GetThreadDetails(t1)
+	if err != nil || len(details.Neighbors) == 0 || details.Neighbors[0].ID != t2 {
+		t.Fatalf("expected neighbor thread %d, got %+v (err=%v)", t2, details, err)
+	}
+
+	// MergeStoryThreads fusionne t2 dans t1.
+	merged, err := client.MergeStoryThreads([]int64{t2}, t1)
+	if err != nil {
+		t.Fatalf("MergeStoryThreads failed: %v", err)
+	}
+	if merged.DistinctSourceCount != 2 || merged.PostCount != 2 {
+		t.Fatalf("expected 2 distinct sources and 2 posts after merge, got %+v", merged)
+	}
+
+	// SplitSignalToNewThread extrait sig2 dans un nouveau dossier.
+	splitThread, err := client.SplitSignalToNewThread(sig2)
+	if err != nil {
+		t.Fatalf("SplitSignalToNewThread failed: %v", err)
+	}
+	if splitThread.ID == t1 || splitThread.DistinctSourceCount != 1 || splitThread.PostCount != 1 {
+		t.Fatalf("unexpected split thread: %+v", splitThread)
+	}
+	reloadedT1, _ := client.GetStoryThread(t1)
+	if reloadedT1.DistinctSourceCount != 1 || reloadedT1.PostCount != 1 {
+		t.Fatalf("expected t1 recounted to 1 source / 1 post after split, got %+v", reloadedT1)
+	}
+
+	// Test plafond EventCluster : max 2 brouillons / 24h.
+	ecID, _ := client.CreateEventCluster("Mega Event Retraites", emb)
+	_ = client.AttachThreadToEventCluster(t1, ecID)
+	_ = client.AttachThreadToEventCluster(splitThread.ID, ecID)
+	count24h, err := client.CountEventClusterDraftsSince(ecID, time.Now().Add(-24*time.Hour))
+	if err != nil || count24h != 2 {
+		t.Fatalf("expected 2 drafts in last 24h for event cluster, got %d (err=%v)", count24h, err)
+	}
+}
+
+func itoa64(v int64) string {
+	return strconv.FormatInt(v, 10)
 }

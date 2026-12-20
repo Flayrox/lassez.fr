@@ -31,9 +31,34 @@ var dayMap = map[string]int{
 	"DIM": 0, "LUN": 1, "MAR": 2, "MER": 3, "JEU": 4, "VEN": 5, "SAM": 6,
 }
 
+// loadLocation resolves the configured timezone (default Europe/Paris).
+func loadLocation(settings map[string]any) *time.Location {
+	tz := ""
+	if settings != nil {
+		if v, ok := settings["schedulingTimezone"].(string); ok && strings.TrimSpace(v) != "" {
+			tz = strings.TrimSpace(v)
+		} else if v, ok := settings["timezone"].(string); ok && strings.TrimSpace(v) != "" {
+			tz = strings.TrimSpace(v)
+		}
+	}
+	if tz == "" {
+		tz = "Europe/Paris"
+	}
+	if loc, err := time.LoadLocation(tz); err == nil {
+		return loc
+	}
+	if loc, err := time.LoadLocation("Europe/Paris"); err == nil {
+		return loc
+	}
+	return time.UTC
+}
+
 // Compute returns the delay to the next scan for the given settings map
 // (le bloc scheduling du YAML, cf. config/config.yaml).
 func Compute(settings map[string]any, now time.Time) NextScan {
+	loc := loadLocation(settings)
+	now = now.In(loc)
+
 	interval := 60
 	if v, ok := settings["scrapingInterval"].(float64); ok && v > 0 {
 		interval = int(v)
@@ -50,10 +75,10 @@ func Compute(settings map[string]any, now time.Time) NextScan {
 
 	// Fenêtre d'activité : avant activeFrom → attendre la date ; après
 	// activeUntil → la pipeline dort (plus jamais de scan).
-	if until := parseActiveDate(settings, "schedulingActiveUntil"); until != nil && now.After(*until) {
+	if until := parseActiveDate(settings, "schedulingActiveUntil", loc); until != nil && now.After(*until) {
 		return NextScan{Delay: 365 * 24 * time.Hour, Label: "inactive — fin de programmation atteinte"}
 	}
-	if from := parseActiveDate(settings, "schedulingActiveFrom"); from != nil && now.Before(*from) {
+	if from := parseActiveDate(settings, "schedulingActiveFrom", loc); from != nil && now.Before(*from) {
 		return NextScan{Delay: from.Sub(now), Label: "démarre le " + from.Format("02/01/2006")}
 	}
 
@@ -140,6 +165,9 @@ func Compute(settings map[string]any, now time.Time) NextScan {
 // sont respectées sur la semaine cible. Renvoie nil si aucun créneau → le
 // publisher retombe sur son délai aléatoire historique.
 func NextPublishAt(settings map[string]any, after time.Time) *time.Time {
+	loc := loadLocation(settings)
+	after = after.In(loc)
+
 	offset := 30
 	if v, ok := settings["schedulingPublishOffsetMinutes"].(float64); ok && v >= 0 {
 		offset = int(v)
@@ -255,17 +283,20 @@ func weekMatches(week string, at time.Time) bool {
 
 // parseActiveDate — lit "2006-01-02" (ou RFC3339) ; pour activeUntil renvoie
 // la fin de journée, pour activeFrom le début.
-func parseActiveDate(settings map[string]any, key string) *time.Time {
+func parseActiveDate(settings map[string]any, key string, loc *time.Location) *time.Time {
 	s, _ := settings[key].(string)
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return nil
 	}
+	if loc == nil {
+		loc = time.UTC
+	}
 	var t time.Time
-	if parsed, err := time.ParseInLocation("2006-01-02", s, time.Local); err == nil {
+	if parsed, err := time.ParseInLocation("2006-01-02", s, loc); err == nil {
 		t = parsed
 	} else if parsed, err := time.Parse(time.RFC3339, s); err == nil {
-		t = parsed
+		t = parsed.In(loc)
 	} else {
 		return nil
 	}

@@ -85,7 +85,6 @@ publisher:
         ALERTE: {qoe: false, discord: true, x: false, bluesky: false, mastodon: false}
         DECRYPTAGE: {qoe: false, discord: true, x: false, bluesky: false, mastodon: false}
         INFO: {qoe: false, discord: true, x: false, bluesky: false, mastodon: false}
-        "FORMAT_377473": {"qoe": true, "discord": true, "x": false, "bluesky": false, "mastodon": false}
     "xPublishMode": "DIRECT"
     "blueskyPublishMode": "DIRECT"
     "mastodonPublishMode": "DIRECT"

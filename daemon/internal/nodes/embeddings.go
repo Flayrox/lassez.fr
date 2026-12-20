@@ -6,9 +6,11 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"math"
 	"net/http"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -31,16 +33,50 @@ var embeddingHTTPClient = &http.Client{Timeout: 12 * time.Second}
 // EmbeddingEndpointBase peut être surchargé en test (httptest).
 var EmbeddingEndpointBase = geminiRESTBase
 
-// ComputeEmbedding appelle Google gemini-embedding-001 et retourne un vecteur
-// float32 normalisé L2. Si apiKey est vide, retourne nil, nil (repli tokens).
+var (
+	reHTMLTags      = regexp.MustCompile(`<[^>]+>`)
+	reURLs          = regexp.MustCompile(`(?i)(https?://\S+|www\.\S+)`)
+	reRSSPostFooter = regexp.MustCompile(`(?is)\bThe post\b.*?\bappeared first on\b.*$`)
+	reSpaces        = regexp.MustCompile(`\s+`)
+)
+
+// cleanForEmbedding nettoie le texte brut (HTML, URLs, bruit de tracking, espaces)
+// avant calcul d'embedding afin d'améliorer nettement la précision du clustering.
+func cleanForEmbedding(text string) string {
+	if strings.TrimSpace(text) == "" {
+		return ""
+	}
+	s := html.UnescapeString(text)
+	s = reHTMLTags.ReplaceAllString(s, " ")
+	s = reRSSPostFooter.ReplaceAllString(s, " ")
+	s = reURLs.ReplaceAllString(s, " ")
+	// Retire les caractères de contrôle invisibles (zero-width, BOM, soft hyphen).
+	s = strings.Map(func(r rune) rune {
+		switch r {
+		case '\u200b', '\u200c', '\u200d', '\u2060', '\ufeff', '\u00ad':
+			return -1
+		}
+		if r == '\u00a0' {
+			return ' '
+		}
+		return r
+	}, s)
+	s = reSpaces.ReplaceAllString(s, " ")
+	return strings.TrimSpace(s)
+}
+
+// ComputeEmbedding appelle Google gemini-embedding-001 (taskType CLUSTERING) et
+// retourne un vecteur float32 normalisé L2. Si apiKey est vide, retourne nil, nil.
 func ComputeEmbedding(ctx context.Context, apiKey, text string) ([]float32, error) {
-	if strings.TrimSpace(apiKey) == "" || strings.TrimSpace(text) == "" {
+	cleaned := cleanForEmbedding(text)
+	if strings.TrimSpace(apiKey) == "" || cleaned == "" {
 		return nil, nil
 	}
 	payload := map[string]any{
-		"model": "models/" + defaultEmbeddingModel,
+		"model":    "models/" + defaultEmbeddingModel,
+		"taskType": "CLUSTERING",
 		"content": map[string]any{
-			"parts": []map[string]string{{"text": truncateRunes(text, 2000)}},
+			"parts": []map[string]string{{"text": truncateRunes(cleaned, 2000)}},
 		},
 		"outputDimensionality": defaultEmbeddingDim,
 	}
@@ -83,6 +119,53 @@ func ComputeEmbedding(ctx context.Context, apiKey, text string) ([]float32, erro
 		return nil, fmt.Errorf("embedding vide")
 	}
 	return normalizeL2(parsed.Embedding.Values), nil
+}
+
+// ComputeEmbeddingPool calcule un embedding via le pool unifié de clés Gemini
+// avec rotation automatique en cas de 429 / 503 / erreur réseau et suivi de quota.
+func ComputeEmbeddingPool(ctx context.Context, keys []NamedAPIKey, text string) ([]float32, error) {
+	cleaned := cleanForEmbedding(text)
+	if len(keys) == 0 || cleaned == "" {
+		return nil, nil
+	}
+	var lastErr error
+	tried := map[int]bool{}
+	for attempt := 0; attempt < len(keys); attempt++ {
+		k, ok := globalQuota.reserveModelSlot(keys, defaultEmbeddingModel, tried)
+		if !ok {
+			break
+		}
+		tried[k.Index] = true
+		vec, err := ComputeEmbedding(ctx, k.Key, cleaned)
+		if err == nil {
+			return vec, nil
+		}
+		lastErr = err
+		globalQuota.recordSlotFailure(k.Index, defaultEmbeddingModel, err)
+	}
+	if lastErr == nil {
+		lastErr = fmt.Errorf("toutes les clés embedding sont épuisées ou en cooldown")
+	}
+	return nil, lastErr
+}
+
+// UpdateCentroidL2 met à jour un centroïde normalisé L2 en moyenne glissante
+// puis renormalise le vecteur résultant. count est le nombre d'éléments déjà
+// représentés par centroid avant l'ajout de next.
+func UpdateCentroidL2(centroid, next []float32, count int) []float32 {
+	if len(next) == 0 {
+		return centroid
+	}
+	if len(centroid) == 0 || len(centroid) != len(next) || count <= 0 {
+		return normalizeL2(next)
+	}
+	n := float64(count)
+	denom := n + 1.0
+	avg := make([]float32, len(next))
+	for i := range next {
+		avg[i] = float32((float64(centroid[i])*n + float64(next[i])) / denom)
+	}
+	return normalizeL2(avg)
 }
 
 func normalizeL2(vec []float32) []float32 {

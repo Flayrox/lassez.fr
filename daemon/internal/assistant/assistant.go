@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -16,6 +18,50 @@ import (
 	"github.com/Flayrox/lassez.fr/daemon/internal/nodes"
 	"github.com/Flayrox/lassez.fr/daemon/internal/store"
 )
+
+var validPipelineIDRe = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
+
+// IsValidPipelineID vérifie qu'un identifiant de pipeline respecte l'allowlist stricte.
+func IsValidPipelineID(id string) bool {
+	return validPipelineIDRe.MatchString(strings.TrimSpace(id))
+}
+
+func (e *AssistantEngine) daemonRoot() string {
+	if e.cfgPath != "" {
+		if abs, err := filepath.Abs(e.cfgPath); err == nil {
+			// <daemonRoot>/config/config.yaml → <daemonRoot>
+			dir := filepath.Dir(abs)
+			if filepath.Base(dir) == "config" {
+				return filepath.Dir(dir)
+			}
+			return dir
+		}
+	}
+	return "."
+}
+
+// resolveSafePath garantit que le chemin résolu reste strictement dans root.
+func resolveSafePath(root, rel string) (string, error) {
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return "", err
+	}
+	cleanRoot := filepath.Clean(absRoot)
+	candidate := rel
+	if !filepath.IsAbs(candidate) {
+		candidate = filepath.Join(cleanRoot, rel)
+	}
+	absCand, err := filepath.Abs(candidate)
+	if err != nil {
+		return "", err
+	}
+	cleanCand := filepath.Clean(absCand)
+	r, err := filepath.Rel(cleanRoot, cleanCand)
+	if err != nil || r == ".." || strings.HasPrefix(r, ".."+string(filepath.Separator)) || filepath.IsAbs(r) {
+		return "", fmt.Errorf("chemin hors de la racine autorisée : %q", rel)
+	}
+	return cleanCand, nil
+}
 
 // Message dans l'historique conversationnel de l'assistant
 type ChatMessage struct {
@@ -134,8 +180,29 @@ func (e *AssistantEngine) ProcessChat(ctx context.Context, req ChatRequest) (*Ch
 	if sessID == "" {
 		sessID = fmt.Sprintf("sess_%d", time.Now().UnixNano())
 	}
-	hist := e.history[sessID]
+	hist := append([]ChatMessage(nil), e.history[sessID]...)
 	e.mu.Unlock()
+
+	// Charger l'historique persisté depuis SQLite si le cache mémoire est vide.
+	if len(hist) == 0 && e.client != nil && req.SessionID != "" {
+		if recs, err := e.client.GetChatMessages(sessID); err == nil && len(recs) > 0 {
+			for _, rec := range recs {
+				ts, _ := time.Parse(time.RFC3339, rec.CreatedAt)
+				hist = append(hist, ChatMessage{
+					Role:      rec.Role,
+					Content:   rec.Content,
+					Action:    rec.Action,
+					Timestamp: ts,
+				})
+			}
+			if len(hist) > 20 {
+				hist = hist[len(hist)-20:]
+			}
+			e.mu.Lock()
+			e.history[sessID] = append([]ChatMessage(nil), hist...)
+			e.mu.Unlock()
+		}
+	}
 
 	// Récupérer un aperçu de la DB pour que l'IA connaisse l'état réel
 	counts, _ := e.client.CountSignals()
@@ -291,8 +358,12 @@ func (e *AssistantEngine) extractAndExecuteActions(reply string, defaultPipeline
 
 func (e *AssistantEngine) executeCreatePipeline(act map[string]any) string {
 	pipeID, _ := act["pipeline_id"].(string)
+	pipeID = strings.TrimSpace(pipeID)
 	if pipeID == "" {
 		pipeID = fmt.Sprintf("pipe_%d", time.Now().Unix())
+	}
+	if !IsValidPipelineID(pipeID) {
+		return fmt.Sprintf("ID de pipeline invalide rejeté : %q (attendu ^[a-zA-Z0-9_-]{1,64}$)", pipeID)
 	}
 	name, _ := act["name"].(string)
 	if name == "" {
@@ -308,8 +379,18 @@ func (e *AssistantEngine) executeCreatePipeline(act map[string]any) string {
 		port = int(pVal)
 	}
 
-	// 1. Ajouter au registre pipelines.yaml
-	regPath := "config/pipelines.yaml"
+	root := e.daemonRoot()
+	regPath, err := resolveSafePath(root, "config/pipelines.yaml")
+	if err != nil {
+		return fmt.Sprintf("Chemin de registre refusé : %v", err)
+	}
+	cfgRel := filepath.Join("config", "pipelines", pipeID+".yaml")
+	cfgPath, err := resolveSafePath(root, cfgRel)
+	if err != nil {
+		return fmt.Sprintf("Chemin de configuration refusé : %v", err)
+	}
+
+	// 1. Ajouter au registre pipelines.yaml (append sans écraser les pipelines existants)
 	regDoc, _ := readYamlFile(regPath)
 	if regDoc != nil {
 		newEntry := map[string]any{
@@ -317,21 +398,21 @@ func (e *AssistantEngine) executeCreatePipeline(act map[string]any) string {
 			"name":        name,
 			"description": desc,
 			"enabled":     true,
-			"configPath":  fmt.Sprintf("config/pipelines/%s.yaml", pipeID),
+			"configPath":  filepath.ToSlash(cfgRel),
 			"dbPath":      fmt.Sprintf("../data/pipeline-%s.db", pipeID),
 			"port":        port,
 			"color":       color,
 		}
 		rawEntry, _ := yaml.Marshal(map[string]any{"pipelines": []any{newEntry}})
 		var entryNode yaml.Node
-		_ = yaml.Unmarshal(rawEntry, &entryNode)
-		mergeYamlNode(regDoc, &entryNode)
-		_ = writeYamlFile(regPath, regDoc)
+		if err := yaml.Unmarshal(rawEntry, &entryNode); err == nil {
+			mergeYamlNode(regDoc, &entryNode, false)
+			_ = writeYamlFile(regPath, regDoc)
+		}
 	}
 
 	// 2. Créer le fichier config YAML dédié
-	cfgPath := fmt.Sprintf("config/pipelines/%s.yaml", pipeID)
-	_ = os.MkdirAll("config/pipelines", 0o755)
+	_ = os.MkdirAll(filepath.Dir(cfgPath), 0o755)
 
 	var sourcesList []string
 	if srcArray, ok := act["sources"].([]any); ok {
@@ -368,8 +449,13 @@ func (e *AssistantEngine) executeCreatePipeline(act map[string]any) string {
 			},
 		},
 	}
-	rawCfg, _ := yaml.Marshal(pipeConfig)
-	_ = os.WriteFile(cfgPath, rawCfg, 0o644)
+	rawCfg, err := yaml.Marshal(pipeConfig)
+	if err != nil {
+		return fmt.Sprintf("Erreur sérialisation configuration : %v", err)
+	}
+	if err := atomicWriteYamlBytes(cfgPath, rawCfg, 0o644); err != nil {
+		return fmt.Sprintf("Erreur écriture configuration : %v", err)
+	}
 
 	return fmt.Sprintf("Nouveau pipeline '%s' (%s) créé avec succès sur le port %d", name, pipeID, port)
 }
@@ -529,7 +615,7 @@ func (e *AssistantEngine) executeClearSlots(pid string, act map[string]any) stri
 			"weeklySlots": []any{},
 		},
 	}
-	_ = e.applyConfigPatch(patch)
+	_ = e.applyConfigPatchWithMode(patch, true)
 	return fmt.Sprintf("Créneaux réinitialisés sur %s", pid)
 }
 
@@ -605,6 +691,10 @@ func (e *AssistantEngine) executeSchedulePublication(pid string, act map[string]
 }
 
 func (e *AssistantEngine) applyConfigPatch(patch map[string]any) error {
+	return e.applyConfigPatchWithMode(patch, false)
+}
+
+func (e *AssistantEngine) applyConfigPatchWithMode(patch map[string]any, replaceSequences bool) error {
 	raw, err := json.Marshal(patch)
 	if err != nil {
 		return err
@@ -624,8 +714,10 @@ func (e *AssistantEngine) applyConfigPatch(patch map[string]any) error {
 		doc = &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{{Kind: yaml.MappingNode}}}
 	}
 
-	mergeYamlNode(doc, &patchNode)
-	_ = writeYamlFile(cfgFile, doc)
+	mergeYamlNode(doc, &patchNode, replaceSequences)
+	if err := writeYamlFile(cfgFile, doc); err != nil {
+		return err
+	}
 
 	if e.resolver != nil {
 		e.resolver.Invalidate()
@@ -645,15 +737,65 @@ func readYamlFile(path string) (*yaml.Node, error) {
 	return &doc, nil
 }
 
+func atomicWriteYamlBytes(path string, raw []byte, perm os.FileMode) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, ".tmp-*")
+	if err != nil {
+		return err
+	}
+	tmpPath := f.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+	if err := f.Chmod(perm); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if _, err := f.Write(raw); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, path); err != nil {
+		return err
+	}
+	cleanup = false
+	return nil
+}
+
 func writeYamlFile(path string, doc *yaml.Node) error {
 	raw, err := yaml.Marshal(doc)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, raw, 0o644)
+	return atomicWriteYamlBytes(path, raw, 0o644)
 }
 
-func mergeYamlNode(dst, src *yaml.Node) bool {
+func yamlNodeEqual(a, b *yaml.Node) bool {
+	if a == nil || b == nil || a.Kind != b.Kind {
+		return false
+	}
+	ab, errA := yaml.Marshal(a)
+	bb, errB := yaml.Marshal(b)
+	if errA != nil || errB != nil {
+		return false
+	}
+	return string(ab) == string(bb)
+}
+
+func mergeYamlNode(dst, src *yaml.Node, replaceSequences bool) bool {
 	if dst == nil || src == nil {
 		return false
 	}
@@ -661,7 +803,7 @@ func mergeYamlNode(dst, src *yaml.Node) bool {
 		if len(dst.Content) == 0 || len(src.Content) == 0 {
 			return false
 		}
-		return mergeYamlNode(dst.Content[0], src.Content[0])
+		return mergeYamlNode(dst.Content[0], src.Content[0], replaceSequences)
 	}
 	if dst.Kind == yaml.MappingNode && src.Kind == yaml.MappingNode {
 		changed := false
@@ -676,9 +818,26 @@ func mergeYamlNode(dst, src *yaml.Node) bool {
 				}
 			}
 			if idx >= 0 {
-				changed = mergeYamlNode(dst.Content[idx+1], v) || changed
+				changed = mergeYamlNode(dst.Content[idx+1], v, replaceSequences) || changed
 			} else {
 				dst.Content = append(dst.Content, k, v)
+				changed = true
+			}
+		}
+		return changed
+	}
+	if dst.Kind == yaml.SequenceNode && src.Kind == yaml.SequenceNode && !replaceSequences {
+		changed := false
+		for _, item := range src.Content {
+			dup := false
+			for _, ex := range dst.Content {
+				if yamlNodeEqual(ex, item) {
+					dup = true
+					break
+				}
+			}
+			if !dup {
+				dst.Content = append(dst.Content, item)
 				changed = true
 			}
 		}

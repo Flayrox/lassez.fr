@@ -13,7 +13,10 @@ import (
 	"time"
 )
 
-const maxLogSize = 10 * 1024 * 1024 // 10 MB
+const (
+	maxLogSize      = 10 * 1024 * 1024 // 10 MB
+	maxRotatedFiles = 3
+)
 
 var (
 	nodeRe   = regexp.MustCompile(`\[Node (\d+)[:\]]`)
@@ -38,10 +41,13 @@ var levelRank = map[string]int{"DEBUG": 0, "INFO": 1, "WARN": 2, "ERROR": 3, "SU
 
 // Logger writes daemon entries to stdout and a rotating local file.
 type Logger struct {
-	mu       sync.Mutex
-	file     *os.File
-	dir      string
-	minLevel int
+	mu          sync.Mutex
+	file        *os.File
+	dir         string
+	baseName    string
+	path        string
+	currentSize int64
+	minLevel    int
 }
 
 // New creates a Logger. dir is where daemon.log lives ; pass "" for ./logs.
@@ -58,8 +64,15 @@ func New(dir string, opts Options) (*Logger, error) {
 		name = "daemon.log"
 	}
 	path := filepath.Join(dir, name)
-	if st, err := os.Stat(path); err == nil && st.Size() >= maxLogSize {
-		_ = os.Rename(path, filepath.Join(dir, strings.TrimSuffix(name, ".log")+".old.log"))
+	baseName := strings.TrimSuffix(name, ".log")
+
+	var curSize int64
+	if st, err := os.Stat(path); err == nil {
+		if st.Size() >= maxLogSize {
+			rotateFiles(dir, baseName, path)
+		} else {
+			curSize = st.Size()
+		}
 	}
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
@@ -72,10 +85,42 @@ func New(dir string, opts Options) (*Logger, error) {
 	}
 
 	return &Logger{
-		file:     f,
-		dir:      dir,
-		minLevel: levelRank[level],
+		file:        f,
+		dir:         dir,
+		baseName:    baseName,
+		path:        path,
+		currentSize: curSize,
+		minLevel:    levelRank[level],
 	}, nil
+}
+
+// rotateFiles shifts existing rotated backups (.1 -> .2 -> .3) and moves the active log to .1.
+func rotateFiles(dir, baseName, activePath string) {
+	oldest := filepath.Join(dir, fmt.Sprintf("%s.%d.log", baseName, maxRotatedFiles))
+	_ = os.Remove(oldest)
+	for i := maxRotatedFiles - 1; i >= 1; i-- {
+		src := filepath.Join(dir, fmt.Sprintf("%s.%d.log", baseName, i))
+		dst := filepath.Join(dir, fmt.Sprintf("%s.%d.log", baseName, i+1))
+		if _, err := os.Stat(src); err == nil {
+			_ = os.Rename(src, dst)
+		}
+	}
+	_ = os.Rename(activePath, filepath.Join(dir, fmt.Sprintf("%s.1.log", baseName)))
+}
+
+// rotateLocked closes the current file, rotates backups, and opens a fresh file. Caller holds l.mu.
+func (l *Logger) rotateLocked() {
+	if l.file != nil {
+		_ = l.file.Close()
+		l.file = nil
+	}
+	rotateFiles(l.dir, l.baseName, l.path)
+	f, err := os.OpenFile(l.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	l.file = f
+	l.currentSize = 0
 }
 
 // Close ferme le fichier de log.
@@ -102,9 +147,18 @@ func (l *Logger) log(level, nodeID, message string) {
 	// everything so an operator never loses a line.
 	persist := levelRank[level] >= l.minLevel || level == "SUCCESS"
 
-	if persist && l.file != nil {
+	if persist {
+		line := fmt.Sprintf("[%s] [%s] [%s] %s\n", ts, level, nodeID, ansiRe.ReplaceAllString(message, ""))
 		l.mu.Lock()
-		_, _ = fmt.Fprintf(l.file, "[%s] [%s] [%s] %s\n", ts, level, nodeID, ansiRe.ReplaceAllString(message, ""))
+		if l.file != nil {
+			if l.currentSize+int64(len(line)) >= maxLogSize {
+				l.rotateLocked()
+			}
+			if l.file != nil {
+				n, _ := l.file.WriteString(line)
+				l.currentSize += int64(n)
+			}
+		}
 		l.mu.Unlock()
 	}
 

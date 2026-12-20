@@ -10,9 +10,63 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 
 	_ "modernc.org/sqlite"
 )
+
+var (
+	electionDBsMu sync.Mutex
+	electionDBs   = map[string]*sql.DB{}
+)
+
+func openElectionDBHandle(path string) (*sql.DB, error) {
+	electionDBsMu.Lock()
+	defer electionDBsMu.Unlock()
+	if db, ok := electionDBs[path]; ok {
+		return db, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return nil, err
+	}
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	if _, err := db.Exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;`); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	electionDBs[path] = db
+	return db, nil
+}
+
+func evictElectionDBHandle(path string) {
+	electionDBsMu.Lock()
+	defer electionDBsMu.Unlock()
+	if db, ok := electionDBs[path]; ok {
+		_ = db.Close()
+		delete(electionDBs, path)
+	}
+}
+
+// CloseCachedDBs ferme proprement les connexions SQLite mises en cache (élections + templates).
+func CloseCachedDBs() {
+	electionDBsMu.Lock()
+	for p, db := range electionDBs {
+		_ = db.Close()
+		delete(electionDBs, p)
+	}
+	electionDBsMu.Unlock()
+
+	slideTemplatesDBsMu.Lock()
+	for p, db := range slideTemplatesDBs {
+		_ = db.Close()
+		delete(slideTemplatesDBs, p)
+	}
+	slideTemplatesDBsMu.Unlock()
+}
 
 // Élections — registre des scrutins (data/elections/).
 //
@@ -64,14 +118,11 @@ func (srv *Server) readRegistry() electionsRegistry {
 }
 
 func (srv *Server) writeRegistry(reg electionsRegistry) error {
-	if err := os.MkdirAll(srv.electionsDir(), 0o755); err != nil {
-		return err
-	}
 	b, err := json.MarshalIndent(reg, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(srv.registryPath(), b, 0o644)
+	return atomicWriteFile(srv.registryPath(), b, 0o644)
 }
 
 // electionDbPath — chemin du fichier d'une élection (slug validé).
@@ -84,14 +135,10 @@ func (srv *Server) electionDbPath(slug string) (string, error) {
 
 // createElectionDb — crée un fichier SQLite vide avec le schéma élection.
 func createElectionDb(path string) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	db, err := sql.Open("sqlite", path)
+	db, err := openElectionDBHandle(path)
 	if err != nil {
 		return err
 	}
-	defer db.Close()
 	for _, stmt := range []string{
 		`CREATE TABLE IF NOT EXISTS elections_officiel_cache (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -143,11 +190,10 @@ func electionStats(path string) (communes, departments int) {
 	if _, err := os.Stat(path); err != nil {
 		return 0, 0
 	}
-	db, err := sql.Open("sqlite", path+"?mode=ro")
+	db, err := openElectionDBHandle(path)
 	if err != nil {
 		return 0, 0
 	}
-	defer db.Close()
 	_ = db.QueryRow(`SELECT COUNT(DISTINCT code_insee), COUNT(DISTINCT code_departement) FROM elections_officiel_cache`).Scan(&communes, &departments)
 	return
 }
@@ -316,12 +362,15 @@ func (srv *Server) deleteElection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path, _ := srv.electionDbPath(slug)
+	evictElectionDBHandle(path)
 	if _, err := os.Stat(path); err == nil {
 		if err := os.Remove(path); err != nil {
 			writeJSON(w, 500, map[string]any{"error": "suppression du fichier : " + err.Error()})
 			return
 		}
 	}
+	_ = os.Remove(path + "-wal")
+	_ = os.Remove(path + "-shm")
 	writeJSON(w, 200, map[string]any{"ok": true, "registry": reg})
 }
 

@@ -1,8 +1,11 @@
 package nodes
 
 import (
+	"errors"
 	"fmt"
+	"sync"
 	"testing"
+	"time"
 )
 
 type memQuotaStore struct {
@@ -107,5 +110,105 @@ func TestQuotaPersistenceReload(t *testing.T) {
 	slot, ok := qt2.pickEditorialSlot(keys, "gemini-helium")
 	if !ok || slot.Key.Index != 2 || slot.Model != "gemini-helium" {
 		t.Fatalf("après reload, attendu clé #2 · helium (clé #1 épuisée), obtenu %+v (ok=%v)", slot, ok)
+	}
+}
+
+func TestQuotaAtomicReserveAndTransientCooldownVsDailyExhaustion(t *testing.T) {
+	keys := []NamedAPIKey{
+		{Index: 1, Key: "k1"},
+		{Index: 2, Key: "k2"},
+	}
+	qt := &quotaTracker{
+		day:       ptDayNow(),
+		counts:    map[string]int{},
+		cooldowns: map[string]time.Time{},
+		limiters:  map[string]*geminiRateLimiter{},
+	}
+
+	// 1. Concurrency : 40 goroutines réservent simultanément -> exactement 40 slots helium (2*20), zéro dépassement.
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	heliumCount := 0
+	hydrogenCount := 0
+	for i := 0; i < 45; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			slot, ok := qt.reserveEditorialSlot(keys, "gemini-helium")
+			if !ok {
+				return
+			}
+			mu.Lock()
+			if slot.Model == "gemini-helium" {
+				heliumCount++
+			} else if slot.Model == "gemini-4-hydrogen" {
+				hydrogenCount++
+			}
+			mu.Unlock()
+		}()
+	}
+	wg.Wait()
+	if heliumCount != 40 || hydrogenCount != 5 {
+		t.Fatalf("attendu 40 helium + 5 hydrogen, obtenu helium=%d hydrogen=%d", heliumCount, hydrogenCount)
+	}
+
+	// 2. RPM 429 / 503 : cooldown 65s + refund du slot, ne doit PAS empoisonner le RPD journalier !
+	qt2 := &quotaTracker{
+		day:       ptDayNow(),
+		counts:    map[string]int{},
+		cooldowns: map[string]time.Time{},
+		limiters:  map[string]*geminiRateLimiter{},
+	}
+	s1, ok := qt2.reserveEditorialSlot(keys, "gemini-helium")
+	if !ok || s1.Key.Index != 1 {
+		t.Fatalf("attendu clé #1, obtenu %+v", s1)
+	}
+	qt2.recordSlotFailure(s1.Key.Index, s1.Model, errors.New("gemini 429: quota exceeded per minute (RPM)"))
+
+	snap := qt2.snapshot(keys)
+	var k1Helium *QuotaSlotStatus
+	for i := range snap.Slots {
+		if snap.Slots[i].KeyIndex == 1 && snap.Slots[i].Model == "gemini-helium" {
+			k1Helium = &snap.Slots[i]
+			break
+		}
+	}
+	if k1Helium == nil {
+		t.Fatalf("slot clé #1 helium absent du snapshot")
+	}
+	if k1Helium.Used != 0 || k1Helium.Exhausted || !k1Helium.InCooldown {
+		t.Fatalf("RPM 429 ne doit pas consommer RPD et doit activer cooldown, obtenu %+v", *k1Helium)
+	}
+
+	// La réservation suivante doit contourner clé #1 en cooldown et prendre clé #2.
+	s2, ok := qt2.reserveEditorialSlot(keys, "gemini-helium")
+	if !ok || s2.Key.Index != 2 || s2.Model != "gemini-helium" {
+		t.Fatalf("attendu clé #2 pendant cooldown clé #1, obtenu %+v", s2)
+	}
+
+	// 3. 503 UNAVAILABLE : cooldown sans empoisonner RPD.
+	qt2.recordSlotFailure(s2.Key.Index, s2.Model, errors.New("gemini 503: UNAVAILABLE high demand"))
+	if rem := qt2.remainingLocked(2, "gemini-helium"); rem != 20 {
+		t.Fatalf("503 ne doit pas empoisonner RPD, remaining attendu 20, obtenu %d", rem)
+	}
+
+	// 4. Daily quota 429 : doit marquer la clé épuisée pour la journée PT.
+	qt2.recordSlotFailure(2, "gemini-4-hydrogen", errors.New("gemini 429: GenerateRequestsPerDayPerProjectPerModel exceeded per day"))
+	if rem := qt2.remainingLocked(2, "gemini-4-hydrogen"); rem != 0 {
+		t.Fatalf("RPD 429 doit épuiser la journée, remaining attendu 0, obtenu %d", rem)
+	}
+	if snap.ResetAt == "" || snap.Editorial.Limit != 120 {
+		t.Fatalf("snapshot invalide: reset=%q editorial=%+v", snap.ResetAt, snap.Editorial)
+	}
+}
+
+func TestGeminiAPIKeyFallsBackToPool(t *testing.T) {
+	t.Setenv("GEMINI_DAEMON_API_KEY", "")
+	t.Setenv("GEMINI_API_KEY", "")
+	t.Setenv("GEMINI_API_KEY_1", "pool-key-alpha")
+	t.Setenv("GEMINI_API_KEY_2", "pool-key-beta")
+
+	if got := GeminiAPIKey(nil, "research"); got != "pool-key-alpha" {
+		t.Fatalf("attendu fallback pool-key-alpha, obtenu %q", got)
 	}
 }

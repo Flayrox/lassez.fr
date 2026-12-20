@@ -1,7 +1,12 @@
 package nodes
 
 import (
+	"context"
+	"encoding/json"
 	"math"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/Flayrox/lassez.fr/daemon/internal/store"
@@ -44,5 +49,67 @@ func TestTokenSimilarityAndRankTopMemory(t *testing.T) {
 	top := RankTopMemory(nil, a, entries, 1)
 	if len(top) != 1 || top[0].Entry.ID != 2 {
 		t.Fatalf("expected memory ID 2 first, got %+v", top)
+	}
+}
+
+func TestCleanForEmbeddingAndUpdateCentroidL2(t *testing.T) {
+	dirty := "<p>Grève&nbsp;à la <b>SNCF</b> : https://example.com/art?utm_source=rss&utm_medium=feed  </p>\u200b The post Grève appeared first on Media."
+	cleaned := cleanForEmbedding(dirty)
+	if strings.Contains(cleaned, "<p>") || strings.Contains(cleaned, "https://") || strings.Contains(cleaned, "utm_source") || strings.Contains(cleaned, "appeared first") {
+		t.Fatalf("cleanForEmbedding left noise: %q", cleaned)
+	}
+	if !strings.Contains(cleaned, "Grève à la SNCF") {
+		t.Fatalf("cleanForEmbedding stripped content: %q", cleaned)
+	}
+
+	c0 := normalizeL2([]float32{1, 0, 0})
+	c1 := UpdateCentroidL2(c0, []float32{0, 1, 0}, 1)
+	normSq := float64(c1[0]*c1[0] + c1[1]*c1[1] + c1[2]*c1[2])
+	if math.Abs(normSq-1.0) > 1e-5 {
+		t.Fatalf("centroid not L2-normalized: norm^2=%f", normSq)
+	}
+	if math.Abs(float64(c1[0]-c1[1])) > 1e-5 {
+		t.Fatalf("expected balanced 1:1 centroid, got %+v", c1)
+	}
+}
+
+func TestComputeEmbeddingPoolTaskTypeAndRotation(t *testing.T) {
+	var seenTaskType string
+	var seenKeys []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		key := r.Header.Get("x-goog-api-key")
+		seenKeys = append(seenKeys, key)
+		var payload map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&payload)
+		seenTaskType, _ = payload["taskType"].(string)
+		if key == "emb-1" {
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(`{"error":{"code":429,"message":"per minute rate limit"}}`))
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"embedding":{"values":[3,4,0]}}`))
+	}))
+	defer srv.Close()
+
+	prev := EmbeddingEndpointBase
+	EmbeddingEndpointBase = srv.URL
+	defer func() { EmbeddingEndpointBase = prev }()
+
+	vec, err := ComputeEmbeddingPool(context.Background(), []NamedAPIKey{
+		{Index: 81, Key: "emb-1"},
+		{Index: 82, Key: "emb-2"},
+	}, "<b>Titre test</b> https://tracking.example/x?utm_campaign=1")
+	if err != nil {
+		t.Fatalf("ComputeEmbeddingPool failed: %v", err)
+	}
+	if seenTaskType != "CLUSTERING" {
+		t.Fatalf("expected taskType=CLUSTERING, got %q", seenTaskType)
+	}
+	if len(seenKeys) != 2 || seenKeys[0] != "emb-1" || seenKeys[1] != "emb-2" {
+		t.Fatalf("expected key rotation emb-1 -> emb-2, got %v", seenKeys)
+	}
+	if len(vec) != 3 || math.Abs(float64(vec[0])-0.6) > 1e-5 || math.Abs(float64(vec[1])-0.8) > 1e-5 {
+		t.Fatalf("unexpected normalized vector: %+v", vec)
 	}
 }

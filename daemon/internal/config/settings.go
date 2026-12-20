@@ -196,6 +196,7 @@ func flatten(d map[string]any) map[string]any {
 	set("schedulingPublishOffsetMinutes", f("scheduling", "publishOffsetMinutes"))
 	set("schedulingActiveFrom", s("scheduling", "activeFrom"))
 	set("schedulingActiveUntil", s("scheduling", "activeUntil"))
+	set("schedulingTimezone", s("scheduling", "timezone"))
 
 	// Pipeline graph (nœuds actifs — le graphe visuel du studio)
 	set("pipelineGraphJson", s("pipeline", "graphJson"))

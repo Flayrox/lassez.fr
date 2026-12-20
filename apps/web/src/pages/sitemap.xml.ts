@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { getPublicCategories, getPublicPosts } from '@/lib/qoe';
 import { getArticleUrl } from '@/lib/getArticleUrl';
+import { getElectionsRegistry } from '@/lib/elections';
 import { filterPublicCategories } from '@/lib/site-helpers';
 
 function escapeXml(value: string): string {
@@ -21,9 +22,10 @@ function toSafeDateOnly(raw?: string | null): string | null {
 
 export const GET: APIRoute = async () => {
   const siteUrl = 'https://lassez.fr';
-  const [categories, postsRes] = await Promise.all([
+  const [categories, postsRes, elections] = await Promise.all([
     getPublicCategories(),
     getPublicPosts({ limit: 100 }),
+    getElectionsRegistry(),
   ]);
 
   const seen = new Set<string>();
@@ -52,6 +54,12 @@ export const GET: APIRoute = async () => {
 
   for (const p of staticPaths) {
     addUrl(`${siteUrl}${p}`, 'daily');
+  }
+
+  for (const e of elections) {
+    if (e.displayed && e.inSitemap) {
+      addUrl(`${siteUrl}/elections/${e.slug}`, 'daily');
+    }
   }
 
   for (const c of filterPublicCategories(categories)) {

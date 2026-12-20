@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -80,12 +81,40 @@ var electionSlugRe = regexp.MustCompile(`^[a-zA-Z0-9-]{3,40}$`)
 
 type electionInfo struct {
 	Slug        string `json:"slug"`
+	Label       string `json:"label"`
 	Displayed   bool   `json:"displayed"`
+	InSitemap   bool   `json:"inSitemap"`
 	IsTarget    bool   `json:"isTarget"`
 	FileExists  bool   `json:"fileExists"`
 	FileSizeKB  int64  `json:"fileSizeKb"`
 	Communes    int    `json:"communes"`
 	Departments int    `json:"departments"`
+}
+
+func formatElectionLabel(slug string) string {
+	labels := map[string]string{
+		"municipales":     "Municipales",
+		"presidentielle":  "Présidentielle",
+		"presidentielles": "Présidentielles",
+		"legislatives":    "Législatives",
+		"europeennes":     "Européennes",
+		"regionales":      "Régionales",
+		"departementales": "Départementales",
+		"cantonales":      "Cantonales",
+		"referendums":     "Référendums",
+	}
+	parts := strings.Split(slug, "-")
+	for i, p := range parts {
+		if p == "" {
+			continue
+		}
+		if mapped, ok := labels[strings.ToLower(p)]; ok {
+			parts[i] = mapped
+		} else if len(p) > 0 && !(len(p) == 4 && p[0] >= '0' && p[0] <= '9') {
+			parts[i] = strings.ToUpper(p[:1]) + p[1:]
+		}
+	}
+	return strings.TrimSpace(strings.Join(parts, " "))
 }
 
 // electionsDir — dossier des bases par élection, dérivé du dossier de la base
@@ -102,17 +131,27 @@ func (srv *Server) registryPath() string {
 
 type electionsRegistry struct {
 	DisplaySlugs []string `json:"displaySlugs"`
+	SitemapSlugs []string `json:"sitemapSlugs"`
 	TargetSlug   string   `json:"targetSlug"`
 }
 
 func (srv *Server) readRegistry() electionsRegistry {
-	reg := electionsRegistry{DisplaySlugs: []string{}, TargetSlug: ""}
+	reg := electionsRegistry{
+		DisplaySlugs: []string{},
+		SitemapSlugs: nil,
+		TargetSlug:   "",
+	}
 	raw, err := os.ReadFile(srv.registryPath())
 	if err == nil {
 		_ = json.Unmarshal(raw, &reg)
 	}
 	if reg.DisplaySlugs == nil {
 		reg.DisplaySlugs = []string{}
+	}
+	// Rétrocompatibilité : si registry.json ne contenait pas encore sitemapSlugs,
+	// les scrutins affichés sont inclus par défaut dans le sitemap.
+	if reg.SitemapSlugs == nil {
+		reg.SitemapSlugs = append([]string{}, reg.DisplaySlugs...)
 	}
 	return reg
 }
@@ -207,10 +246,17 @@ func (srv *Server) listElections(w http.ResponseWriter, _ *http.Request) {
 	for _, s := range reg.DisplaySlugs {
 		displayed[s] = true
 	}
+	inSitemap := map[string]bool{}
+	for _, s := range reg.SitemapSlugs {
+		inSitemap[s] = true
+	}
 
 	// Union : scrutins du registre + fichiers .db présents sur disque.
 	bySlug := map[string]bool{}
 	for _, s := range reg.DisplaySlugs {
+		bySlug[s] = true
+	}
+	for _, s := range reg.SitemapSlugs {
 		bySlug[s] = true
 	}
 	if target != "" {
@@ -233,7 +279,13 @@ func (srv *Server) listElections(w http.ResponseWriter, _ *http.Request) {
 	out := make([]electionInfo, 0, len(slugs))
 	for _, s := range slugs {
 		path, err := srv.electionDbPath(s)
-		info := electionInfo{Slug: s, Displayed: displayed[s], IsTarget: s == target}
+		info := electionInfo{
+			Slug:      s,
+			Label:     formatElectionLabel(s),
+			Displayed: displayed[s],
+			InSitemap: inSitemap[s],
+			IsTarget:  s == target,
+		}
 		if err == nil {
 			if st, err := os.Stat(path); err == nil {
 				info.FileExists = true
@@ -294,6 +346,9 @@ func (srv *Server) createElection(w http.ResponseWriter, r *http.Request) {
 	if display && !contains(reg.DisplaySlugs, req.Slug) {
 		reg.DisplaySlugs = append(reg.DisplaySlugs, req.Slug)
 	}
+	if display && !contains(reg.SitemapSlugs, req.Slug) {
+		reg.SitemapSlugs = append(reg.SitemapSlugs, req.Slug)
+	}
 	if err := srv.writeRegistry(reg); err != nil {
 		writeJSON(w, 500, map[string]any{"error": err.Error()})
 		return
@@ -301,13 +356,14 @@ func (srv *Server) createElection(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true, "slug": req.Slug, "registry": reg})
 }
 
-// updateElection — PATCH /api/elections {slug, display?, target?} → afficher/
-// masquer un scrutin, ou le définir comme cible.
+// updateElection — PATCH /api/elections {slug, display?, inSitemap?, target?} → afficher/
+// masquer un scrutin, activer/retirer du sitemap ou le définir comme cible.
 func (srv *Server) updateElection(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Slug    string `json:"slug"`
-		Display *bool  `json:"display"`
-		Target  *bool  `json:"target"`
+		Slug      string `json:"slug"`
+		Display   *bool  `json:"display"`
+		InSitemap *bool  `json:"inSitemap"`
+		Target    *bool  `json:"target"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, 400, map[string]any{"error": "corps JSON invalide : " + err.Error()})
@@ -330,6 +386,15 @@ func (srv *Server) updateElection(w http.ResponseWriter, r *http.Request) {
 			reg.DisplaySlugs = remove(reg.DisplaySlugs, req.Slug)
 		}
 	}
+	if req.InSitemap != nil {
+		if *req.InSitemap {
+			if !contains(reg.SitemapSlugs, req.Slug) {
+				reg.SitemapSlugs = append(reg.SitemapSlugs, req.Slug)
+			}
+		} else {
+			reg.SitemapSlugs = remove(reg.SitemapSlugs, req.Slug)
+		}
+	}
 	if req.Target != nil && *req.Target {
 		reg.TargetSlug = req.Slug
 	}
@@ -338,6 +403,188 @@ func (srv *Server) updateElection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "registry": reg})
+}
+
+// electionResultRow représente une ligne de résultat officiel ou vérifié.
+type electionResultRow struct {
+	Ville           string  `json:"ville"`
+	CodeDepartement string  `json:"codeDepartement,omitempty"`
+	CodeInsee       string  `json:"codeInsee,omitempty"`
+	Tour            int     `json:"tour"`
+	Candidat        string  `json:"candidat"`
+	Nuance          string  `json:"nuance,omitempty"`
+	Pct             float64 `json:"pct"`
+	Voix            int     `json:"voix"`
+	Statut          string  `json:"statut,omitempty"`
+}
+
+// getElectionSummary — GET /api/elections/{slug}/summary
+// Lecture seule hybride : renvoie les compteurs et résultats si {slug}.db contient des données,
+// sinon available: false sans erreur 500 pour laisser Astro afficher un état éditorial propre.
+func (srv *Server) getElectionSummary(w http.ResponseWriter, r *http.Request) {
+	slug := strings.TrimSpace(strings.ToLower(r.PathValue("slug")))
+	path, err := srv.electionDbPath(slug)
+	if err != nil {
+		writeJSON(w, 400, map[string]any{"error": err.Error()})
+		return
+	}
+	reg := srv.readRegistry()
+	displayed := contains(reg.DisplaySlugs, slug)
+	inSitemap := contains(reg.SitemapSlugs, slug)
+
+	base := map[string]any{
+		"slug":        slug,
+		"label":       formatElectionLabel(slug),
+		"displayed":   displayed,
+		"inSitemap":   inSitemap,
+		"isTarget":    reg.TargetSlug == slug,
+		"available":   false,
+		"communes":    0,
+		"departments": 0,
+		"lastSync":    "",
+		"sample":      []electionResultRow{},
+	}
+
+	if _, statErr := os.Stat(path); statErr != nil {
+		base["reason"] = "no_db"
+		writeJSON(w, 200, base)
+		return
+	}
+
+	db, err := openElectionDBHandle(path)
+	if err != nil {
+		base["reason"] = "db_open_error"
+		writeJSON(w, 200, base)
+		return
+	}
+
+	var communes, departments, rowCount int
+	var lastSync string
+	_ = db.QueryRow(`SELECT COUNT(DISTINCT code_insee), COUNT(DISTINCT code_departement), COUNT(*) FROM elections_officiel_cache`).Scan(&communes, &departments, &rowCount)
+	_ = db.QueryRow(`SELECT COALESCE(last_sync, '') FROM elections_sync_status WHERE election_slug = ?`, slug).Scan(&lastSync)
+
+	if rowCount == 0 {
+		_ = db.QueryRow(`SELECT COUNT(*) FROM elections_resultats WHERE active = 1`).Scan(&rowCount)
+	}
+	if rowCount == 0 {
+		base["reason"] = "empty_db"
+		base["lastSync"] = lastSync
+		writeJSON(w, 200, base)
+		return
+	}
+
+	sample := queryElectionResults(db, slug, "", "", 0, 120)
+	base["available"] = true
+	base["communes"] = communes
+	base["departments"] = departments
+	base["totalRows"] = rowCount
+	base["lastSync"] = lastSync
+	base["sample"] = sample
+	writeJSON(w, 200, base)
+}
+
+// getElectionResults — GET /api/elections/{slug}/results?q=&dept=&tour=&limit=
+func (srv *Server) getElectionResults(w http.ResponseWriter, r *http.Request) {
+	slug := strings.TrimSpace(strings.ToLower(r.PathValue("slug")))
+	path, err := srv.electionDbPath(slug)
+	if err != nil {
+		writeJSON(w, 400, map[string]any{"error": err.Error()})
+		return
+	}
+	if _, statErr := os.Stat(path); statErr != nil {
+		writeJSON(w, 200, map[string]any{"slug": slug, "available": false, "items": []electionResultRow{}})
+		return
+	}
+	db, err := openElectionDBHandle(path)
+	if err != nil {
+		writeJSON(w, 500, map[string]any{"error": err.Error()})
+		return
+	}
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	dept := strings.TrimSpace(r.URL.Query().Get("dept"))
+	tour, _ := strconv.Atoi(r.URL.Query().Get("tour"))
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	if limit <= 0 || limit > 200 {
+		limit = 60
+	}
+	items := queryElectionResults(db, slug, q, dept, tour, limit)
+	writeJSON(w, 200, map[string]any{
+		"slug":      slug,
+		"available": len(items) > 0,
+		"items":     items,
+	})
+}
+
+func queryElectionResults(db *sql.DB, slug, q, dept string, tour, limit int) []electionResultRow {
+	var conds []string
+	var args []any
+
+	if q != "" {
+		like := "%" + strings.ToLower(q) + "%"
+		conds = append(conds, `(LOWER(ville) LIKE ? OR LOWER(candidat) LIKE ?)`)
+		args = append(args, like, like)
+	}
+	if dept != "" {
+		conds = append(conds, `code_departement = ?`)
+		args = append(args, dept)
+	}
+	if tour > 0 {
+		conds = append(conds, `tour = ?`)
+		args = append(args, tour)
+	}
+
+	where := ""
+	if len(conds) > 0 {
+		where = "WHERE " + strings.Join(conds, " AND ")
+	}
+	sqlQuery := fmt.Sprintf(`SELECT ville, COALESCE(code_departement, ''), COALESCE(code_insee, ''), tour, candidat, COALESCE(nuance, ''), pct, COALESCE(voix, 0), COALESCE(statut, '') FROM elections_officiel_cache %s ORDER BY tour DESC, voix DESC, pct DESC LIMIT ?`, where)
+	args = append(args, limit)
+
+	rows, err := db.Query(sqlQuery, args...)
+	out := make([]electionResultRow, 0)
+	if err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var item electionResultRow
+			if scanErr := rows.Scan(&item.Ville, &item.CodeDepartement, &item.CodeInsee, &item.Tour, &item.Candidat, &item.Nuance, &item.Pct, &item.Voix, &item.Statut); scanErr == nil {
+				out = append(out, item)
+			}
+		}
+	}
+	if len(out) > 0 {
+		return out
+	}
+
+	// Repli sur elections_resultats si le cache officiel est vide.
+	var rConds []string
+	var rArgs []any
+	rConds = append(rConds, `active = 1`)
+	if slug != "" {
+		rConds = append(rConds, `election_slug = ?`)
+		rArgs = append(rArgs, slug)
+	}
+	if q != "" {
+		like := "%" + strings.ToLower(q) + "%"
+		rConds = append(rConds, `(LOWER(ville) LIKE ? OR LOWER(candidat) LIKE ?)`)
+		rArgs = append(rArgs, like, like)
+	}
+	if tour > 0 {
+		rConds = append(rConds, `tour = ?`)
+		rArgs = append(rArgs, tour)
+	}
+	rQuery := fmt.Sprintf(`SELECT ville, tour, candidat, COALESCE(nuance, ''), pct, COALESCE(voix, 0), COALESCE(statut, '') FROM elections_resultats WHERE %s ORDER BY tour DESC, voix DESC, pct DESC LIMIT ?`, strings.Join(rConds, " AND "))
+	rArgs = append(rArgs, limit)
+	rRows, rErr := db.Query(rQuery, rArgs...)
+	if rErr == nil {
+		defer rRows.Close()
+		for rRows.Next() {
+			var item electionResultRow
+			if scanErr := rRows.Scan(&item.Ville, &item.Tour, &item.Candidat, &item.Nuance, &item.Pct, &item.Voix, &item.Statut); scanErr == nil {
+				out = append(out, item)
+			}
+		}
+	}
+	return out
 }
 
 // deleteElection — DELETE /api/elections?slug=xxx → retire du registre +
@@ -350,6 +597,7 @@ func (srv *Server) deleteElection(w http.ResponseWriter, r *http.Request) {
 	}
 	reg := srv.readRegistry()
 	reg.DisplaySlugs = remove(reg.DisplaySlugs, slug)
+	reg.SitemapSlugs = remove(reg.SitemapSlugs, slug)
 	if reg.TargetSlug == slug {
 		// La cible supprimée → le premier scrutin restant devient la cible.
 		reg.TargetSlug = ""

@@ -2,6 +2,7 @@
 import BaseLayout from '@/layouts/BaseLayout.astro';
 import { getPublicPosts } from '@/lib/qoe';
 import { getArticleUrl } from '@/lib/getArticleUrl';
+import { getElectionsRegistry } from '@/lib/elections';
 import { DEFAULT_ELECTIONS_CONFIG } from '@/lib/settings';
 import {
   formatCategoryLabel,
@@ -12,7 +13,11 @@ import {
 } from '@/lib/site-helpers';
 
 const electionsCfg = Astro.locals.settings?.elections ?? DEFAULT_ELECTIONS_CONFIG;
-const postsRes = await getPublicPosts({ limit: 80 });
+const [postsRes, registryElections] = await Promise.all([
+  getPublicPosts({ limit: 80 }),
+  getElectionsRegistry(),
+]);
+const activeElections = registryElections.filter((e) => e.displayed);
 
 const pinnedSet = new Set(electionsCfg.pinnedSlugs.map((s) => s.toLowerCase()));
 const pinnedRank = new Map(
@@ -69,21 +74,36 @@ const collectionLd = {
         {electionsCfg.subtitle}
       </p>
 
-      {electionsCfg.featuredLinks.length > 0 && (
+      {(activeElections.length > 0 || electionsCfg.featuredLinks.length > 0) && (
         <div class="flex flex-wrap gap-3 pt-2">
-          {electionsCfg.featuredLinks.map((lnk) => (
+          {activeElections.map((elec) => (
             <a
-              href={lnk.href}
+              href={`/elections/${elec.slug}`}
               class="lassez-btn lassez-btn-inverse lassez-btn-md"
             >
-              <span>{lnk.label}</span>
-              {lnk.badge && (
+              <span>{elec.label || elec.slug}</span>
+              {elec.isTarget && (
                 <span class="text-[11px] font-bold px-1.5 py-0.5 bg-[#FF1E00] text-[#FAF9F6]">
-                  {lnk.badge}
+                  À la une
                 </span>
               )}
             </a>
           ))}
+          {electionsCfg.featuredLinks
+            .filter((lnk) => !activeElections.some((e) => lnk.href === `/elections/${e.slug}`))
+            .map((lnk) => (
+              <a
+                href={lnk.href}
+                class="lassez-btn lassez-btn-inverse-outline lassez-btn-md"
+              >
+                <span>{lnk.label}</span>
+                {lnk.badge && (
+                  <span class="text-[11px] font-bold px-1.5 py-0.5 bg-[#FF1E00] text-[#FAF9F6]">
+                    {lnk.badge}
+                  </span>
+                )}
+              </a>
+            ))}
         </div>
       )}
     </section>

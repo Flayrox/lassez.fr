@@ -32,6 +32,7 @@
               <TableHead class="text-[11px]">Départements</TableHead>
               <TableHead class="text-[11px]">Fichier</TableHead>
               <TableHead class="text-[11px]">Affiché</TableHead>
+              <TableHead class="text-[11px]">Sitemap</TableHead>
               <TableHead class="text-[11px]">Cible</TableHead>
               <TableHead class="text-right text-[11px]">Action</TableHead>
             </TableRow>
@@ -39,14 +40,18 @@
           <TableBody>
             <TableRow v-for="e in elections" :key="e.slug">
               <TableCell>
-                <p class="text-xs font-medium">{{ e.slug }}</p>
-                <p v-if="!e.fileExists" class="text-[10px] text-warning">fichier absent (à créer)</p>
+                <p class="text-xs font-medium">{{ e.label || e.slug }}</p>
+                <p class="font-mono text-[10px] text-muted-foreground">/elections/{{ e.slug }}</p>
+                <p v-if="!e.fileExists" class="text-[10px] text-warning">base absente (page éditoriale seule)</p>
               </TableCell>
               <TableCell class="font-mono text-xs text-muted-foreground">{{ e.communes > 0 ? e.communes.toLocaleString('fr-FR') : 'n/d' }}</TableCell>
               <TableCell class="font-mono text-xs text-muted-foreground">{{ e.departments > 0 ? e.departments : 'n/d' }}</TableCell>
               <TableCell class="font-mono text-xs text-muted-foreground">{{ e.fileExists ? (e.fileSizeKb / 1024).toFixed(1) + ' Mo' : 'n/d' }}</TableCell>
               <TableCell>
                 <Switch :model-value="e.displayed" :disabled="busy" @update:model-value="(v: boolean) => setDisplay(e, v)" />
+              </TableCell>
+              <TableCell>
+                <Switch :model-value="e.inSitemap" :disabled="busy" @update:model-value="(v: boolean) => setSitemap(e, v)" />
               </TableCell>
               <TableCell>
                 <Badge v-if="e.isTarget" class="rounded-md border border-emerald-500/40 bg-emerald-500/10 text-[10px] text-emerald-400">Cible</Badge>
@@ -57,7 +62,7 @@
               </TableCell>
             </TableRow>
             <TableRow v-if="!elections.length">
-              <TableCell colspan="7" class="py-8 text-center text-xs text-muted-foreground">Aucun scrutin pour l’instant. Crée le premier ci-dessous pour le définir comme cible.</TableCell>
+              <TableCell colspan="8" class="py-8 text-center text-xs text-muted-foreground">Aucun scrutin pour l’instant. Crée le premier ci-dessous (ex. municipales-2026 ou presidentielle-2027).</TableCell>
             </TableRow>
           </TableBody>
         </Table>
@@ -109,7 +114,9 @@ import { toast } from 'vue-sonner'
 
 interface Election {
   slug: string
+  label?: string
   displayed: boolean
+  inSitemap: boolean
   isTarget: boolean
   fileExists: boolean
   fileSizeKb: number
@@ -184,6 +191,16 @@ async function setDisplay(e: Election, v: boolean) {
   if (y) {
     e.displayed = v
     toast.success(`Scrutin « ${e.slug} » ${v ? 'affiché' : 'masqué'}`)
+  } else {
+    toast.error(error.value ?? 'Modification impossible')
+  }
+}
+
+async function setSitemap(e: Election, v: boolean) {
+  const y = await mutate('PATCH', { slug: e.slug, inSitemap: v })
+  if (y) {
+    e.inSitemap = v
+    toast.success(`Sitemap « ${e.slug} » ${v ? 'activé' : 'retiré'}`)
   } else {
     toast.error(error.value ?? 'Modification impossible')
   }

@@ -55,6 +55,8 @@ func New(client *store.Client, cfgPath string, resolver *config.Resolver) *Serve
 	srv.Mux.HandleFunc("GET /api/sources-health", srv.listSourceHealth)
 	srv.Mux.HandleFunc("POST /api/sources/test", srv.testSource)
 	srv.Mux.HandleFunc("GET /api/elections", srv.listElections)
+	srv.Mux.HandleFunc("GET /api/elections/{slug}/summary", srv.getElectionSummary)
+	srv.Mux.HandleFunc("GET /api/elections/{slug}/results", srv.getElectionResults)
 	srv.Mux.HandleFunc("POST /api/elections", srv.createElection)
 	srv.Mux.HandleFunc("PATCH /api/elections", srv.updateElection)
 	srv.Mux.HandleFunc("DELETE /api/elections", srv.deleteElection)

@@ -263,9 +263,10 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 				}
 			}
 
+			formatHint := buildFormatEnforcementHint(taxonomy, template)
 			userPrompt := fmt.Sprintf(
-				"REDACTION DU DOSSIER :\nTitre source : %s\nCatégorie : %s\nZone Geo : %s%s%s%s\n\nRédige l'article en t'appuyant UNIQUEMENT sur la matière première ci-dessus (contenu complet des articles, extraits, biais des sources). Ne jamais inventer de faits absents de cette matière.",
-				orTitle(raw.ClusterTitle), taxonomy, geo, parentContext, material, memoryBlock,
+				"REDACTION DU DOSSIER :\nTitre source : %s\nCatégorie : %s\nZone Geo : %s%s%s%s\n\n%s\n\nCONSIGNE FINALE (IMPÉRATIVE) : Respecte STRICTEMENT les faits vérifiés (matière ci-dessus + résultats Google Search). Ne commence JAMAIS par une formule d'agence neutre (« Selon un article publié par… », « Selon un extrait… », « D'après… »). Applique immédiatement le format éditorial L'Assez demandé.",
+				orTitle(raw.ClusterTitle), taxonomy, geo, parentContext, material, memoryBlock, formatHint,
 			)
 
 			// Modèle par format : modelByFormat (id du format → modèle) prime sur
@@ -332,6 +333,20 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 			if err := json.Unmarshal([]byte(text), &draft); err != nil {
 				log.Printf("[Node 4] ❌ JSON invalide pour %s: %v", topic.ID, err)
 				return
+			}
+
+			// Garde-fou hybride : si un modèle (même gemini-helium sur un flux RSS très court)
+			// retombe en mode résumé neutre (« Selon un article publié par… ») ou oublie le
+			// marqueur du format attendu, on lance une passe légère de reformatage sans perdre
+			// aucun fait déjà établi.
+			if needsFormatRewrite(taxonomy, draft.Body) {
+				log.Printf("[Node 4] 🔁 Format neutre détecté pour %s (%s) — passe de reformatage L'Assez.", topic.ID, taxonomy)
+				if rewritten, rwErr := rewriteDraftToFormat(keyPool, sb.String(), taxonomy, template, draft, resolver); rwErr == nil && !needsFormatRewrite(taxonomy, rewritten.Body) {
+					draft = rewritten
+					log.Printf("[Node 4] ✅ Reformatage réussi pour %s (%s).", topic.ID, taxonomy)
+				} else if rwErr != nil {
+					log.Printf("[Node 4] ⚠️ Reformatage impossible pour %s : %v (brouillon conservé).", topic.ID, rwErr)
+				}
 			}
 
 			// Le brouillon final porte tout le schéma (headline/body + requêtes d'image),
@@ -429,4 +444,128 @@ func stripGoogleSearch(prompt string) string {
 		out = append(out, l)
 	}
 	return strings.Join(out, "\n")
+}
+
+// buildFormatEnforcementHint rappelle juste avant la génération la structure exacte
+// attendue pour éviter que les modèles à raisonnement ne glissent vers un résumé neutre.
+func buildFormatEnforcementHint(taxonomy string, template *store.TaxonomyTemplate) string {
+	tax := strings.ToUpper(strings.TrimSpace(taxonomy))
+	switch tax {
+	case "FLASH":
+		return "FORMAT EXIGÉ (FLASH) : body de 1 à 3 phrases MAX commençant impérativement par « 🚨 [émojis contexte] FLASH | ». Ton brut, factuel, incisif, sans résumé académique."
+	case "ALERTE":
+		return "FORMAT EXIGÉ (ALERTE) : body commençant impérativement par « 🔴 ALERTE INFO ! » (ou « 🚨 ALERTE GÉNÉRALE ! ») suivi d'une ligne vide, d'un titre en MAJUSCULES, de faits courts percutants et d'une chute critique."
+	default:
+		if template != nil && strings.TrimSpace(template.DisplayName) != "" {
+			return fmt.Sprintf("FORMAT EXIGÉ (%s) : respecte strictement l'ouverture, la structure et le ton définis pour ce format dans le prompt système.", template.DisplayName)
+		}
+		return "FORMAT EXIGÉ : ouverture éditoriale L'Assez percutante, ton direct et factuel, jamais de résumé neutre d'agence."
+	}
+}
+
+// needsFormatRewrite détecte les brouillons sortis en résumé neutre d'agence
+// ou dépourvus du marqueur d'ouverture de leur taxonomie.
+func needsFormatRewrite(taxonomy, body string) bool {
+	trimmed := strings.TrimSpace(body)
+	if trimmed == "" {
+		return true
+	}
+	lower := strings.ToLower(trimmed)
+	for _, prefix := range []string{
+		"selon un article",
+		"selon un extrait",
+		"selon un entretien",
+		"selon le direct",
+		"selon une dépêche",
+		"selon l'article",
+		"d'après un article",
+		"d’après un article",
+		"d'après l'extrait",
+		"d’après l’extrait",
+		"dans un article publié",
+	} {
+		if strings.HasPrefix(lower, prefix) {
+			return true
+		}
+	}
+	head := lower
+	if len(head) > 48 {
+		head = head[:48]
+	}
+	switch strings.ToUpper(strings.TrimSpace(taxonomy)) {
+	case "FLASH":
+		return !strings.Contains(head, "flash")
+	case "ALERTE":
+		return !strings.Contains(head, "alerte")
+	default:
+		return false
+	}
+}
+
+// rewriteDraftToFormat reformate un brouillon trop neutre en utilisant uniquement les faits
+// déjà établis (sans grounding Google Search, rapide et compatible tous modèles).
+func rewriteDraftToFormat(keyPool []NamedAPIKey, systemPrompt, taxonomy string, template *store.TaxonomyTemplate, current draftResult, resolver *config.Resolver) (draftResult, error) {
+	if len(keyPool) == 0 {
+		return current, fmt.Errorf("aucune clé disponible")
+	}
+	hint := buildFormatEnforcementHint(taxonomy, template)
+	user := fmt.Sprintf(
+		"REFORMATAGE STRICT AU FORMAT %s :\nLe brouillon ci-dessous contient les faits vérifiés, mais son style est trop neutre ou ne respecte pas le format.\nRéécris UNIQUEMENT headline et body (garde les mêmes faits, chiffres et citations SANS rien inventer) et conserve tags / image_search_queries / metadata.\n\n%s\n\nBROUILLON À REFORMATER :\nTitre : %s\nTexte : %s",
+		taxonomy, hint, current.Headline, current.Body,
+	)
+
+	// Utilise en priorité le modèle léger (500 RPD/clé) pour ne pas consommer le quota rédaction.
+	key, ok := ReserveModelSlot(keyPool, "gemini-3.5-flash-lite")
+	model := "gemini-3.5-flash-lite"
+	if !ok {
+		k, m, ok2 := ReserveSlot(keyPool, "gemini-3.8-flash")
+		if !ok2 {
+			return current, fmt.Errorf("aucun slot disponible pour le reformatage")
+		}
+		key, model = k, m
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	out, err := callGemini(ctx, geminiParams{
+		apiKey:            key.Key,
+		model:             model,
+		system:            systemPrompt,
+		user:              user,
+		temperature:       0.45,
+		topP:              0.9,
+		maxTokens:         4096,
+		thinkingBudget:    0,
+		search:            false,
+		noInlineFallbacks: true,
+		responseSchema:    schemaEditorialist(),
+		vertex:            VertexAIConfig(resolver),
+	})
+	if err != nil {
+		globalQuota.recordSlotFailure(key.Index, model, err)
+		return current, err
+	}
+	var rewritten draftResult
+	if err := json.Unmarshal([]byte(out), &rewritten); err != nil {
+		return current, err
+	}
+	if len(rewritten.Tags) == 0 {
+		rewritten.Tags = current.Tags
+	}
+	if len(rewritten.ImageSearchQueries) == 0 {
+		rewritten.ImageSearchQueries = current.ImageSearchQueries
+	}
+	if rewritten.ImageKeyword == "" {
+		rewritten.ImageKeyword = current.ImageKeyword
+	}
+	if rewritten.Metadata.AccentColor == "" {
+		rewritten.Metadata.AccentColor = current.Metadata.AccentColor
+	}
+	if rewritten.Taxonomie == "" {
+		rewritten.Taxonomie = taxonomy
+	}
+	if rewritten.Geo == "" {
+		rewritten.Geo = current.Geo
+	}
+	return rewritten, nil
 }

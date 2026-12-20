@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { IconArrowUpRight, IconSearch } from '@tabler/icons-react';
+import { IconSearch } from '@tabler/icons-react';
 import {
   HoverCoverProvider,
   useHoverCover,
@@ -45,16 +45,13 @@ function SearchResultRow({ post }: { post: Post }) {
           {formatFrenchDate(post.publishedAt || post.createdAt)}
         </span>
       </div>
-      <div className="md:col-span-9 space-y-1">
+      <div className="md:col-span-10 space-y-1">
         <h2 className="font-display font-bold text-xl leading-snug tracking-[-0.02em] text-[#0B0B0D] group-hover:text-[#FF1E00] transition-[color] duration-150">
           {post.title}
         </h2>
         {excerpt && (
           <p className="text-sm text-[#45454B] line-clamp-2">{excerpt}</p>
         )}
-      </div>
-      <div className="md:col-span-1 flex md:justify-end">
-        <IconArrowUpRight size={17} className="text-[#FF1E00]" />
       </div>
     </a>
   );

@@ -356,10 +356,9 @@ export function SiteArticleIsland({
                 </div>
                 <a
                   href={cat ? `/${cat.slug}` : '/enquetes'}
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0B0B0D] hover:text-[#FF1E00] pt-1"
+                  className="inline-block text-xs font-bold text-[#0B0B0D] hover:text-[#FF1E00] hover:underline underline-offset-4 pt-1"
                 >
-                  <span>Voir plus d’articles</span>
-                  <IconArrowRight size={14} />
+                  Voir plus d’articles
                 </a>
               </div>
             )}

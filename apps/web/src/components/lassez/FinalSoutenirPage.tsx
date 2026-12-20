@@ -377,10 +377,6 @@ export function FinalSoutenirPage({
                       </p>
                     )}
                   </div>
-                  <IconArrowUpRight
-                    size={18}
-                    className="text-[#0B0B0D]/60 group-hover:text-[#FF1E00] transition-[color] duration-150 shrink-0"
-                  />
                 </div>
                 {item.description && (
                   <p className="text-sm leading-relaxed text-[#45454B]">
@@ -388,9 +384,8 @@ export function FinalSoutenirPage({
                   </p>
                 )}
               </div>
-              <span className="text-xs font-bold text-[#0B0B0D] group-hover:text-[#FF1E00] inline-flex items-center gap-1">
-                <span>Ouvrir {item.label}</span>
-                <IconArrowRight size={13} />
+              <span className="text-xs font-bold text-[#0B0B0D] group-hover:text-[#FF1E00] group-hover:underline underline-offset-4">
+                Ouvrir {item.label}
               </span>
             </a>
           ))}

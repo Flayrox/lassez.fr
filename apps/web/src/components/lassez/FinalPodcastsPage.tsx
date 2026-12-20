@@ -287,10 +287,9 @@ export function FinalPodcastsPage({
 
                 <a
                   href={embedded ? defaultArticleHref : activeEp.articleHref}
-                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#FAF9F6] hover:text-[#FF7B6B] transition-[color] duration-150"
+                  className="text-sm font-semibold text-[#FAF9F6] hover:text-[#FF7B6B] hover:underline underline-offset-4 transition-[color] duration-150"
                 >
-                  <span>Lire l’enquête associée</span>
-                  <IconArrowRight size={15} />
+                  Lire l’enquête associée
                 </a>
               </div>
             </div>

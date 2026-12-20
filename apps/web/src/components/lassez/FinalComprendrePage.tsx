@@ -208,10 +208,9 @@ export function FinalComprendrePage({
                     <div className="pt-2">
                       <a
                         href={embedded ? defaultArticleHref : dossier.href}
-                        className="inline-flex items-center gap-2 text-sm font-bold text-[#FF1E00] hover:underline underline-offset-4"
+                        className="text-sm font-bold text-[#FF1E00] hover:underline underline-offset-4"
                       >
-                        <span>Lire l’enquête complète</span>
-                        <IconArrowRight size={15} />
+                        Lire l’enquête complète
                       </a>
                     </div>
                   </div>

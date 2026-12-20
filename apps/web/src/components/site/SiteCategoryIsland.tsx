@@ -65,10 +65,6 @@ function CategoryIndexRow({ post }: { post: Post }) {
 
       <div className="md:col-span-3 flex items-center md:justify-end gap-2 text-xs font-semibold text-[#0B0B0D]">
         <span className="text-[#45454B]">Par {getPostAuthorName(post)}</span>
-        <IconArrowUpRight
-          size={16}
-          className="text-[#FF1E00] shrink-0 transition-[transform] duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-        />
       </div>
     </a>
   );

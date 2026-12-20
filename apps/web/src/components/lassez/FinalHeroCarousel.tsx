@@ -269,7 +269,7 @@ export function FinalHeroCarousel({
                   label="Lire l’enquête"
                   href={activeArticle.href}
                   variant="primary"
-                  icon="arrow"
+                  icon="none"
                   compact
                 />
               </div>
@@ -279,9 +279,9 @@ export function FinalHeroCarousel({
                   <a
                     key={rel.label}
                     href={rel.href}
-                    className="text-[#0B0B0D] hover:text-[#FF1E00] transition-[color] duration-150"
+                    className="text-[#0B0B0D] hover:text-[#FF1E00] hover:underline underline-offset-4 transition-[color] duration-150"
                   >
-                    → {rel.label}
+                    {rel.label}
                   </a>
                 ))}
               </div>
@@ -446,10 +446,6 @@ export function FinalHeroCarousel({
                       <span className="text-[#FF7B6B] tabular-nums">
                         {preview.num} · {preview.category}
                       </span>
-                      <IconArrowRight
-                        size={14}
-                        className="text-white/85 group-hover:translate-x-1 transition-[transform] duration-200"
-                      />
                     </div>
                     <div className="font-display font-bold text-sm leading-tight text-white line-clamp-2">
                       {preview.title}

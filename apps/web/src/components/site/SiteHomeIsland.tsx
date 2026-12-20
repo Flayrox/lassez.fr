@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { IconArrowRight, IconArrowUpRight } from '@tabler/icons-react';
 import {
   FinalHeroCarousel,
   type FinalHeroArticle,
@@ -155,16 +154,10 @@ function MoreArticleRow({ post, index }: { post: Post; index: number }) {
           {formatFrenchShortDate(post.publishedAt || post.createdAt)}
         </span>
       </div>
-      <div className="md:col-span-8">
+      <div className="md:col-span-10">
         <h3 className="font-display font-bold text-lg sm:text-xl leading-snug tracking-[-0.02em] text-[#0B0B0D] group-hover:text-[#FF1E00] transition-[color] duration-150">
           {post.title}
         </h3>
-      </div>
-      <div className="md:col-span-2 flex md:justify-end">
-        <IconArrowUpRight
-          size={17}
-          className="text-[#FF1E00] transition-[transform] duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-        />
       </div>
     </a>
   );
@@ -240,10 +233,9 @@ export function SiteHomeIsland({
             </span>
             <a
               href={`/${featuredCategory.slug}`}
-              className="inline-flex items-center gap-1 text-xs font-bold text-[#FF1E00] hover:underline underline-offset-4"
+              className="text-xs font-bold text-[#FF1E00] hover:underline underline-offset-4"
             >
-              <span>Voir toute la rubrique</span>
-              <IconArrowRight size={13} />
+              Voir toute la rubrique
             </a>
           </div>
         )}
@@ -257,9 +249,6 @@ export function SiteHomeIsland({
                 />
                 <span>En continu</span>
               </h2>
-              <span className="text-xs font-semibold text-[#45454B]">
-                Derniers sujets
-              </span>
             </div>
 
             <div className="divide-y divide-[#0B0B0D]/15">
@@ -332,18 +321,11 @@ export function SiteHomeIsland({
               >
                 <div className="flex items-center justify-between gap-2">
                   <LassezMicCartouche logoHeight={16} />
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#FF1E00]">
-                    <span>Audio</span>
-                    <IconArrowRight size={14} />
-                  </span>
                 </div>
                 <AcousticNeedleRibbon />
                 <h2 className="font-display font-black text-xl leading-tight tracking-[-0.02em] text-[#0B0B0D] group-hover:text-[#FF1E00] transition-[color] duration-150">
                   Podcasts et entretiens sonores de la rédaction
                 </h2>
-                <p className="text-xs font-medium text-[#45454B]">
-                  Retrouver tous les épisodes et le flux RSS
-                </p>
               </a>
             </div>
 
@@ -356,7 +338,7 @@ export function SiteHomeIsland({
                   href="/enquetes"
                   className="text-xs font-semibold text-[#FF1E00] hover:underline underline-offset-4"
                 >
-                  Tout voir →
+                  Tout voir
                 </a>
               </div>
 
@@ -386,19 +368,12 @@ export function SiteHomeIsland({
             >
               <div className="flex items-center justify-between gap-3">
                 <LassezMicCartouche logoHeight={18} />
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#FF1E00]">
-                  <span>Audio</span>
-                  <IconArrowRight size={14} />
-                </span>
               </div>
               <AcousticNeedleRibbon />
               <div className="space-y-1.5">
                 <h2 className="font-display font-black text-2xl sm:text-3xl leading-tight tracking-[-0.025em] text-[#0B0B0D] group-hover:text-[#FF1E00] transition-[color] duration-150">
                   Podcasts et entretiens sonores
                 </h2>
-                <p className="text-sm text-[#45454B]">
-                  Écouter nos formats longs, reportages audio et retrouver le flux RSS.
-                </p>
               </div>
             </a>
 
@@ -410,9 +385,6 @@ export function SiteHomeIsland({
                   'polygon(0 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%)',
               }}
             >
-              <span className="text-xs font-bold uppercase tracking-[0.08em] text-[#FF7B6B]">
-                Dossiers pédagogiques
-              </span>
               <div className="space-y-2">
                 <h2 className="font-display font-black text-2xl leading-tight tracking-[-0.025em]">
                   Comprendre les mécanismes derrière l’actu
@@ -421,9 +393,8 @@ export function SiteHomeIsland({
                   Fiches claires, sources publiques et repères pour suivre les grands dossiers.
                 </p>
               </div>
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#FF7B6B] group-hover:translate-x-1 transition-[transform] duration-150">
-                <span>Explorer Comprendre</span>
-                <IconArrowRight size={14} />
+              <span className="text-xs font-bold text-[#FF7B6B] group-hover:underline underline-offset-4">
+                Explorer Comprendre
               </span>
             </a>
           </section>

@@ -396,15 +396,6 @@ export function SiteHeader({
                     </span>
                   )}
                 </span>
-                <IconArrowRight
-                  size={13}
-                  stroke={2.5}
-                  className={`relative z-10 shrink-0 ${
-                    prefersReduced
-                      ? ''
-                      : 'transition-[transform] duration-200 ease-out group-hover:translate-x-0.5'
-                  }`}
-                />
               </a>
             </div>
           </div>
@@ -469,7 +460,7 @@ export function SiteHeader({
                 href="/soutenir"
                 className="text-sm font-bold text-[#FF1E00]"
               >
-                Soutenir L’Assez →
+                Soutenir L’Assez
               </a>
             </div>
           </motion.div>

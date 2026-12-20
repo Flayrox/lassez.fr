@@ -260,10 +260,9 @@ export function SiteSearchOverlay({
                 {query.trim() && (
                   <a
                     href={`/search?q=${encodeURIComponent(query.trim())}`}
-                    className="inline-flex items-center gap-1 font-bold text-[#FF1E00] hover:underline underline-offset-4"
+                    className="font-bold text-[#FF1E00] hover:underline underline-offset-4"
                   >
-                    <span>Voir la page recherche</span>
-                    <IconArrowRight size={13} />
+                    Voir la page recherche
                   </a>
                 )}
               </div>
@@ -320,15 +319,6 @@ export function SiteSearchOverlay({
                               {post.title}
                             </p>
                           </div>
-
-                          <IconArrowUpRight
-                            size={17}
-                            className={`shrink-0 transition-[color,transform] duration-150 ${
-                              isActive
-                                ? 'text-[#FF1E00] translate-x-0.5 -translate-y-0.5'
-                                : 'text-[#45454B]/60'
-                            }`}
-                          />
                         </a>
                       </li>
                     );

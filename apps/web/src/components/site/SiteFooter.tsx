@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { IconArrowRight, IconCheck } from '@tabler/icons-react';
+import { IconCheck } from '@tabler/icons-react';
 import { LassezStandaloneLogo } from '@/components/lassez/LassezRibbonLogo';
 import { LassezApostropheWalker } from '@/components/lassez/LassezSigneEnMarche';
 import type { Category, SocialLink } from '@/lib/types';
@@ -208,10 +208,9 @@ export function SiteFooter({
                 </p>
                 <a
                   href="/enquetes"
-                  className="inline-flex items-center gap-2 text-sm font-bold text-[#FAF9F6] hover:text-[#FF7B6B] transition-[color] duration-150"
+                  className="text-sm font-bold text-[#FAF9F6] hover:text-[#FF7B6B] hover:underline underline-offset-4 transition-[color] duration-150"
                 >
-                  <span>Parcourir nos enquêtes</span>
-                  <IconArrowRight size={15} />
+                  Parcourir nos enquêtes
                 </a>
               </>
             ) : (
@@ -275,8 +274,7 @@ export function SiteFooter({
                             'polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)',
                         }}
                       >
-                        <span>{submitting ? 'Envoi…' : 'S’inscrire'}</span>
-                        <IconArrowRight size={15} />
+                        {submitting ? 'Envoi…' : 'S’inscrire'}
                       </button>
                     </div>
                     {errorMsg && (
@@ -290,10 +288,9 @@ export function SiteFooter({
                   href="https://assez.qoe.fi"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs text-white/65 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
+                  className="text-xs text-white/65 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
                 >
-                  <span>Ou suivre L’Assez sur qoe.fi</span>
-                  <IconArrowRight size={12} />
+                  Ou suivre L’Assez sur qoe.fi
                 </a>
               </>
             )}

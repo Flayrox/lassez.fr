@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { IconArrowRight, IconChevronRight } from '@tabler/icons-react';
+import { IconChevronRight } from '@tabler/icons-react';
 import { CesureButton } from '@/components/lassez/FinalButtons';
 import {
   HoverCoverProvider,
@@ -171,12 +171,8 @@ export function SiteArticleIsland({
 
         <header className="max-w-4xl space-y-5">
           {cat && (
-            <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.08em] text-[#FF1E00]">
-              <span
-                aria-hidden="true"
-                className="inline-block w-1.5 h-3 bg-[#FF1E00] -skew-x-[18deg]"
-              />
-              <span>{cat.name}</span>
+            <p className="text-xs font-bold uppercase tracking-[0.08em] text-[#FF1E00]">
+              {cat.name}
             </p>
           )}
 
@@ -275,7 +271,7 @@ export function SiteArticleIsland({
                     Cet article vous a été utile ?
                   </p>
                   <p className="text-sm text-white/75">
-                    L’Assez vit sans publicité ni actionnaire. Votre soutien permet de publier la suite.
+                    Ce journal existe grâce à ses lecteurs.
                   </p>
                 </div>
               </div>
@@ -283,7 +279,7 @@ export function SiteArticleIsland({
                 label="Soutenir"
                 href="/soutenir"
                 onDark
-                icon="arrow"
+                icon="none"
                 compact
                 className="shrink-0"
               />

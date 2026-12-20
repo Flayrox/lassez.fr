@@ -182,9 +182,6 @@ export function InlineArticleHoverLink({
       className="font-semibold text-[#0B0B0D] underline decoration-[#FF1E00] decoration-2 underline-offset-4 hover:text-[#FF1E00] transition-[color] duration-150"
     >
       {children}
-      <span aria-hidden="true" className="text-[#FF1E00] ml-0.5 text-[0.9em]">
-        ↗
-      </span>
     </a>
   );
 }

@@ -20,7 +20,7 @@ export const GET: APIRoute = async () => {
   const md = `# L'Assez
 
 > Média indépendant français : enquêtes, récits documentés et décryptages.
-> 0 % milliardaire, 0 % publicité, 100 % lecteurs. L'avenir est antifasciste.
+> Journal indépendant d'enquêtes et d'actualité. L'avenir est antifasciste.
 
 ## Règles de citation
 - Toujours citer le titre exact, le nom "L'Assez", la date de publication et l'URL canonique.

@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  IconArrowRight,
   IconCheck,
   IconChevronDown,
   IconCopy,

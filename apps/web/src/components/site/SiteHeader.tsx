@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
-  IconArrowRight,
   IconMenu2,
   IconSearch,
   IconX,
@@ -165,11 +164,7 @@ export function SiteHeader({
         >
           <div className="pl-7 sm:pl-9 pr-4 sm:pr-[calc(max(0px,(100vw-1400px)/2)+32px)] py-2 flex items-center justify-between gap-2 sm:gap-3">
             <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
-              <span className="inline-flex items-center gap-1.5 sm:gap-2 font-display text-[11px] sm:text-xs font-bold text-[#FAF9F6] shrink-0 tracking-[-0.01em]">
-                <span
-                  aria-hidden="true"
-                  className="inline-block w-1.5 h-3 bg-[#FF1E00] -skew-x-[18deg] shrink-0"
-                />
+              <span className="font-display text-[11px] sm:text-xs font-bold text-[#FAF9F6] shrink-0 tracking-[-0.01em]">
                 <span className="sm:hidden">Actus</span>
                 <span className="hidden sm:inline">Dernières actus</span>
               </span>
@@ -272,26 +267,7 @@ export function SiteHeader({
                           : 'text-[#0B0B0D] hover:text-[#FF1E00]'
                       }`}
                     >
-                      <span className="inline-flex items-center gap-1.5">
-                        {entry.highlighted && !entry.badge && (
-                          <span
-                            aria-hidden="true"
-                            className="w-1.5 h-1.5 rounded-full bg-[#FF1E00] shrink-0"
-                          />
-                        )}
-                        <span>{entry.label}</span>
-                        {entry.highlighted && entry.badge && (
-                          <span
-                            className="bg-[#FF1E00] text-[#FAF9F6] text-[9px] font-bold uppercase tracking-[0.06em] px-1.5 py-0.5 leading-none"
-                            style={{
-                              clipPath:
-                                'polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%)',
-                            }}
-                          >
-                            {entry.badge}
-                          </span>
-                        )}
-                      </span>
+                      <span>{entry.label}</span>
                       {active ? (
                         <motion.span
                           layoutId="astro-zrail-indicator"
@@ -331,9 +307,6 @@ export function SiteHeader({
                     }`}
                   >
                     <span className="hidden xl:inline">Rechercher</span>
-                    <span className="hidden xl:inline text-[11px] font-semibold text-[#45454B] px-1.5 py-0.5 bg-[#E9E9E5]">
-                      ⌘K
-                    </span>
                   </span>
                 </button>
 
@@ -356,7 +329,7 @@ export function SiteHeader({
             <div ref={signetPhysicsRef}>
               <a
                 href="/soutenir"
-                aria-label="Soutenir L'Assez, média indépendant sans publicité"
+                aria-label="Soutenir L'Assez"
                 tabIndex={showDropTab ? 0 : -1}
                 className={`group relative inline-flex items-center gap-2 overflow-hidden bg-[#FF1E00] text-[#FAF9F6] h-[30px] md:h-[34px] px-3.5 md:px-4 text-xs md:text-[13px] font-bold tracking-[-0.01em] focus-visible:outline-2 focus-visible:outline-[#0B0B0D] transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                   showDropTab
@@ -433,17 +406,6 @@ export function SiteHeader({
                     }`}
                   >
                     <span>{entry.label}</span>
-                    {entry.highlighted && (
-                      <span
-                        className="bg-[#FF1E00] text-[#FAF9F6] text-[10px] font-bold uppercase tracking-[0.08em] px-2 py-1 leading-none"
-                        style={{
-                          clipPath:
-                            'polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%)',
-                        }}
-                      >
-                        {entry.badge || 'À la une'}
-                      </span>
-                    )}
                   </a>
                 ))}
               </nav>

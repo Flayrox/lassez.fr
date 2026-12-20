@@ -87,7 +87,7 @@ export function SiteFooter({
               </div>
             </a>
             <p className="text-sm leading-relaxed text-white/75 max-w-xs">
-              0 % milliardaire, 0 % publicité, 100 % lecteurs. Journalisme d’enquête, récits documentés et décryptages indépendants.
+              Journal indépendant. Enquêtes, reportages et actualité.
             </p>
             {socials.length > 0 && (
               <ul className="flex flex-wrap gap-2" aria-label="Réseaux sociaux">
@@ -201,10 +201,10 @@ export function SiteFooter({
             {hideNewsletter ? (
               <>
                 <h3 className="text-xs font-bold uppercase tracking-[0.08em] text-[#FF7B6B]">
-                  Indépendance
+                  Le journal
                 </h3>
                 <p className="text-sm leading-relaxed text-white/75">
-                  L’Assez vit sans publicité ni actionnaire. Merci de faire circuler nos enquêtes et de nous suivre sur nos canaux officiels.
+                  Faites connaître nos articles autour de vous et retrouvez la rédaction sur nos réseaux.
                 </p>
                 <a
                   href="/enquetes"
@@ -216,10 +216,10 @@ export function SiteFooter({
             ) : (
               <>
                 <h3 className="text-xs font-bold uppercase tracking-[0.08em] text-[#FF7B6B]">
-                  La dépêche du matin
+                  Newsletter
                 </h3>
                 <p className="text-sm leading-relaxed text-white/75">
-                  Chaque semaine, nos nouvelles enquêtes et sources vérifiées directement par e-mail. Zéro spam.
+                  Les nouveaux articles de la rédaction, envoyés par e-mail chaque semaine.
                 </p>
 
                 {confirmMsg ? (

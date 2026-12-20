@@ -156,7 +156,7 @@ func defaultSupportConfig() *SupportConfig {
 		Mode:                "communaute",
 		Eyebrow:             "Rejoindre L’Assez",
 		Headline:            "Un journal indépendant, ça se porte ensemble.",
-		Intro:               "Nos enquêtes sont en accès libre, sans pub ni actionnaire. Avant l’ouverture des abonnements, la meilleure manière de nous aider est de nous suivre, vous inscrire à la dépêche et partager nos articles.",
+		Intro:               "Les abonnements ouvrent bientôt. En attendant, vous pouvez nous suivre sur les réseaux, vous inscrire à la newsletter ou partager nos articles.",
 		ShowHomeSupportCard: true,
 		ShowSocials:         true,
 		ShowNewsletter:      true,

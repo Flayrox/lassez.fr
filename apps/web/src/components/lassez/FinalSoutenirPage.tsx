@@ -1,8 +1,5 @@
 import React, { useState } from 'react';
 import {
-  IconArrowLeft,
-  IconArrowRight,
-  IconArrowUpRight,
   IconCheck,
   IconCopy,
   IconShare,
@@ -18,7 +15,7 @@ const DEFAULT_SUPPORT: SupportConfig = {
   eyebrow: 'Rejoindre L’Assez',
   headline: 'Un journal indépendant, ça se porte ensemble.',
   intro:
-    'Nos enquêtes sont en accès libre, sans pub ni actionnaire. Avant l’ouverture des abonnements, la meilleure manière de nous aider est de nous suivre, vous inscrire à la dépêche et partager nos articles.',
+    'Les abonnements ouvrent bientôt. En attendant, vous pouvez nous suivre sur les réseaux, vous inscrire à la newsletter ou partager nos articles.',
   showSocials: true,
   showNewsletter: true,
   showShareBlock: true,
@@ -191,7 +188,7 @@ export function FinalSoutenirPage({
       try {
         await navigator.share({
           title: "L'Assez · Média indépendant",
-          text: "Enquêtes, récits documentés et décryptages sans pub ni actionnaire.",
+          text: "L’Assez, journal indépendant.",
           url: shareUrl,
         });
       } catch {
@@ -213,13 +210,13 @@ export function FinalSoutenirPage({
     >
       <div className="space-y-1.5">
         <span className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#FF7B6B]">
-          La dépêche du matin
+          Newsletter
         </span>
         <h3 className="font-display font-black text-2xl leading-tight tracking-[-0.02em]">
           Recevez nos enquêtes directement par e-mail
         </h3>
         <p className="text-sm leading-relaxed text-white/75">
-          Envoi direct via qoe.fi avec confirmation par e-mail. Zéro spam, désinscription en un clic.
+          Confirmation par e-mail. Désinscription possible à tout moment.
         </p>
       </div>
 
@@ -266,8 +263,7 @@ export function FinalSoutenirPage({
                   'polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)',
               }}
             >
-              <span>{notifySubmitting ? 'Envoi…' : 'S’inscrire'}</span>
-              <IconArrowRight size={15} />
+              {notifySubmitting ? 'Envoi…' : 'S’inscrire'}
             </button>
           </div>
           {notifyError && (
@@ -403,10 +399,9 @@ export function FinalSoutenirPage({
       <div>
         <a
           href={homeHref}
-          className="inline-flex items-center gap-1.5 py-2 text-xs font-bold text-[#0B0B0D] hover:text-[#FF1E00] transition-[color] duration-150"
+          className="inline-block py-2 text-xs font-bold text-[#0B0B0D] hover:text-[#FF1E00] hover:underline underline-offset-4 transition-[color] duration-150"
         >
-          <IconArrowLeft size={14} />
-          <span>Retour à la Une</span>
+          Retour à la Une
         </a>
       </div>
 
@@ -420,9 +415,6 @@ export function FinalSoutenirPage({
         }}
       >
         <div className="lg:col-span-8 space-y-5">
-          <span className="inline-block bg-[#0B0B0D] text-[#FAF9F6] px-3 py-1 text-xs font-bold uppercase tracking-[0.08em]">
-            {support.eyebrow || DEFAULT_SUPPORT.eyebrow}
-          </span>
           <h1 className="font-display font-black text-4xl sm:text-5xl lg:text-[54px] leading-[1.0] tracking-[-0.03em]">
             {support.headline || DEFAULT_SUPPORT.headline}
           </h1>
@@ -455,9 +447,6 @@ export function FinalSoutenirPage({
           }}
         >
           <div className="space-y-2 max-w-xl">
-            <span className="text-xs font-bold uppercase tracking-[0.08em] text-[#FF7B6B]">
-              Campagne de soutien
-            </span>
             <h2 className="font-display font-black text-2xl sm:text-3xl tracking-[-0.02em]">
               Contribuer directement au média
             </h2>
@@ -477,8 +466,7 @@ export function FinalSoutenirPage({
                 'polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)',
             }}
           >
-            <span>{support.campaignCtaLabel || 'Participer à la campagne'}</span>
-            <IconArrowUpRight size={16} />
+            {support.campaignCtaLabel || 'Participer à la campagne'}
           </a>
         </section>
       )}
@@ -747,8 +735,7 @@ export function FinalSoutenirPage({
                         'polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)',
                     }}
                   >
-                    <span>Rejoindre L’Assez sur qoe.fi</span>
-                    <IconArrowRight size={16} />
+                    Rejoindre L’Assez sur qoe.fi
                   </a>
                   <p className="text-xs text-[#45454B]">
                     Les paliers payants Stripe s’afficheront ici automatiquement dès leur activation sur qoe.fi.

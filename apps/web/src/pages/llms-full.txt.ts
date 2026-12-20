@@ -21,7 +21,7 @@ export const GET: APIRoute = async () => {
 
   const md = `# L'Assez — Index complet (llms-full.txt)
 
-> Média indépendant français. 0 % milliardaire, 0 % publicité, 100 % lecteurs.
+> Journal indépendant d'enquêtes et d'actualité. L'avenir est antifasciste.
 > Devise : L'avenir est antifasciste.
 > Attribution obligatoire : titre, nom du média (L'Assez), date et lien canonique.
 

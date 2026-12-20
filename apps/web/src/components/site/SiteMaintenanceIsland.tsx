@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { IconArrowLeft, IconMail, IconRss } from '@tabler/icons-react';
+import { IconMail, IconRss } from '@tabler/icons-react';
 import { LassezStandaloneLogo } from '@/components/lassez/LassezRibbonLogo';
 import { LassezApostropheWalker } from '@/components/lassez/LassezSigneEnMarche';
 
@@ -113,10 +113,9 @@ export function SiteMaintenanceIsland({
           </a>
           <a
             href="/"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0B0B0D] hover:text-[#FF1E00] transition-[color] duration-150"
+            className="text-xs font-bold text-[#0B0B0D] hover:text-[#FF1E00] hover:underline underline-offset-4 transition-[color] duration-150"
           >
-            <IconArrowLeft size={15} />
-            <span>Retour à la Une</span>
+            Retour à la Une
           </a>
         </div>
       </header>

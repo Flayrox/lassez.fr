@@ -1,8 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
-  IconArrowRight,
-  IconArrowUpRight,
   IconSearch,
   IconX,
 } from '@tabler/icons-react';
@@ -142,12 +140,8 @@ export function SiteSearchOverlay({
             }}
           >
             <div className="bg-[#0B0B0D] text-[#FAF9F6] px-5 sm:px-6 py-3 flex items-center justify-between gap-4">
-              <div className="inline-flex items-center gap-2 text-xs font-bold tracking-[0.06em] uppercase">
-                <span
-                  aria-hidden="true"
-                  className="inline-block w-1.5 h-3 bg-[#FF1E00] -skew-x-[18deg]"
-                />
-                <span>Rechercher dans L’Assez</span>
+              <div className="text-xs font-bold tracking-[0.06em] uppercase">
+                Rechercher dans L’Assez
               </div>
 
               <button

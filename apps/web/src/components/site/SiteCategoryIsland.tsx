@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { IconArrowUpRight } from '@tabler/icons-react';
 import { CesureButton } from '@/components/lassez/FinalButtons';
 import {
   HoverCoverProvider,
@@ -40,12 +39,8 @@ function CategoryIndexRow({ post }: { post: Post }) {
       className="group grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-6 py-6 items-start hover:bg-[#EDEBE4]/50 transition-[background-color] duration-150 px-2 -mx-2"
     >
       <div className="md:col-span-2 flex md:flex-col items-center md:items-start gap-3 md:gap-1">
-        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#FF1E00]">
-          <span
-            aria-hidden="true"
-            className="inline-block w-1.5 h-2.5 bg-[#FF1E00] -skew-x-[18deg]"
-          />
-          <span>{cat ? cat.name : 'Article'}</span>
+        <span className="text-xs font-bold text-[#FF1E00]">
+          {cat ? cat.name : 'Article'}
         </span>
         <span className="text-xs font-medium text-[#45454B] tabular-nums">
           {formatFrenchDate(post.publishedAt || post.createdAt)}
@@ -201,9 +196,8 @@ export function SiteCategoryIsland({
                     height={750}
                     className="w-full h-full object-cover object-center transition-[transform] duration-500 ease-out group-hover:scale-[1.03]"
                   />
-                  <span className="absolute top-3.5 left-3.5 inline-flex items-center gap-2 bg-[#0B0B0D]/90 text-[#FAF9F6] px-2.5 py-1 text-xs font-semibold">
-                    <span className="inline-block w-2 h-2 bg-[#FF7B6B]" />
-                    <span>{getPrimaryCategory(lead)?.name || title}</span>
+                  <span className="absolute top-3.5 left-3.5 bg-[#0B0B0D]/90 text-[#FAF9F6] px-2.5 py-1 text-xs font-semibold">
+                    {getPrimaryCategory(lead)?.name || title}
                   </span>
                 </div>
               </a>

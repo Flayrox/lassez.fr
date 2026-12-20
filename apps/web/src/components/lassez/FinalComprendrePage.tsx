@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { IconArrowRight, IconChevronDown } from '@tabler/icons-react';
+import { IconChevronDown } from '@tabler/icons-react';
 type ComprendreTheme =
   | 'Tous'
   | 'Énergie & Transports'

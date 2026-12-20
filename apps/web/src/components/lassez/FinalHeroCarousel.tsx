@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from 'motion/react';
 import {
-  IconArrowRight,
   IconChevronLeft,
   IconChevronRight,
 } from '@tabler/icons-react';
@@ -157,10 +156,8 @@ export function FinalHeroCarousel({
                       'linear-gradient(180deg, rgba(28,35,48,0) 0%, rgba(28,35,48,0.06) 55%, rgba(28,35,48,0.42) 100%)',
                   }}
                 />
-                {/* Étiquette catégorie compacte en haut à gauche */}
-                <div className="absolute top-3.5 left-3.5 z-20 inline-flex items-center gap-2 bg-[#0B0B0D]/90 text-[#FAF9F6] px-2.5 py-1 text-xs font-semibold">
-                  <span className="inline-block w-2 h-2 bg-[#FF7B6B]" />
-                  <span>{activeArticle.category}</span>
+                <div className="absolute top-3.5 left-3.5 z-20 bg-[#0B0B0D]/90 text-[#FAF9F6] px-2.5 py-1 text-xs font-semibold">
+                  {activeArticle.category}
                 </div>
               </>
             ) : (
@@ -180,23 +177,19 @@ export function FinalHeroCarousel({
                   }}
                 />
                 <div className="relative z-10 max-w-md space-y-3">
-                  <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.06em] text-[#FF1E00]">
-                    <span className="inline-block w-2 h-2 bg-[#FF1E00]" />
-                    <span>Dossier pédagogique</span>
-                  </p>
                   <h1 className="font-display font-black text-3xl sm:text-5xl leading-[0.94] tracking-[-0.035em]">
                     Comprendre le système.
                   </h1>
                   <p className="text-sm sm:text-base text-[#45454B] leading-relaxed">
-                    Budget social, financement public, concentration des médias : des fiches claires pour ne plus subir l’actualité.
+                    Budget, institutions, médias : des repères courts pour suivre les dossiers.
                   </p>
                   <div className="pt-1">
                     <FinalActionButton
                       family={buttonFamily}
-                      label="Explorer Comprendre"
+                      label="Lire les fiches"
                       href={comprendreHref}
                       variant="primary"
-                      icon="arrow"
+                      icon="none"
                       compact
                     />
                   </div>
@@ -304,15 +297,17 @@ export function FinalHeroCarousel({
               }}
             >
               <div className="flex items-start justify-between gap-3">
-                <div className="space-y-1">
-                  <div className="text-xs font-bold text-[#FF7B6B]">
-                    Indépendance éditoriale
-                  </div>
-                  <h2 className="font-display font-black text-xl leading-[1.08] tracking-[-0.02em]">
+                <div className="space-y-1.5">
+                  <h2 className="font-display font-black text-xl leading-[1.1] tracking-[-0.02em]">
                     {supportMode === 'qoe_tiers'
-                      ? 'Faire vivre les enquêtes sans publicité.'
-                      : 'Un média libre, sans pub ni actionnaire.'}
+                      ? 'Soutenir le journal.'
+                      : 'Suivre et partager L’Assez.'}
                   </h2>
+                  <p className="text-xs leading-relaxed text-white/70">
+                    {supportMode === 'qoe_tiers'
+                      ? 'Ce journal vit grâce à ses lecteurs.'
+                      : 'Retrouvez nos enquêtes et nos réseaux.'}
+                  </p>
                 </div>
                 <LassezApostropheWalker
                   size={68}
@@ -362,7 +357,7 @@ export function FinalHeroCarousel({
                       family={buttonFamily}
                       label={`Soutenir · ${supportTier} €`}
                       onDark
-                      icon="arrow"
+                      icon="none"
                       href={soutenirHref}
                       compact
                       onClick={() => {
@@ -370,7 +365,6 @@ export function FinalHeroCarousel({
                         onSupportSelect?.(`Soutien ${supportTier} € / mois sélectionné`);
                       }}
                     />
-                    <span className="text-xs text-white/75">Sans engagement</span>
                   </div>
                 </>
               ) : supportMode === 'campagne' ? (
@@ -379,27 +373,23 @@ export function FinalHeroCarousel({
                     family={buttonFamily}
                     label={support?.campaignCtaLabel || 'Participer'}
                     onDark
-                    icon="arrow"
+                    icon="none"
                     href={support?.campaignUrl || soutenirHref}
                     compact
                     onClick={triggerCelebrate}
                   />
-                  <span className="text-xs text-white/75">
-                    {support?.campaignNote || 'Campagne en cours'}
-                  </span>
                 </div>
               ) : (
-                <div className="flex items-center justify-between gap-3 pt-1">
+                <div className="pt-1">
                   <FinalActionButton
                     family={buttonFamily}
                     label="Rejoindre L’Assez"
                     onDark
-                    icon="arrow"
+                    icon="none"
                     href={soutenirHref}
                     compact
                     onClick={triggerCelebrate}
                   />
-                  <span className="text-xs text-white/75">Accès libre</span>
                 </div>
               )}
             </div>
@@ -407,11 +397,8 @@ export function FinalHeroCarousel({
 
           {/* 2 Prochaines slides cliquables */}
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between text-xs font-bold text-[#0B0B0D]">
-              <span>À suivre dans la Une</span>
-              <span className="text-[#45454B] tabular-nums">
-                {upcomingSlides.length} {upcomingSlides.length > 1 ? 'aperçus' : 'aperçu'}
-              </span>
+            <div className="text-xs font-bold text-[#0B0B0D]">
+              À suivre dans la Une
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-3">
@@ -442,10 +429,8 @@ export function FinalHeroCarousel({
                     }}
                   />
                   <div className="absolute inset-0 p-3.5 pl-6 flex flex-col justify-between">
-                    <div className="flex items-center justify-between text-xs font-bold">
-                      <span className="text-[#FF7B6B] tabular-nums">
-                        {preview.num} · {preview.category}
-                      </span>
+                    <div className="text-xs font-bold text-[#FF7B6B]">
+                      {preview.category}
                     </div>
                     <div className="font-display font-bold text-sm leading-tight text-white line-clamp-2">
                       {preview.title}

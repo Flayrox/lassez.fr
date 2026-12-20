@@ -160,7 +160,7 @@ func toLiveFeedItem(sig store.Signal) (LiveFeedItem, bool) {
 }
 
 // GET /api/site/live-feed — flux public lecture seule des derniers signaux
-// (DRAFTED, QUEUED, PUBLISHED, PENDING), sans aucune donnée interne sensible.
+// validés ou publiés (QUEUED, PUBLISHED), sans DRAFTED ni données internes.
 func (srv *Server) getLiveFeed(w http.ResponseWriter, r *http.Request) {
 	limit := 12
 	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
@@ -181,7 +181,7 @@ func (srv *Server) getLiveFeed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	statuses := []string{"DRAFTED", "QUEUED", "PUBLISHED", "PENDING"}
+	statuses := []string{"QUEUED", "PUBLISHED"}
 	seen := make(map[store.ID]struct{}, 64)
 	collected := make([]store.Signal, 0, 64)
 	for _, st := range statuses {

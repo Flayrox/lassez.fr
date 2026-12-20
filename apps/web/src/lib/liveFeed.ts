@@ -60,11 +60,50 @@ function stripEditorialEmojis(input: string): string {
     .trim();
 }
 
+const KEEP_ACRONYMS = new Set([
+  'LFI', 'NPA', 'RN', 'PS', 'LR', 'PCF', 'EELV', 'UE', 'ONU', 'OTAN', 'OMS',
+  'CRS', 'BAC', 'IGPN', 'DGSE', 'DGSI', 'LDH', 'RSF', 'AFP', 'CAC', 'SMIC',
+  'TVA', 'ISF', 'RSA', 'IVG', 'PMA', 'GPA', 'ZFE', 'ZAD', 'QPC', 'RGPD',
+  'LCEN', 'SNCF', 'RATP', 'EDF', 'BFM', 'CNEWS', 'TF1', 'USA', 'UK', 'IA',
+  'CG', 'CGT', 'CFDT', 'FO', 'FSU', 'UNEF', 'MEDEF', 'INSEE', 'SAMU', 'CHU',
+]);
+
+function isMostlyUpper(text: string): boolean {
+  const letters = text.match(/\p{L}/gu);
+  if (!letters || letters.length < 6) return false;
+  const uppers = text.match(/\p{Lu}/gu);
+  return (uppers?.length ?? 0) / letters.length >= 0.65;
+}
+
+function toSentenceCaseLine(line: string): string {
+  if (!isMostlyUpper(line)) return line;
+  const lower = line.toLocaleLowerCase('fr-FR');
+  // Capitalise la première lettre et juste après ": "
+  let cased = lower.replace(/(^|:\s+)(\p{L})/gu, (_m, prefix: string, ch: string) => {
+    return prefix + ch.toLocaleUpperCase('fr-FR');
+  });
+  // Restaure les acronymes connus en majuscules
+  cased = cased.replace(/\b[\p{L}0-9]{2,6}\b/gu, (word) => {
+    const up = word.toUpperCase();
+    return KEEP_ACRONYMS.has(up) ? up : word;
+  });
+  return cased;
+}
+
+function softenAllCaps(text: string): string {
+  return text
+    .split('\n')
+    .map((line) => toSentenceCaseLine(line))
+    .join('\n');
+}
+
 function cleanWireTitle(raw: string): string {
-  return stripEditorialEmojis(stripHtml(raw))
-    .replace(/^[\s|:\-–—]+/, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+  return softenAllCaps(
+    stripEditorialEmojis(stripHtml(raw))
+      .replace(/^[\s|:\-–—]+/, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+  );
 }
 
 function cleanWireBody(raw: string): string {
@@ -76,13 +115,15 @@ function cleanWireBody(raw: string): string {
     .replace(/&amp;/g, '&')
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'");
-  return stripEditorialEmojis(withoutTags)
-    // Retire les préfixes réseaux sociaux redondants avec le label éditorial du site
-    .replace(/^(?:ALERTE\s+(?:INFO|G[ÉE]N[ÉE]RALE)\s*!?\s*[:|\-–—]?\s*)+/i, '')
-    .replace(/^(?:FLASH(?:\s+INFO)?\s*[|:\-–—]\s*)+/i, '')
-    .replace(/^(?:INFO\s*[:|\-–—]\s*)+/i, '')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
+  return softenAllCaps(
+    stripEditorialEmojis(withoutTags)
+      // Retire les préfixes réseaux sociaux redondants avec le label éditorial du site
+      .replace(/^(?:ALERTE\s+(?:INFO|G[ÉE]N[ÉE]RALE)\s*!?\s*[:|\-–—]?\s*)+/i, '')
+      .replace(/^(?:FLASH(?:\s+INFO)?\s*[|:\-–—]\s*)+/i, '')
+      .replace(/^(?:INFO\s*[:|\-–—]\s*)+/i, '')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+  );
 }
 
 function normalizeLiveItem(raw: unknown, index: number): LiveFeedItem | null {

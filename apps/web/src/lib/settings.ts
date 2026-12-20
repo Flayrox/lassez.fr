@@ -71,13 +71,7 @@ export const DEFAULT_ELECTIONS_CONFIG: ElectionsConfig = {
     'présidentielle',
   ],
   pinnedSlugs: [],
-  featuredLinks: [
-    {
-      label: 'Municipales 2026',
-      href: '/elections/municipales-2026',
-      badge: 'Spécial',
-    },
-  ],
+  featuredLinks: [],
 };
 
 function isSafeHttpUrl(raw: string): boolean {

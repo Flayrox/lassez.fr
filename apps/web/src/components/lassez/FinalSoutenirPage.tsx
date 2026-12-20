@@ -22,8 +22,6 @@ const DEFAULT_SUPPORT: SupportConfig = {
   showFaq: true,
 };
 
-const PRESET_AMOUNTS = [5, 10, 25] as const;
-
 const BUDGET_BREAKDOWN = [
   {
     pct: '58 %',
@@ -58,13 +56,8 @@ export function FinalSoutenirPage({
   socials?: SocialLink[];
 } = {}) {
   const mode = support.mode || 'communaute';
-  const [frequency, setFrequency] = useState<'monthly' | 'once'>('monthly');
   const [billingInterval, setBillingInterval] = useState<'month' | 'year'>('month');
   const [selectedTierId, setSelectedTierId] = useState<string>(tiers[0]?.id ?? '');
-  const [selectedPreset, setSelectedPreset] = useState<number | 'custom'>(10);
-  const [customAmount, setCustomAmount] = useState('15');
-  const [memberName, setMemberName] = useState('');
-  const [confirmed, setConfirmed] = useState(false);
 
   const [notifyEmail, setNotifyEmail] = useState('');
   const [notifyWebsite, setNotifyWebsite] = useState('');
@@ -95,20 +88,6 @@ export function FinalSoutenirPage({
       : selectedTier.monthlyPriceCents
     : 0;
 
-  const amount =
-    selectedPreset === 'custom'
-      ? Math.max(1, Number.parseInt(customAmount, 10) || 1)
-      : selectedPreset;
-
-  const displayName = memberName.trim() || 'Votre nom';
-  const cardBadge = selectedTier
-    ? `${selectedTier.name} · ${formatEuro(tierPriceCents)} / ${
-        billingInterval === 'year' && selectedTier.yearlyPriceCents ? 'an' : 'mois'
-      }`
-    : frequency === 'monthly'
-      ? `${amount} € / mois`
-      : `${amount} € · ponctuel`;
-
   const tierCheckoutUrl = selectedTier
     ? `${qoeUrl}?tier=${encodeURIComponent(selectedTier.id)}&interval=${encodeURIComponent(
         billingInterval === 'year' && selectedTier.yearlyPriceCents ? 'year' : 'month'
@@ -119,7 +98,6 @@ export function FinalSoutenirPage({
     if (selectedTier) {
       window.open(tierCheckoutUrl, '_blank', 'noopener,noreferrer');
     }
-    setConfirmed(true);
   };
 
   const handleNotifySubmit = async (e: React.FormEvent) => {
@@ -199,7 +177,10 @@ export function FinalSoutenirPage({
       </div>
 
       {notifyDone ? (
-        <div className="flex items-start gap-2.5 bg-[#1A1A1F] border border-[#FF1E00]/60 px-4 py-3 text-sm leading-snug font-medium text-[#FAF9F6]">
+        <div
+          role="status"
+          className="flex items-start gap-2.5 bg-[#1A1A1F] border border-[#FF1E00]/60 px-4 py-3 text-sm leading-snug font-medium text-[#FAF9F6]"
+        >
           <IconCheck size={16} className="text-[#FF7B6B] shrink-0 mt-0.5" />
           <span>{notifyDone}</span>
         </div>
@@ -253,7 +234,7 @@ export function FinalSoutenirPage({
   const shareCard = (
     <div className="bg-[#E9E9E5] p-6 sm:p-8 flex flex-col justify-between gap-5">
       <div className="space-y-1.5">
-        <span className="font-display text-sm font-bold text-[#FF1E00]">
+        <span className="font-display text-sm font-bold text-[#C81700]">
           Partager
         </span>
         <h3 className="font-display font-black text-2xl leading-tight tracking-[-0.02em] text-[#0B0B0D]">
@@ -272,11 +253,14 @@ export function FinalSoutenirPage({
           {copied ? <IconCheck size={15} /> : <IconCopy size={15} />}
           <span>{copied ? 'Lien copié' : 'Copier lassez.fr'}</span>
         </button>
+        <span role="status" className="sr-only">
+          {copied ? 'Lien copié dans le presse-papiers' : ''}
+        </span>
         {canNativeShare && (
           <button
             type="button"
             onClick={handleNativeShare}
-            className="inline-flex items-center gap-2 border border-[#0B0B0D]/25 bg-[#FAF9F6] hover:border-[#FF1E00] text-[#0B0B0D] hover:text-[#FF1E00] px-4 py-2.5 text-sm font-bold transition-[border-color,color] duration-150 cursor-pointer"
+            className="inline-flex items-center gap-2 border border-[#0B0B0D]/25 bg-[#FAF9F6] hover:border-[#FF1E00] text-[#0B0B0D] hover:text-[#C81700] px-4 py-2.5 text-sm font-bold transition-[border-color,color] duration-150 cursor-pointer"
           >
             <IconShare size={15} />
             <span>Partager</span>
@@ -290,7 +274,7 @@ export function FinalSoutenirPage({
     <section aria-label="Nous suivre sur les réseaux" className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
-          <span className="font-display text-sm font-bold text-[#FF1E00]">
+          <span className="font-display text-sm font-bold text-[#C81700]">
             Réseaux
           </span>
           <h2 className="font-display font-black text-2xl sm:text-3xl tracking-[-0.025em]">
@@ -325,7 +309,7 @@ export function FinalSoutenirPage({
               <div className="space-y-2">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <h3 className="font-display font-black text-xl text-[#0B0B0D] group-hover:text-[#FF1E00] transition-[color] duration-150">
+                    <h3 className="font-display font-black text-xl text-[#0B0B0D] group-hover:text-[#C81700] transition-[color] duration-150">
                       {item.label}
                     </h3>
                     {item.handle && (
@@ -341,7 +325,7 @@ export function FinalSoutenirPage({
                   </p>
                 )}
               </div>
-              <span className="text-xs font-bold text-[#0B0B0D] group-hover:text-[#FF1E00] group-hover:underline underline-offset-4">
+              <span className="text-xs font-bold text-[#0B0B0D] group-hover:text-[#C81700] group-hover:underline underline-offset-4">
                 Ouvrir {item.label}
               </span>
             </a>
@@ -360,7 +344,7 @@ export function FinalSoutenirPage({
       <div>
         <a
           href={homeHref}
-          className="inline-block py-2 text-xs font-bold text-[#0B0B0D] hover:text-[#FF1E00] hover:underline underline-offset-4 transition-[color] duration-150"
+          className="inline-block py-2 text-xs font-bold text-[#0B0B0D] hover:text-[#C81700] hover:underline underline-offset-4 transition-[color] duration-150"
         >
           Retour à la Une
         </a>
@@ -424,7 +408,7 @@ export function FinalSoutenirPage({
               Choisir votre contribution
             </h2>
 
-            {hasTiers ? (
+            {hasTiers && selectedTier ? (
               <>
                 {hasYearlyTier && (
                   <div
@@ -434,41 +418,38 @@ export function FinalSoutenirPage({
                   >
                     <button
                       type="button"
-                      onClick={() => {
-                        setBillingInterval('month');
-                        setConfirmed(false);
-                      }}
+                      aria-pressed={billingInterval === 'month'}
+                      onClick={() => setBillingInterval('month')}
                       className={`px-5 py-2 text-xs sm:text-sm font-bold transition-[background-color,color] duration-150 cursor-pointer ${
                         billingInterval === 'month'
                           ? 'bg-[#0B0B0D] text-[#FAF9F6]'
-                          : 'text-[#0B0B0D] hover:text-[#FF1E00]'
+                          : 'text-[#0B0B0D] hover:text-[#C81700]'
                       }`}
                     >
                       Mensuel
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        setBillingInterval('year');
-                        setConfirmed(false);
-                      }}
+                      aria-pressed={billingInterval === 'year'}
+                      onClick={() => setBillingInterval('year')}
                       className={`px-5 py-2 text-xs sm:text-sm font-bold transition-[background-color,color] duration-150 cursor-pointer ${
                         billingInterval === 'year'
                           ? 'bg-[#0B0B0D] text-[#FAF9F6]'
-                          : 'text-[#0B0B0D] hover:text-[#FF1E00]'
+                          : 'text-[#0B0B0D] hover:text-[#C81700]'
                       }`}
                     >
                       Annuel
                     </button>
                   </div>
                 )}
+
                 <div
                   role="group"
-                  aria-label="Formules de soutien qoe.fi"
+                  aria-label="Formules de soutien"
                   className="grid grid-cols-1 sm:grid-cols-2 gap-3"
                 >
                   {tiers.map((tier) => {
-                    const active = selectedTier?.id === tier.id;
+                    const active = selectedTier.id === tier.id;
                     const cents =
                       billingInterval === 'year' && tier.yearlyPriceCents
                         ? tier.yearlyPriceCents
@@ -481,10 +462,8 @@ export function FinalSoutenirPage({
                       <button
                         key={tier.id}
                         type="button"
-                        onClick={() => {
-                          setSelectedTierId(tier.id);
-                          setConfirmed(false);
-                        }}
+                        aria-pressed={active}
+                        onClick={() => setSelectedTierId(tier.id)}
                         className={`text-left border p-4 transition-[background-color,color,border-color] duration-150 cursor-pointer space-y-1.5 ${
                           active
                             ? 'bg-[#0B0B0D] text-[#FAF9F6] border-[#0B0B0D]'
@@ -497,7 +476,7 @@ export function FinalSoutenirPage({
                           </span>
                           <span
                             className={`text-sm font-bold tabular-nums shrink-0 ${
-                              active ? 'text-[#FF7B6B]' : 'text-[#FF1E00]'
+                              active ? 'text-[#FF7B6B]' : 'text-[#C81700]'
                             }`}
                           >
                             {formatEuro(cents)} / {unit}
@@ -516,135 +495,10 @@ export function FinalSoutenirPage({
                     );
                   })}
                 </div>
-              </>
-            ) : (
-              <>
-                <div
-                  role="group"
-                  aria-label="Fréquence de soutien"
-                  className="inline-grid grid-cols-2 border border-[#0B0B0D]/20 bg-[#E9E9E5] p-1"
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFrequency('monthly');
-                      setConfirmed(false);
-                    }}
-                    className={`px-5 py-2 text-xs sm:text-sm font-bold transition-[background-color,color] duration-150 cursor-pointer ${
-                      frequency === 'monthly'
-                        ? 'bg-[#0B0B0D] text-[#FAF9F6]'
-                        : 'text-[#0B0B0D] hover:text-[#FF1E00]'
-                    }`}
-                  >
-                    Mensuel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFrequency('once');
-                      setConfirmed(false);
-                    }}
-                    className={`px-5 py-2 text-xs sm:text-sm font-bold transition-[background-color,color] duration-150 cursor-pointer ${
-                      frequency === 'once'
-                        ? 'bg-[#0B0B0D] text-[#FAF9F6]'
-                        : 'text-[#0B0B0D] hover:text-[#FF1E00]'
-                    }`}
-                  >
-                    Ponctuel
-                  </button>
-                </div>
 
-                <div className="space-y-3">
-                  <div
-                    role="group"
-                    aria-label="Montant de soutien"
-                    className="grid grid-cols-2 sm:grid-cols-4 border border-[#0B0B0D]/20 divide-x divide-y sm:divide-y-0 divide-[#0B0B0D]/20 bg-[#FAF9F6]"
-                  >
-                    {PRESET_AMOUNTS.map((val) => {
-                      const active = selectedPreset === val;
-                      return (
-                        <button
-                          key={val}
-                          type="button"
-                          onClick={() => {
-                            setSelectedPreset(val);
-                            setConfirmed(false);
-                          }}
-                          className={`py-3.5 text-sm font-bold tabular-nums transition-[background-color,color] duration-150 cursor-pointer ${
-                            active
-                              ? 'bg-[#FF1E00] text-[#FAF9F6]'
-                              : 'text-[#0B0B0D] hover:bg-[#E9E9E5]'
-                          }`}
-                        >
-                          {val} €
-                        </button>
-                      );
-                    })}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedPreset('custom');
-                        setConfirmed(false);
-                      }}
-                      className={`py-3.5 text-sm font-bold transition-[background-color,color] duration-150 cursor-pointer ${
-                        selectedPreset === 'custom'
-                          ? 'bg-[#FF1E00] text-[#FAF9F6]'
-                          : 'text-[#0B0B0D] hover:bg-[#E9E9E5]'
-                      }`}
-                    >
-                      Libre
-                    </button>
-                  </div>
-
-                  {selectedPreset === 'custom' && (
-                    <div className="flex items-center gap-3 bg-[#E9E9E5] px-4 py-3">
-                      <label
-                        htmlFor="soutenir-custom-amount"
-                        className="text-xs font-bold text-[#0B0B0D] shrink-0"
-                      >
-                        Montant libre (€)
-                      </label>
-                      <input
-                        id="soutenir-custom-amount"
-                        type="number"
-                        min={1}
-                        step={1}
-                        value={customAmount}
-                        onChange={(e) => {
-                          setCustomAmount(e.target.value);
-                          setConfirmed(false);
-                        }}
-                        className="w-28 bg-[#FAF9F6] border border-[#0B0B0D]/20 px-3 py-1.5 text-sm font-bold tabular-nums text-[#0B0B0D] focus:border-[#FF1E00] focus:outline-none"
-                      />
-                    </div>
-                  )}
-                </div>
-              </>
-            )}
-
-            <div className="space-y-1.5">
-              <label
-                htmlFor="soutenir-member-name"
-                className="block text-xs font-bold text-[#0B0B0D]"
-              >
-                Nom affiché sur votre carte
-              </label>
-              <input
-                id="soutenir-member-name"
-                type="text"
-                maxLength={32}
-                value={memberName}
-                onChange={(e) => setMemberName(e.target.value)}
-                placeholder="Ex. Camille"
-                className="w-full sm:max-w-sm bg-[#FAF9F6] border border-[#0B0B0D]/25 focus:border-[#FF1E00] px-4 py-2.5 text-sm text-[#0B0B0D] placeholder:text-[#45454B]/70 focus:outline-none"
-              />
-            </div>
-
-            <div className="pt-2 space-y-3">
-              {selectedTier ? (
-                <>
+                <div className="pt-2 space-y-3">
                   <CesureButton
-                    label={`Continuer sur qoe.fi · ${formatEuro(tierPriceCents)} / ${
+                    label={`Continuer · ${formatEuro(tierPriceCents)} / ${
                       billingInterval === 'year' && selectedTier.yearlyPriceCents
                         ? 'an'
                         : 'mois'
@@ -654,31 +508,25 @@ export function FinalSoutenirPage({
                     onClick={handleConfirm}
                   />
                   <p className="text-xs text-[#45454B]">
-                    Paiement sécurisé via Stripe sur{' '}
-                    <a
-                      href={qoeUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="underline underline-offset-4 hover:text-[#FF1E00]"
-                    >
-                      {qoeUrl.replace(/^https?:\/\//, '')}
-                    </a>
-                    . Sans engagement, arrêt en un clic.
+                    Paiement sécurisé via Stripe. Sans engagement, arrêt en un clic.
                   </p>
-                </>
-              ) : (
-                <div className="space-y-3">
-                  <a
-                    href={qoeUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 bg-[#FF1E00] hover:bg-[#0B0B0D] text-[#FAF9F6] px-6 py-3.5 text-sm font-bold transition-[background-color,color] duration-150"
-                  >
-                    Rejoindre L’Assez sur qoe.fi
-                  </a>
                 </div>
-              )}
-            </div>
+              </>
+            ) : (
+              <div className="space-y-4">
+                <p className="text-sm text-[#45454B]">
+                  Les formules d’abonnement sont accessibles directement depuis notre page de soutien.
+                </p>
+                <a
+                  href={qoeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 bg-[#FF1E00] hover:bg-[#0B0B0D] text-[#FAF9F6] px-6 py-3.5 text-sm font-bold transition-[background-color,color] duration-150"
+                >
+                  Rejoindre L’Assez
+                </a>
+              </div>
+            )}
           </div>
         </section>
       )}
@@ -704,7 +552,7 @@ export function FinalSoutenirPage({
           <EditorialBevelDivider />
           <section aria-label="Budget" className="bg-[#E9E9E5] p-6 sm:p-9 space-y-8">
             <div className="space-y-1">
-              <span className="font-display text-sm font-bold text-[#FF1E00]">
+              <span className="font-display text-sm font-bold text-[#C81700]">
                 Répartition prévue
               </span>
               <h2 className="font-display font-black text-2xl sm:text-3xl tracking-[-0.025em]">

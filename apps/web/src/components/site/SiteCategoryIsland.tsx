@@ -8,6 +8,7 @@ import { EditorialBevelDivider } from '@/components/lassez/LassezEditorialAssets
 import type { Category, Post } from '@/lib/types';
 import { getArticleUrl } from '@/lib/getArticleUrl';
 import {
+  DEFAULT_FALLBACK_IMAGE,
   filterPublicCategories,
   formatCategoryLabel,
   formatFrenchDate,
@@ -39,7 +40,7 @@ function CategoryIndexRow({ post }: { post: Post }) {
       className="group grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-6 py-6 items-start hover:bg-[#EDEBE4]/50 transition-[background-color] duration-150 px-2 -mx-2"
     >
       <div className="md:col-span-2 flex md:flex-col items-center md:items-start gap-3 md:gap-1">
-        <span className="text-xs font-bold text-[#FF1E00]">
+        <span className="text-xs font-bold text-[#C81700]">
           {cat ? cat.name : 'Article'}
         </span>
         <span className="text-xs font-medium text-[#45454B] tabular-nums">
@@ -48,7 +49,7 @@ function CategoryIndexRow({ post }: { post: Post }) {
       </div>
 
       <div className="md:col-span-7 space-y-1.5">
-        <h3 className="font-display font-bold text-xl sm:text-2xl leading-snug tracking-[-0.02em] text-[#0B0B0D] group-hover:text-[#FF1E00] transition-[color] duration-150">
+        <h3 className="font-display font-bold text-xl sm:text-2xl leading-snug tracking-[-0.02em] text-[#0B0B0D] group-hover:text-[#C81700] transition-[color] duration-150">
           {post.title}
         </h3>
         {excerpt && (
@@ -85,6 +86,7 @@ export function SiteCategoryIsland({
   const [posts, setPosts] = useState<Post[]>(initialPosts);
   const [page, setPage] = useState(1);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const visibleCats = filterPublicCategories(categories);
   const lead = posts[0] ?? null;
@@ -92,12 +94,14 @@ export function SiteCategoryIsland({
   const hasMore = posts.length < totalDocs;
 
   const handleLoadMore = async () => {
+    if (loadingMore) return;
     setLoadingMore(true);
+    setLoadError(null);
     try {
       const nextPage = page + 1;
       const params = new URLSearchParams({
         page: String(nextPage),
-        limit: '10',
+        limit: '12',
       });
       if (categoryFilterSlug) params.set('categories', categoryFilterSlug);
       const res = await fetch(`/api/posts?${params.toString()}`);
@@ -111,6 +115,8 @@ export function SiteCategoryIsland({
         });
         setPage(nextPage);
       }
+    } catch {
+      setLoadError('Impossible de charger plus d’articles pour le moment. Réessayez.');
     } finally {
       setLoadingMore(false);
     }
@@ -123,6 +129,7 @@ export function SiteCategoryIsland({
           <div className="flex flex-wrap items-center gap-2">
             <a
               href="/enquetes"
+              aria-current={activeSlug === 'enquetes' ? 'page' : undefined}
               className={`px-4 py-2 text-xs sm:text-sm font-bold transition-[background-color,color] duration-150 ${
                 activeSlug === 'enquetes'
                   ? 'bg-[#0B0B0D] text-[#FAF9F6]'
@@ -139,6 +146,7 @@ export function SiteCategoryIsland({
                   <a
                     key={cat.slug}
                     href={`/${cat.slug}`}
+                    aria-current={isActive ? 'page' : undefined}
                     className={`px-4 py-2 text-xs sm:text-sm font-bold transition-[background-color,color] duration-150 ${
                       isActive
                         ? 'bg-[#0B0B0D] text-[#FAF9F6]'
@@ -153,7 +161,7 @@ export function SiteCategoryIsland({
 
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div className="space-y-2 max-w-2xl">
-              <p className="text-xs font-bold text-[#FF1E00]">
+              <p className="text-xs font-bold text-[#C81700]">
                 Rubrique
               </p>
               <h1 className="font-display font-black text-4xl sm:text-6xl leading-[0.96] tracking-[-0.035em] text-[#0B0B0D]">
@@ -180,6 +188,14 @@ export function SiteCategoryIsland({
                     alt={lead.title}
                     width={1200}
                     height={750}
+                    fetchPriority="high"
+                    onError={(e) => {
+                      const img = e.currentTarget;
+                      if (!img.dataset.fb) {
+                        img.dataset.fb = '1';
+                        img.src = DEFAULT_FALLBACK_IMAGE;
+                      }
+                    }}
                     className="w-full h-full object-cover object-center transition-[transform] duration-500 ease-out group-hover:scale-[1.03]"
                   />
                   <span className="absolute top-3.5 left-3.5 bg-[#0B0B0D]/90 text-[#FAF9F6] px-2.5 py-1 text-xs font-semibold">
@@ -197,7 +213,7 @@ export function SiteCategoryIsland({
               <h2 className="font-display font-black text-3xl sm:text-4xl leading-[1.05] tracking-[-0.03em] text-[#0B0B0D]">
                 <a
                   href={getArticleUrl(lead)}
-                  className="hover:text-[#FF1E00] transition-[color] duration-150"
+                  className="hover:text-[#C81700] transition-[color] duration-150"
                 >
                   {lead.title}
                 </a>
@@ -249,15 +265,20 @@ export function SiteCategoryIsland({
               </div>
 
               {hasMore && (
-                <div className="pt-4">
+                <div className="pt-4 space-y-2">
                   <CesureButton
                     label={
-                      loadingMore ? 'Chargement...' : 'Charger plus d’articles'
+                      loadingMore ? 'Chargement…' : 'Charger plus d’articles'
                     }
                     variant="editorial"
                     icon="arrow"
                     onClick={handleLoadMore}
                   />
+                  {loadError && (
+                    <p role="alert" className="text-xs font-semibold text-[#C81700]">
+                      {loadError}
+                    </p>
+                  )}
                 </div>
               )}
             </section>
@@ -270,7 +291,7 @@ export function SiteCategoryIsland({
               Un média indépendant financé uniquement par ses lecteurs
             </p>
             <p className="text-sm text-[#45454B]">
-              Zéro publicité, zéro actionnaire milliardaire. Vos dons gardent ces articles en accès libre.
+              Un journal financé uniquement par ses lecteurs, sans publicité.
             </p>
           </div>
           <CesureButton

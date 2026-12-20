@@ -22,7 +22,6 @@ const mainPages = [
     ? [{ href: '/enquetes', label: 'Toutes les enquêtes', desc: 'Archive chronologique de nos publications.' }]
     : []),
   { href: '/elections', label: 'Élections', desc: 'Campagnes et décryptages électoraux.' },
-  { href: '/elections/municipales-2026', label: 'Municipales 2026', desc: 'Couverture dédiée aux municipales.' },
   { href: '/podcasts', label: 'Podcasts', desc: 'Formats audio et entretiens.' },
   { href: '/comprendre', label: 'Comprendre', desc: 'Repères et fiches thématiques.' },
   { href: '/soutenir', label: 'Soutenir L’Assez', desc: 'Réseaux, dépêche et entraide.' },
@@ -46,7 +45,7 @@ const technicalFeeds = [
 >
   <div class="max-w-[1180px] mx-auto px-5 sm:px-8 pt-10 pb-24 space-y-10">
     <header class="border-b-2 border-[#0B0B0D] pb-6 space-y-2">
-      <span class="text-xs font-bold text-[#FF1E00]">
+      <span class="text-xs font-bold text-[#C81700]">
         Navigation complète
       </span>
       <h1 class="font-display font-black text-4xl sm:text-5xl tracking-[-0.03em] text-[#0B0B0D]">
@@ -72,7 +71,7 @@ const technicalFeeds = [
                 href={page.href}
                 class="w-full flex flex-col justify-between bg-[#FAF9F6] border border-[#0B0B0D]/15 hover:border-[#FF1E00] p-4 transition-[border-color] duration-150 group"
               >
-                <span class="font-display font-bold text-base text-[#0B0B0D] group-hover:text-[#FF1E00] transition-[color] duration-150">
+                <span class="font-display font-bold text-base text-[#0B0B0D] group-hover:text-[#C81700] transition-[color] duration-150">
                   {page.label}
                 </span>
                 <p class="text-xs text-[#45454B] mt-1">{page.desc}</p>
@@ -93,7 +92,7 @@ const technicalFeeds = [
                 <li>
                   <a
                     href={`/${cat.slug}`}
-                    class="flex items-center justify-between py-3 text-sm font-bold text-[#0B0B0D] hover:text-[#FF1E00] transition-[color] duration-150"
+                    class="flex items-center justify-between py-3 text-sm font-bold text-[#0B0B0D] hover:text-[#C81700] transition-[color] duration-150"
                   >
                     <span>{formatCategoryLabel(cat.slug, cat.name)}</span>
                     <span class="text-xs font-normal text-[#45454B]">/{cat.slug}</span>
@@ -113,7 +112,7 @@ const technicalFeeds = [
             </h2>
             <a
               href="/enquetes"
-              class="py-1 text-xs font-bold text-[#FF1E00] hover:underline underline-offset-4"
+              class="py-1 text-xs font-bold text-[#C81700] hover:underline underline-offset-4"
             >
               Archive complète
             </a>
@@ -129,7 +128,7 @@ const technicalFeeds = [
                       href={getArticleUrl(post)}
                       class="py-3 flex flex-col sm:flex-row sm:items-baseline justify-between gap-1 sm:gap-4 group"
                     >
-                      <span class="text-sm font-semibold text-[#0B0B0D] group-hover:text-[#FF1E00] transition-[color] duration-150">
+                      <span class="text-sm font-semibold text-[#0B0B0D] group-hover:text-[#C81700] transition-[color] duration-150">
                         {post.title}
                       </span>
                       <span class="flex items-center gap-2 text-xs text-[#45454B] shrink-0">
@@ -164,7 +163,7 @@ const technicalFeeds = [
           <li>
             <a
               href={feed.href}
-              class="inline-block py-1 font-semibold text-[#0B0B0D] hover:text-[#FF1E00] hover:underline underline-offset-4 transition-[color] duration-150"
+              class="inline-block py-1 font-semibold text-[#0B0B0D] hover:text-[#C81700] hover:underline underline-offset-4 transition-[color] duration-150"
             >
               {feed.label}
             </a>

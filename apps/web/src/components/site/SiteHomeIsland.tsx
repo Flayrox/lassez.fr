@@ -10,6 +10,7 @@ import {
 import type { Post, SupportConfig } from '@/lib/types';
 import { getArticleUrl } from '@/lib/getArticleUrl';
 import {
+  DEFAULT_FALLBACK_IMAGE,
   formatFrenchDate,
   formatFrenchShortDate,
   getPostAuthorName,
@@ -19,9 +20,9 @@ import {
 } from '@/lib/site-helpers';
 
 const FALLBACK_IMAGES = [
-  '/img/hero-collage.jpg',
-  '/img/paris-defense.jpg',
-  '/img/ministry-duotone.jpg',
+  '/img/hero-collage.webp',
+  '/img/paris-defense.webp',
+  '/img/ministry-duotone.webp',
 ];
 
 function InvestigationCard({
@@ -51,14 +52,22 @@ function InvestigationCard({
             alt={post.title}
             width={800}
             height={500}
+            loading="lazy"
+            onError={(e) => {
+              const img = e.currentTarget;
+              if (!img.dataset.fb) {
+                img.dataset.fb = '1';
+                img.src = DEFAULT_FALLBACK_IMAGE;
+              }
+            }}
             className="w-full h-full object-cover object-center transition-[transform] duration-500 ease-out group-hover:scale-[1.03]"
           />
         </div>
         <div className="space-y-1.5">
-          <p className="text-xs font-bold text-[#FF1E00]">
+          <p className="text-xs font-bold text-[#C81700]">
             {cat ? cat.name : 'Enquête'}
           </p>
-          <h3 className="font-display font-bold text-xl leading-snug tracking-[-0.02em] text-[#0B0B0D] group-hover:text-[#FF1E00] transition-[color] duration-150">
+          <h3 className="font-display font-bold text-xl leading-snug tracking-[-0.02em] text-[#0B0B0D] group-hover:text-[#C81700] transition-[color] duration-150">
             {post.title}
           </h3>
           {excerpt && (
@@ -97,10 +106,10 @@ function InvestigationCard({
       onBlur={hideCover}
       className={`group block space-y-2 ${positionClass}`}
     >
-      <p className="text-xs font-bold text-[#FF1E00]">
+      <p className="text-xs font-bold text-[#C81700]">
         {cat ? cat.name : 'Enquête'}
       </p>
-      <h3 className="font-display font-bold text-xl leading-snug tracking-[-0.02em] text-[#0B0B0D] group-hover:text-[#FF1E00] transition-[color] duration-150">
+      <h3 className="font-display font-bold text-xl leading-snug tracking-[-0.02em] text-[#0B0B0D] group-hover:text-[#C81700] transition-[color] duration-150">
         {post.title}
       </h3>
       {excerpt && (
@@ -136,7 +145,7 @@ function MoreArticleRow({ post, index }: { post: Post; index: number }) {
       className="group grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-6 py-5 items-center hover:bg-[#EDEBE4]/50 transition-[background-color] duration-150 px-2 -mx-2"
     >
       <div className="md:col-span-2 flex md:flex-col items-center md:items-start gap-2 md:gap-0.5 text-xs">
-        <span className="font-bold text-[#FF1E00]">
+        <span className="font-bold text-[#C81700]">
           {cat ? cat.name : 'Dossier'}
         </span>
         <span className="text-[#45454B] tabular-nums">
@@ -144,7 +153,7 @@ function MoreArticleRow({ post, index }: { post: Post; index: number }) {
         </span>
       </div>
       <div className="md:col-span-10">
-        <h3 className="font-display font-bold text-lg sm:text-xl leading-snug tracking-[-0.02em] text-[#0B0B0D] group-hover:text-[#FF1E00] transition-[color] duration-150">
+        <h3 className="font-display font-bold text-lg sm:text-xl leading-snug tracking-[-0.02em] text-[#0B0B0D] group-hover:text-[#C81700] transition-[color] duration-150">
           {post.title}
         </h3>
       </div>
@@ -191,9 +200,7 @@ export function SiteHomeIsland({
     };
   });
 
-  const continuousItems = (
-    posts.length > 3 ? posts.slice(3, 8) : posts.slice(1, 5)
-  ).map((p) => {
+  const continuousItems = posts.slice(3, 8).map((p) => {
     const cat = getPrimaryCategory(p);
     return {
       key: String(p.id),
@@ -205,8 +212,8 @@ export function SiteHomeIsland({
     };
   });
 
-  const lowerInvestigations = posts.length >= 4 ? posts.slice(3, 6) : [];
-  const archiveRows = posts.length > 6 ? posts.slice(6, 14) : [];
+  const lowerInvestigations = posts.length > 8 ? posts.slice(8, 11) : [];
+  const archiveRows = posts.length > 11 ? posts.slice(11, 19) : [];
 
   return (
     <HoverCoverProvider>
@@ -218,7 +225,7 @@ export function SiteHomeIsland({
             </span>
             <a
               href={`/${featuredCategory.slug}`}
-              className="text-xs font-bold text-[#FF1E00] hover:underline underline-offset-4"
+              className="text-xs font-bold text-[#C81700] hover:underline underline-offset-4"
             >
               Voir toute la rubrique
             </a>
@@ -241,12 +248,12 @@ export function SiteHomeIsland({
                     className="block py-3.5 group space-y-1"
                   >
                     <div className="flex items-center justify-between text-xs font-semibold">
-                      <span className="text-[#FF1E00]">{item.category}</span>
+                      <span className="text-[#C81700]">{item.category}</span>
                       <span className="text-[#45454B] tabular-nums">
                         {item.meta}
                       </span>
                     </div>
-                    <h3 className="font-display font-bold text-base leading-snug tracking-[-0.02em] text-[#0B0B0D] group-hover:text-[#FF1E00] transition-[color] duration-150">
+                    <h3 className="font-display font-bold text-base leading-snug tracking-[-0.02em] text-[#0B0B0D] group-hover:text-[#C81700] transition-[color] duration-150">
                       {item.title}
                     </h3>
                     {item.summary && (
@@ -268,7 +275,6 @@ export function SiteHomeIsland({
             {heroArticles.length > 0 ? (
               <FinalHeroCarousel
                 articles={heroArticles}
-                buttonFamily="cesure"
                 onSupportSelect={notify}
                 soutenirHref="/soutenir"
                 support={support}
@@ -294,7 +300,7 @@ export function SiteHomeIsland({
               </h2>
               <a
                 href="/enquetes"
-                className="text-xs font-semibold text-[#FF1E00] hover:underline underline-offset-4"
+                className="text-xs font-semibold text-[#C81700] hover:underline underline-offset-4"
               >
                 Tout voir
               </a>
@@ -323,7 +329,7 @@ export function SiteHomeIsland({
               </h2>
               <a
                 href="/enquetes"
-                className="text-xs font-semibold text-[#0B0B0D] hover:text-[#FF1E00] underline underline-offset-4"
+                className="text-xs font-semibold text-[#0B0B0D] hover:text-[#C81700] underline underline-offset-4"
               >
                 Parcourir les archives
               </a>
@@ -337,7 +343,7 @@ export function SiteHomeIsland({
         )}
 
         {toastMsg && (
-          <div className="fixed bottom-5 right-5 z-50 bg-[#0B0B0D] text-white px-4 py-2 text-xs font-semibold">
+          <div role="status" className="fixed bottom-5 right-5 z-50 bg-[#0B0B0D] text-white px-4 py-2 text-xs font-semibold">
             {toastMsg}
           </div>
         )}

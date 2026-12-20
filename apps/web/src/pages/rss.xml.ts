@@ -12,32 +12,43 @@ function escapeXml(value: string): string {
     .replace(/'/g, '&apos;');
 }
 
+function toSafeUtcDate(raw?: string | null): string | null {
+  if (!raw) return null;
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toUTCString();
+}
+
 export const GET: APIRoute = async () => {
   const { docs } = await getPublicPosts({ limit: 30 });
   const siteUrl = 'https://lassez.fr';
+  const feedUrl = `${siteUrl}/rss.xml`;
 
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0">
-  <channel>
-    <title>L'Assez</title>
-    <link>${siteUrl}</link>
-    <description>Enquêtes, récits documentés et décryptages indépendants. L'avenir est antifasciste.</description>
-    <language>fr-fr</language>
-    <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>
-${docs
-  .map((post) => {
-    const link = `${siteUrl}${getArticleUrl(post)}`;
-    const desc = stripHtml(post.excerpt || '');
-    const pubDate = new Date(post.publishedAt || post.createdAt).toUTCString();
-    return `    <item>
+  const items = docs
+    .map((post) => {
+      const link = `${siteUrl}${getArticleUrl(post)}`;
+      const desc = stripHtml(post.excerpt || '');
+      const pubDate = toSafeUtcDate(post.publishedAt || post.createdAt);
+      const pubTag = pubDate ? `\n      <pubDate>${escapeXml(pubDate)}</pubDate>` : '';
+      return `    <item>
       <title>${escapeXml(post.title)}</title>
       <link>${escapeXml(link)}</link>
-      <guid isPermaLink="true">${escapeXml(link)}</guid>
-      <pubDate>${pubDate}</pubDate>
+      <guid isPermaLink="true">${escapeXml(link)}</guid>${pubTag}
       <description>${escapeXml(desc)}</description>
     </item>`;
-  })
-  .join('\n')}
+    })
+    .join('\n');
+
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>L&apos;Assez</title>
+    <link>${escapeXml(siteUrl)}</link>
+    <atom:link href="${escapeXml(feedUrl)}" rel="self" type="application/rss+xml" />
+    <description>Enquêtes, reportages et analyses indépendantes. L&apos;avenir est antifasciste.</description>
+    <language>fr-fr</language>
+    <lastBuildDate>${escapeXml(new Date().toUTCString())}</lastBuildDate>
+${items}
   </channel>
 </rss>`;
 

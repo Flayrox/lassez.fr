@@ -3,6 +3,22 @@ import { getPublicCategories, getPublicPosts } from '@/lib/qoe';
 import { getArticleUrl } from '@/lib/getArticleUrl';
 import { filterPublicCategories } from '@/lib/site-helpers';
 
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function toSafeDateOnly(raw?: string | null): string | null {
+  if (!raw) return null;
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toISOString().slice(0, 10);
+}
+
 export const GET: APIRoute = async () => {
   const siteUrl = 'https://lassez.fr';
   const [categories, postsRes] = await Promise.all([
@@ -10,11 +26,22 @@ export const GET: APIRoute = async () => {
     getPublicPosts({ limit: 100 }),
   ]);
 
+  const seen = new Set<string>();
+  const entries: string[] = [];
+
+  const addUrl = (loc: string, changefreq: 'daily' | 'weekly', lastmod?: string | null) => {
+    if (seen.has(loc)) return;
+    seen.add(loc);
+    const modTag = lastmod ? `<lastmod>${lastmod}</lastmod>` : '';
+    entries.push(
+      `  <url><loc>${escapeXml(loc)}</loc>${modTag}<changefreq>${changefreq}</changefreq></url>`
+    );
+  };
+
   const staticPaths = [
     '/',
     '/enquetes',
     '/elections',
-    '/elections/municipales-2026',
     '/podcasts',
     '/comprendre',
     '/soutenir',
@@ -23,24 +50,22 @@ export const GET: APIRoute = async () => {
     '/plan-du-site',
   ];
 
-  const categoryUrls = filterPublicCategories(categories).map(
-    (c) => `  <url><loc>${siteUrl}/${c.slug}</loc><changefreq>daily</changefreq></url>`
-  );
+  for (const p of staticPaths) {
+    addUrl(`${siteUrl}${p}`, 'daily');
+  }
 
-  const staticUrls = staticPaths.map(
-    (p) => `  <url><loc>${siteUrl}${p}</loc><changefreq>daily</changefreq></url>`
-  );
+  for (const c of filterPublicCategories(categories)) {
+    addUrl(`${siteUrl}/${c.slug}`, 'daily');
+  }
 
-  const postUrls = postsRes.docs.map((p) => {
-    const lastmod = new Date(p.updatedAt || p.publishedAt || p.createdAt)
-      .toISOString()
-      .slice(0, 10);
-    return `  <url><loc>${siteUrl}${getArticleUrl(p)}</loc><lastmod>${lastmod}</lastmod><changefreq>weekly</changefreq></url>`;
-  });
+  for (const p of postsRes.docs) {
+    const lastmod = toSafeDateOnly(p.updatedAt || p.publishedAt || p.createdAt);
+    addUrl(`${siteUrl}${getArticleUrl(p)}`, 'weekly', lastmod);
+  }
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${[...staticUrls, ...categoryUrls, ...postUrls].join('\n')}
+${entries.join('\n')}
 </urlset>`;
 
   return new Response(xml, {

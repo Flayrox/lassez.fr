@@ -8,6 +8,7 @@ import { LassezApostropheWalker } from '@/components/lassez/LassezSigneEnMarche'
 import type { Category, Post } from '@/lib/types';
 import { getArticleUrl } from '@/lib/getArticleUrl';
 import {
+  DEFAULT_FALLBACK_IMAGE,
   filterPublicCategories,
   formatCategoryLabel,
   formatFrenchShortDate,
@@ -23,6 +24,9 @@ const QUICK_SUGGESTIONS = [
   'société',
 ];
 
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 export function SiteSearchOverlay({
   open,
   onClose,
@@ -33,10 +37,12 @@ export function SiteSearchOverlay({
   categories: Category[];
 }) {
   const prefersReduced = useReducedMotion();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const prevFocusedRef = useRef<HTMLElement | null>(null);
   const [query, setQuery] = useState('');
   const [selectedSlug, setSelectedSlug] = useState<string>('all');
-  const [activeIdx, setActiveIdx] = useState(0);
+  const [activeIdx, setActiveIdx] = useState<number>(-1);
   const [results, setResults] = useState<Post[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -44,6 +50,7 @@ export function SiteSearchOverlay({
 
   useEffect(() => {
     if (!open) return;
+    prevFocusedRef.current = document.activeElement as HTMLElement | null;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const focusTimer = window.setTimeout(() => {
@@ -52,6 +59,7 @@ export function SiteSearchOverlay({
     return () => {
       document.body.style.overflow = prevOverflow;
       window.clearTimeout(focusTimer);
+      prevFocusedRef.current?.focus?.();
     };
   }, [open]);
 
@@ -61,7 +69,7 @@ export function SiteSearchOverlay({
     const timer = window.setTimeout(async () => {
       setLoading(true);
       try {
-        const params = new URLSearchParams({ limit: '10' });
+        const params = new URLSearchParams({ limit: '100' });
         if (query.trim()) params.set('search', query.trim());
         if (selectedSlug !== 'all') params.set('categories', selectedSlug);
 
@@ -71,7 +79,7 @@ export function SiteSearchOverlay({
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         setResults(Array.isArray(data?.docs) ? data.docs : []);
-        setActiveIdx(0);
+        setActiveIdx(-1);
       } catch (err) {
         if ((err as Error)?.name !== 'AbortError') {
           setResults([]);
@@ -91,18 +99,49 @@ export function SiteSearchOverlay({
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
         onClose();
-      } else if (e.key === 'ArrowDown') {
+        return;
+      }
+
+      if (e.key === 'Tab') {
+        const container = dialogRef.current;
+        if (!container) return;
+        const focusables = Array.from(
+          container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+        ).filter((el) => el.offsetParent !== null);
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey) {
+          if (document.activeElement === first || !container.contains(document.activeElement)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else {
+          if (document.activeElement === last || !container.contains(document.activeElement)) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+        return;
+      }
+
+      if (e.key === 'ArrowDown') {
+        if (results.length === 0) return;
         e.preventDefault();
-        setActiveIdx((i) =>
-          results.length > 0 ? (i + 1) % results.length : 0
-        );
+        setActiveIdx((i) => (i < 0 ? 0 : (i + 1) % results.length));
       } else if (e.key === 'ArrowUp') {
+        if (results.length === 0) return;
         e.preventDefault();
-        setActiveIdx((i) =>
-          results.length > 0 ? (i - 1 + results.length) % results.length : 0
-        );
-      } else if (e.key === 'Enter' && results[activeIdx]) {
+        setActiveIdx((i) => (i <= 0 ? results.length - 1 : i - 1));
+      } else if (
+        e.key === 'Enter' &&
+        activeIdx >= 0 &&
+        results[activeIdx] &&
+        document.activeElement === inputRef.current
+      ) {
+        // Only override Enter when the user explicitly selected a result with arrow keys.
         e.preventDefault();
         window.location.href = getArticleUrl(results[activeIdx]);
       }
@@ -126,6 +165,7 @@ export function SiteSearchOverlay({
           className="fixed inset-0 z-50 bg-[#0B0B0D]/60 flex items-start justify-center px-3 sm:px-6 pt-12 sm:pt-20 pb-8"
         >
           <motion.div
+            ref={dialogRef}
             initial={
               prefersReduced ? { opacity: 1 } : { opacity: 0, y: -14, scale: 0.985 }
             }
@@ -163,31 +203,35 @@ export function SiteSearchOverlay({
                 }}
                 className="flex items-center gap-3 bg-[#EDEBE4] px-4 py-3 border-l-2 border-[#FF1E00]"
               >
-                <IconSearch size={20} className="text-[#FF1E00] shrink-0" />
+                <IconSearch size={20} className="text-[#C81700] shrink-0" />
                 <input
                   ref={inputRef}
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Un titre, un sujet, une enquête..."
+                  placeholder="Un titre, un sujet, une enquête…"
                   aria-label="Rechercher un article"
                   className="flex-1 min-w-0 bg-transparent text-base sm:text-lg font-medium text-[#0B0B0D] placeholder:text-[#45454B]/70 focus:outline-none"
                 />
                 {query && (
                   <button
                     type="button"
-                    onClick={() => setQuery('')}
+                    onClick={() => {
+                      setQuery('');
+                      inputRef.current?.focus();
+                    }}
                     aria-label="Effacer la recherche"
-                    className="text-xs font-bold text-[#45454B] hover:text-[#FF1E00] cursor-pointer"
+                    className="text-xs font-bold text-[#45454B] hover:text-[#C81700] cursor-pointer"
                   >
                     Effacer
                   </button>
                 )}
               </form>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div role="group" aria-label="Filtrer par rubrique" className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
+                  aria-pressed={selectedSlug === 'all'}
                   onClick={() => setSelectedSlug('all')}
                   className={`px-3 py-1 text-xs font-bold transition-[background-color,color] duration-150 cursor-pointer ${
                     selectedSlug === 'all'
@@ -201,6 +245,7 @@ export function SiteSearchOverlay({
                   <button
                     key={cat.slug}
                     type="button"
+                    aria-pressed={selectedSlug === cat.slug}
                     onClick={() => setSelectedSlug(cat.slug)}
                     className={`px-3 py-1 text-xs font-bold transition-[background-color,color] duration-150 cursor-pointer ${
                       selectedSlug === cat.slug
@@ -232,9 +277,9 @@ export function SiteSearchOverlay({
               )}
 
               <div className="flex items-center justify-between text-xs font-semibold text-[#45454B] pb-2 border-b border-[#0B0B0D]/10">
-                <span>
+                <span role="status" aria-live="polite">
                   {loading
-                    ? 'Recherche en cours...'
+                    ? 'Recherche en cours…'
                     : query.trim()
                       ? `${results.length} résultat${results.length > 1 ? 's' : ''}`
                       : 'Publications récentes'}
@@ -242,7 +287,7 @@ export function SiteSearchOverlay({
                 {query.trim() && (
                   <a
                     href={`/search?q=${encodeURIComponent(query.trim())}`}
-                    className="font-bold text-[#FF1E00] hover:underline underline-offset-4"
+                    className="font-bold text-[#C81700] hover:underline underline-offset-4"
                   >
                     Voir la page recherche
                   </a>
@@ -282,13 +327,21 @@ export function SiteSearchOverlay({
                               alt=""
                               width={160}
                               height={112}
+                              loading="lazy"
+                              onError={(e) => {
+                                const img = e.currentTarget;
+                                if (!img.dataset.fb) {
+                                  img.dataset.fb = '1';
+                                  img.src = DEFAULT_FALLBACK_IMAGE;
+                                }
+                              }}
                               className="w-full h-full object-cover"
                             />
                           </div>
 
                           <div className="flex-1 min-w-0 space-y-0.5">
                             <div className="flex items-center gap-2 text-xs font-semibold">
-                              <span className="text-[#FF1E00]">
+                              <span className="text-[#C81700]">
                                 {cat ? cat.name : 'Article'}
                               </span>
                               <span className="text-[#45454B] tabular-nums">
@@ -297,7 +350,7 @@ export function SiteSearchOverlay({
                                 )}
                               </span>
                             </div>
-                            <p className="font-display font-bold text-base sm:text-lg leading-snug text-[#0B0B0D] group-hover:text-[#FF1E00] line-clamp-2 transition-[color] duration-150">
+                            <p className="font-display font-bold text-base sm:text-lg leading-snug text-[#0B0B0D] group-hover:text-[#C81700] line-clamp-2 transition-[color] duration-150">
                               {post.title}
                             </p>
                           </div>

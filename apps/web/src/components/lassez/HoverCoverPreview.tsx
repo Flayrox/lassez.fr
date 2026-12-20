@@ -6,7 +6,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import gsap from 'gsap';
+import { DEFAULT_FALLBACK_IMAGE } from '@/lib/site-helpers';
 
 export interface HoverCoverItem {
   image: string;
@@ -46,7 +46,7 @@ function computeClampedPosition(clientX: number, clientY: number) {
 }
 
 /**
- * Aperçu flottant de couverture GPU (GSAP quickTo) inspiré de /da-preview.
+ * Aperçu flottant de couverture GPU (lerp requestAnimationFrame natif, zéro GSAP).
  * Désactivé automatiquement sous prefers-reduced-motion ou écrans tactiles (hover: none).
  */
 export function HoverCoverProvider({
@@ -55,10 +55,43 @@ export function HoverCoverProvider({
   children: React.ReactNode;
 }) {
   const boxRef = useRef<HTMLDivElement | null>(null);
-  const qxRef = useRef<((v: number) => void) | null>(null);
-  const qyRef = useRef<((v: number) => void) | null>(null);
   const enabledRef = useRef(false);
+  const posRef = useRef({ curX: 0, curY: 0, targetX: 0, targetY: 0, rafId: 0 });
   const [active, setActive] = useState<HoverCoverItem | null>(null);
+
+  const stopRaf = useCallback(() => {
+    if (posRef.current.rafId) {
+      cancelAnimationFrame(posRef.current.rafId);
+      posRef.current.rafId = 0;
+    }
+  }, []);
+
+  const ensureRaf = useCallback(() => {
+    if (posRef.current.rafId) return;
+    const step = () => {
+      const box = boxRef.current;
+      const p = posRef.current;
+      if (!box) {
+        p.rafId = 0;
+        return;
+      }
+      const dx = p.targetX - p.curX;
+      const dy = p.targetY - p.curY;
+      p.curX += dx * 0.22;
+      p.curY += dy * 0.22;
+      box.style.transform = `translate3d(${p.curX.toFixed(1)}px, ${p.curY.toFixed(1)}px, 0)`;
+
+      if (Math.abs(dx) < 0.35 && Math.abs(dy) < 0.35) {
+        p.curX = p.targetX;
+        p.curY = p.targetY;
+        box.style.transform = `translate3d(${p.curX.toFixed(1)}px, ${p.curY.toFixed(1)}px, 0)`;
+        p.rafId = 0;
+      } else {
+        p.rafId = requestAnimationFrame(step);
+      }
+    };
+    posRef.current.rafId = requestAnimationFrame(step);
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !boxRef.current) return;
@@ -72,45 +105,48 @@ export function HoverCoverProvider({
     }
 
     enabledRef.current = true;
-    qxRef.current = gsap.quickTo(boxRef.current, 'x', {
-      duration: 0.36,
-      ease: 'power3.out',
-    });
-    qyRef.current = gsap.quickTo(boxRef.current, 'y', {
-      duration: 0.36,
-      ease: 'power3.out',
-    });
 
-    const onScrollHide = () => setActive(null);
+    const onScrollHide = () => {
+      stopRaf();
+      setActive(null);
+    };
     window.addEventListener('scroll', onScrollHide, { passive: true });
     return () => {
       window.removeEventListener('scroll', onScrollHide);
-      qxRef.current = null;
-      qyRef.current = null;
+      stopRaf();
       enabledRef.current = false;
     };
-  }, []);
+  }, [stopRaf]);
 
   const showCover = useCallback(
     (item: HoverCoverItem, clientX: number, clientY: number) => {
       if (!enabledRef.current || !boxRef.current) return;
       const { x, y } = computeClampedPosition(clientX, clientY);
-      gsap.set(boxRef.current, { x, y });
+      posRef.current.curX = x;
+      posRef.current.curY = y;
+      posRef.current.targetX = x;
+      posRef.current.targetY = y;
+      boxRef.current.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
       setActive(item);
     },
     []
   );
 
-  const moveCover = useCallback((clientX: number, clientY: number) => {
-    if (!enabledRef.current || !qxRef.current || !qyRef.current) return;
-    const { x, y } = computeClampedPosition(clientX, clientY);
-    qxRef.current(x);
-    qyRef.current(y);
-  }, []);
+  const moveCover = useCallback(
+    (clientX: number, clientY: number) => {
+      if (!enabledRef.current) return;
+      const { x, y } = computeClampedPosition(clientX, clientY);
+      posRef.current.targetX = x;
+      posRef.current.targetY = y;
+      ensureRaf();
+    },
+    [ensureRaf]
+  );
 
   const hideCover = useCallback(() => {
+    stopRaf();
     setActive(null);
-  }, []);
+  }, [stopRaf]);
 
   return (
     <HoverCoverContext.Provider value={{ showCover, moveCover, hideCover }}>
@@ -135,6 +171,14 @@ export function HoverCoverProvider({
               alt=""
               width={248}
               height={155}
+              loading="lazy"
+              onError={(e) => {
+                const img = e.currentTarget;
+                if (!img.dataset.fb) {
+                  img.dataset.fb = '1';
+                  img.src = DEFAULT_FALLBACK_IMAGE;
+                }
+              }}
               className="w-full h-full object-cover"
             />
           )}
@@ -149,39 +193,5 @@ export function HoverCoverProvider({
         </div>
       </div>
     </HoverCoverContext.Provider>
-  );
-}
-
-/**
- * Lien éditorial inline déclenchant l'aperçu flottant de couverture au survol.
- */
-export function InlineArticleHoverLink({
-  href,
-  title,
-  category,
-  image,
-  children,
-}: {
-  href: string;
-  title: string;
-  category: string;
-  image: string;
-  children: React.ReactNode;
-}) {
-  const { showCover, moveCover, hideCover } = useHoverCover();
-
-  return (
-    <a
-      href={href}
-      onPointerEnter={(e) =>
-        showCover({ image, category, title }, e.clientX, e.clientY)
-      }
-      onPointerMove={(e) => moveCover(e.clientX, e.clientY)}
-      onPointerLeave={hideCover}
-      onFocus={() => hideCover()}
-      className="font-semibold text-[#0B0B0D] underline decoration-[#FF1E00] decoration-2 underline-offset-4 hover:text-[#FF1E00] transition-[color] duration-150"
-    >
-      {children}
-    </a>
   );
 }

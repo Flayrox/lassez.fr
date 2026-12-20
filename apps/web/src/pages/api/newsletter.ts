@@ -8,17 +8,78 @@ const NEUTRAL_CONFIRMATION =
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-function jsonResponse(body: Record<string, unknown>, status: number) {
+const RATE_WINDOW_MS = 10 * 60 * 1000;
+const RATE_MAX_REQUESTS = 5;
+const MAX_RATE_KEYS = 5000;
+const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function getClientIp(request: Request, clientAddress?: string): string {
+  const forwarded = request.headers.get('x-forwarded-for');
+  if (forwarded) {
+    const first = forwarded.split(',')[0]?.trim();
+    if (first) return first;
+  }
+  const realIp = request.headers.get('x-real-ip')?.trim();
+  if (realIp) return realIp;
+  return clientAddress?.trim() || 'unknown';
+}
+
+function checkRateLimit(ip: string): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  const existing = rateBuckets.get(ip);
+
+  if (!existing || now >= existing.resetAt) {
+    if (rateBuckets.size >= MAX_RATE_KEYS) {
+      for (const [k, v] of rateBuckets.entries()) {
+        if (now >= v.resetAt) rateBuckets.delete(k);
+        if (rateBuckets.size < MAX_RATE_KEYS) break;
+      }
+      if (rateBuckets.size >= MAX_RATE_KEYS) {
+        const oldest = rateBuckets.keys().next().value;
+        if (oldest !== undefined) rateBuckets.delete(oldest);
+      }
+    }
+    rateBuckets.set(ip, { count: 1, resetAt: now + RATE_WINDOW_MS });
+    return { allowed: true, retryAfterSec: 0 };
+  }
+
+  if (existing.count >= RATE_MAX_REQUESTS) {
+    return {
+      allowed: false,
+      retryAfterSec: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)),
+    };
+  }
+
+  existing.count += 1;
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+function jsonResponse(
+  body: Record<string, unknown>,
+  status: number,
+  extraHeaders?: Record<string, string>
+) {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
+      ...extraHeaders,
     },
   });
 }
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, clientAddress }) => {
+  const ip = getClientIp(request, clientAddress);
+  const rate = checkRateLimit(ip);
+  if (!rate.allowed) {
+    return jsonResponse(
+      { error: 'Trop de tentatives. Réessayez dans quelques minutes.' },
+      429,
+      { 'Retry-After': String(rate.retryAfterSec) }
+    );
+  }
+
   let rawEmail = '';
   let website = '';
 

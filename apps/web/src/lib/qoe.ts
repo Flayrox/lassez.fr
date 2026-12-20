@@ -4,7 +4,7 @@ import path from 'node:path';
 import { getEnv } from './env';
 import type { Category, LatestActuItem, Post, QoeBillingTier, QoePublisher } from './types';
 import { getArticleUrl } from './getArticleUrl';
-import { stripHtml } from './site-helpers';
+import { stripHtml, normalizeMediaUrl } from './site-helpers';
 
 export class QoeApiError extends Error {
   constructor(
@@ -44,10 +44,27 @@ interface QoeListResponse<T> {
 }
 
 type CacheEntry<T> = { value: T; expiresAt: number };
+const MAX_CACHE_ENTRIES = 200;
+const CATEGORY_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/i;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const cache = new Map<string, CacheEntry<unknown>>();
 const SNAPSHOT_FILE = path.resolve(process.cwd(), '.cache', 'qoe-snapshot.json');
 let snapshotLoaded = false;
 let snapshotWriteTimer: ReturnType<typeof setTimeout> | null = null;
+
+export function isValidCategoryParam(raw?: string | null): boolean {
+  if (!raw) return false;
+  const clean = raw.trim();
+  return CATEGORY_SLUG_RE.test(clean) || UUID_RE.test(clean);
+}
+
+function pruneCache() {
+  while (cache.size > MAX_CACHE_ENTRIES) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey === undefined) break;
+    cache.delete(oldestKey);
+  }
+}
 
 function ensureSnapshotLoaded() {
   if (snapshotLoaded) return;
@@ -63,6 +80,7 @@ function ensureSnapshotLoaded() {
           cache.set(k, { value: v.value, expiresAt: 0 });
         }
       }
+      pruneCache();
     }
   } catch {
     // Snapshot inexistant ou illisible : démarrage à froid normal.
@@ -97,6 +115,9 @@ function getCached<T>(key: string): T | null {
   const entry = cache.get(key) as CacheEntry<T> | undefined;
   if (!entry) return null;
   if (Date.now() > entry.expiresAt) return null;
+  // Refresh LRU order on cache hit
+  cache.delete(key);
+  cache.set(key, entry);
   return entry.value;
 }
 
@@ -107,7 +128,9 @@ function getStale<T>(key: string): T | null {
 }
 
 function setCached<T>(key: string, value: T, ttlMs: number) {
+  if (cache.has(key)) cache.delete(key);
   cache.set(key, { value, expiresAt: Date.now() + ttlMs });
+  pruneCache();
   if (key === 'categories' || key.startsWith('posts:1:') || key.startsWith('post:')) {
     scheduleSnapshotPersist();
   }
@@ -177,7 +200,7 @@ function mapArticle(raw: QoeArticleRaw): Post {
     featuredImage: raw.imageUrl
       ? {
           id: `img-${raw.id}`,
-          url: raw.imageUrl,
+          url: normalizeMediaUrl(raw.imageUrl),
           alt: raw.title,
         }
       : null,
@@ -226,19 +249,27 @@ export async function getPublicPosts(opts: {
   page: number;
   limit: number;
 }> {
-  const page = Math.max(1, opts.page ?? 1);
-  const limit = Math.min(100, Math.max(1, opts.limit ?? 12));
+  const rawPage = Number(opts.page ?? 1);
+  const page = Number.isFinite(rawPage) ? Math.min(500, Math.max(1, Math.floor(rawPage))) : 1;
+  const rawLimit = Number(opts.limit ?? 12);
+  const limit = Number.isFinite(rawLimit) ? Math.min(100, Math.max(1, Math.floor(rawLimit))) : 12;
   const category = opts.category?.trim() || undefined;
-  const search = opts.search?.trim() || undefined;
+  const search = opts.search?.trim().slice(0, 120) || undefined;
 
-  let resolvedCat = category;
+  let resolvedCat: string | undefined;
   if (category) {
+    if (!isValidCategoryParam(category)) {
+      return { docs: [], totalDocs: 0, totalPages: 0, page, limit };
+    }
     const cats = await getPublicCategories();
     const matched = cats.find(
       (c) =>
         c.id === category || c.slug.toLowerCase() === category.toLowerCase()
     );
-    if (matched) resolvedCat = matched.slug;
+    if (!matched) {
+      return { docs: [], totalDocs: 0, totalPages: 0, page, limit };
+    }
+    resolvedCat = matched.slug;
   }
 
   const key = `posts:${page}:${limit}:${resolvedCat ?? 'all'}`;

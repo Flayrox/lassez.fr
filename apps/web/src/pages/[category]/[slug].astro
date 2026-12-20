@@ -2,7 +2,13 @@
 import BaseLayout from '@/layouts/BaseLayout.astro';
 import { SiteArticleIsland } from '@/components/site/SiteArticleIsland';
 import { getPublicPostBySlug, getRelatedPosts } from '@/lib/qoe';
-import { formatCategoryLabel } from '@/lib/site-helpers';
+import { getArticleUrl } from '@/lib/getArticleUrl';
+import { parseQoeHtmlWithNotes } from '@/lib/parseQoeNotes';
+import {
+  formatCategoryLabel,
+  getPostAuthorName,
+  normalizeMediaUrl,
+} from '@/lib/site-helpers';
 
 const { category = 'article', slug = '' } = Astro.params;
 const post = await getPublicPostBySlug(slug);
@@ -12,12 +18,20 @@ if (!post) {
   return Astro.rewrite('/404');
 }
 
+const canonicalPath = getArticleUrl(post);
+const currentPath = `/${category}/${post.slug}`;
+if (canonicalPath.toLowerCase() !== currentPath.toLowerCase()) {
+  return Astro.redirect(canonicalPath, 301);
+}
+
 const relatedPosts = await getRelatedPosts(post, 3);
+const { html: sanitizedHtml, notes } = parseQoeHtmlWithNotes(post.content_html || '');
 const siteUrl = 'https://lassez.fr';
-const pageUrl = `${siteUrl}/${category}/${post.slug}`;
+const pageUrl = `${siteUrl}${canonicalPath}`;
 const catLabel = formatCategoryLabel(category, post.categories[0]?.name);
+const authorName = getPostAuthorName(post);
 const imageUrl =
-  post.featuredImage?.url ||
+  normalizeMediaUrl(post.featuredImage?.url) ||
   `${siteUrl}/api/og?title=${encodeURIComponent(post.title)}&category=${encodeURIComponent(catLabel)}`;
 const description = post.excerpt || "Enquête publiée sur L'Assez.";
 const publishedTime = post.publishedAt || post.createdAt;
@@ -48,11 +62,20 @@ const articleLd = {
   articleSection: catLabel,
   inLanguage: 'fr-FR',
   isAccessibleForFree: !post.isPremium,
-  author: [{ '@type': 'Person', name: post.author?.name || 'La rédaction' }],
+  author: [
+    authorName === 'La rédaction'
+      ? { '@type': 'Organization', name: "L'Assez — La rédaction", url: siteUrl }
+      : { '@type': 'Person', name: authorName },
+  ],
   publisher: {
     '@type': 'Organization',
     name: "L'Assez",
-    logo: { '@type': 'ImageObject', url: `${siteUrl}/favicon-mascot.svg` },
+    logo: {
+      '@type': 'ImageObject',
+      url: `${siteUrl}/icon-512.png`,
+      width: 512,
+      height: 512,
+    },
   },
   description,
 };
@@ -70,5 +93,11 @@ const articleLd = {
   articleSection={catLabel}
   extraJsonLd={[breadcrumbLd, articleLd]}
 >
-  <SiteArticleIsland client:load post={post} relatedPosts={relatedPosts} />
+  <SiteArticleIsland
+    client:load
+    post={post}
+    relatedPosts={relatedPosts}
+    sanitizedHtml={sanitizedHtml}
+    notes={notes}
+  />
 </BaseLayout>

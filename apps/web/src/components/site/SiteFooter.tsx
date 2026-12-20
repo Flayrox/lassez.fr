@@ -215,6 +215,7 @@ export function SiteFooter({
 
                 {confirmMsg ? (
                   <div
+                    role="status"
                     className="inline-flex items-start gap-2.5 bg-[#1A1A1F] border border-[#FF1E00]/60 px-4 py-3 text-sm leading-snug font-medium text-[#FAF9F6]"
                   >
                     <IconCheck size={16} className="text-[#FF7B6B] shrink-0 mt-0.5" />

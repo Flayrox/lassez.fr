@@ -56,6 +56,9 @@ const [categories, latestActus] = minimalLayout
   ? [[], []]
   : await Promise.all([getPublicCategories(), getLatestActus(4)]);
 
+const serializeJsonLd = (data: unknown): string =>
+  JSON.stringify(data).replace(/</g, '\\u003c');
+
 const orgJsonLd = {
   '@context': 'https://schema.org',
   '@type': 'Organization',
@@ -147,14 +150,14 @@ const websiteJsonLd = {
     <meta name="twitter:image" content={resolvedOgImage} />
     <script
       type="application/ld+json"
-      set:html={JSON.stringify(orgJsonLd)}
+      set:html={serializeJsonLd(orgJsonLd)}
     />
     <script
       type="application/ld+json"
-      set:html={JSON.stringify(websiteJsonLd)}
+      set:html={serializeJsonLd(websiteJsonLd)}
     />
     {extraJsonLd.map((ld) => (
-      <script type="application/ld+json" set:html={JSON.stringify(ld)} />
+      <script type="application/ld+json" set:html={serializeJsonLd(ld)} />
     ))}
   </head>
   <body class="min-h-screen flex flex-col bg-[#FAF9F6] text-[#0B0B0D] font-body antialiased overflow-x-clip">

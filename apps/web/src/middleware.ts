@@ -5,12 +5,16 @@ const BYPASS_PREFIXES = [
   '/_astro/',
   '/fonts/',
   '/img/',
-  '/favicon-mascot.svg',
+  '/favicon',
+  '/icon-192.png',
+  '/icon-512.png',
   '/api/health',
   '/api/og',
   '/maintenance',
   '/robots.txt',
 ];
+
+const STATIC_EXT_RE = /\.(?:png|jpe?g|webp|gif|svg|ico|woff2?|ttf|eot|css|js|mjs|map|xml|txt)$/i;
 
 const SERVICE_PATHS: Record<string, string[]> = {
   search: ['/search', '/api/posts'],
@@ -46,34 +50,38 @@ function isBlockedByGranularFlag(
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;
-  const shouldBypass = BYPASS_PREFIXES.some((prefix) =>
-    pathname.startsWith(prefix)
-  );
+  const shouldBypass =
+    BYPASS_PREFIXES.some((prefix) => pathname.startsWith(prefix)) ||
+    STATIC_EXT_RE.test(pathname);
+
+  if (shouldBypass) {
+    const response = await next();
+    applySecurityHeaders(response.headers);
+    return response;
+  }
 
   const settings = await getSiteSettings();
   context.locals.settings = settings;
 
-  if (!shouldBypass) {
-    const globalDown =
-      settings.mode === 'maintenance' || settings.mode === 'incident';
-    const granularDown = isBlockedByGranularFlag(
-      pathname,
-      settings.disabledServices,
-      settings.disabledCategories
-    );
+  const globalDown =
+    settings.mode === 'maintenance' || settings.mode === 'incident';
+  const granularDown = isBlockedByGranularFlag(
+    pathname,
+    settings.disabledServices,
+    settings.disabledCategories
+  );
 
-    if (globalDown || granularDown) {
-      const target = new URL('/maintenance', context.url.origin);
-      const res = await context.rewrite(target);
-      const headers = new Headers(res.headers);
-      headers.set('Retry-After', '600');
-      headers.set('Cache-Control', 'no-store');
-      applySecurityHeaders(headers);
-      return new Response(res.body, {
-        status: 503,
-        headers,
-      });
-    }
+  if (globalDown || granularDown) {
+    const target = new URL('/maintenance', context.url.origin);
+    const res = await context.rewrite(target);
+    const headers = new Headers(res.headers);
+    headers.set('Retry-After', '600');
+    headers.set('Cache-Control', 'no-store');
+    applySecurityHeaders(headers);
+    return new Response(res.body, {
+      status: 503,
+      headers,
+    });
   }
 
   const response = await next();

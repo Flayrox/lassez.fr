@@ -38,7 +38,7 @@ function SearchResultRow({ post }: { post: Post }) {
       className="group grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-6 py-5 items-start hover:bg-[#EDEBE4]/50 transition-[background-color] duration-150 px-2 -mx-2"
     >
       <div className="md:col-span-2 flex md:flex-col items-center md:items-start gap-2 text-xs">
-        <span className="font-bold text-[#FF1E00]">
+        <span className="font-bold text-[#C81700]">
           {cat ? cat.name : 'Article'}
         </span>
         <span className="text-[#45454B] tabular-nums">
@@ -46,7 +46,7 @@ function SearchResultRow({ post }: { post: Post }) {
         </span>
       </div>
       <div className="md:col-span-10 space-y-1">
-        <h2 className="font-display font-bold text-xl leading-snug tracking-[-0.02em] text-[#0B0B0D] group-hover:text-[#FF1E00] transition-[color] duration-150">
+        <h2 className="font-display font-bold text-xl leading-snug tracking-[-0.02em] text-[#0B0B0D] group-hover:text-[#C81700] transition-[color] duration-150">
           {post.title}
         </h2>
         {excerpt && (
@@ -84,7 +84,7 @@ export function SiteSearchIsland({
     const run = async () => {
       setLoading(true);
       try {
-        const params = new URLSearchParams({ limit: '24' });
+        const params = new URLSearchParams({ limit: '100' });
         if (activeQuery.trim()) params.set('search', activeQuery.trim());
         if (selectedSlug !== 'all') params.set('categories', selectedSlug);
         const res = await fetch(`/api/posts?${params.toString()}`, {
@@ -115,7 +115,7 @@ export function SiteSearchIsland({
     <HoverCoverProvider>
       <div className="max-w-[1180px] mx-auto px-5 sm:px-8 pt-8 pb-20 space-y-10">
         <header className="space-y-5 border-b border-[#0B0B0D]/15 pb-8">
-          <p className="text-xs font-bold text-[#FF1E00]">
+          <p className="text-xs font-bold text-[#C81700]">
             Recherche
           </p>
           <h1 className="font-display font-black text-4xl sm:text-5xl leading-[0.98] tracking-[-0.035em]">
@@ -127,12 +127,12 @@ export function SiteSearchIsland({
             className="flex flex-col sm:flex-row gap-3"
           >
             <div className="flex-1 flex items-center gap-3 bg-[#EDEBE4] px-4 py-3 border-l-2 border-[#FF1E00]">
-              <IconSearch size={19} className="text-[#FF1E00] shrink-0" />
+              <IconSearch size={19} className="text-[#C81700] shrink-0" />
               <input
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Un titre, un thème, une enquête..."
+                placeholder="Un titre, un thème, une enquête…"
                 aria-label="Terme de recherche"
                 className="flex-1 min-w-0 bg-transparent text-base font-medium text-[#0B0B0D] placeholder:text-[#45454B]/70 focus:outline-none"
               />
@@ -145,9 +145,10 @@ export function SiteSearchIsland({
             </button>
           </form>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div role="group" aria-label="Filtrer par rubrique" className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              aria-pressed={selectedSlug === 'all'}
               onClick={() => setSelectedSlug('all')}
               className={`px-3.5 py-1.5 text-xs font-bold cursor-pointer ${
                 selectedSlug === 'all'
@@ -161,6 +162,7 @@ export function SiteSearchIsland({
               <button
                 key={cat.slug}
                 type="button"
+                aria-pressed={selectedSlug === cat.slug}
                 onClick={() => setSelectedSlug(cat.slug)}
                 className={`px-3.5 py-1.5 text-xs font-bold cursor-pointer ${
                   selectedSlug === cat.slug
@@ -175,9 +177,9 @@ export function SiteSearchIsland({
         </header>
 
         <div className="space-y-4">
-          <p className="text-xs font-semibold text-[#45454B]">
+          <p role="status" aria-live="polite" className="text-xs font-semibold text-[#45454B]">
             {loading
-              ? 'Recherche en cours...'
+              ? 'Recherche en cours…'
               : `${results.length} résultat${results.length > 1 ? 's' : ''}${
                   activeQuery.trim() ? ` pour « ${activeQuery.trim()} »` : ''
                 }`}

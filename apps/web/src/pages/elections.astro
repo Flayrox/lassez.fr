@@ -114,11 +114,12 @@ const collectionLd = {
                     width={640}
                     height={400}
                     loading={idx < 3 ? 'eager' : 'lazy'}
+                    onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='/img/ministry-duotone.webp';}"
                     class="w-full h-full object-cover object-center transition-[transform] duration-500 ease-out group-hover:scale-[1.03]"
                   />
                 </div>
                 <div class="space-y-1.5">
-                  <p class="text-xs font-bold text-[#FF1E00]">
+                  <p class="text-xs font-bold text-[#C81700]">
                     {cat ? formatCategoryLabel(cat.slug, cat.name) : 'Élections'}
                   </p>
                   <h3 class="font-display font-bold text-xl leading-snug tracking-[-0.02em] text-[#0B0B0D] group-hover:text-[#FF1E00] transition-[color] duration-150">
@@ -147,7 +148,7 @@ const collectionLd = {
           </p>
           <a
             href="/enquetes"
-            class="inline-flex items-center py-2 text-xs font-bold text-[#FF1E00] hover:underline underline-offset-4"
+            class="inline-flex items-center py-2 text-xs font-bold text-[#C81700] hover:underline underline-offset-4"
           >
             Lire nos enquêtes
           </a>

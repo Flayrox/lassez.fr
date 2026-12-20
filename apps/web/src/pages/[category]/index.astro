@@ -17,7 +17,7 @@ if (!matched) {
 
 const postsRes = await getPublicPosts({
   category: matched.slug,
-  limit: 10,
+  limit: 12,
 });
 const label = formatCategoryLabel(matched.slug, matched.name);
 const description =

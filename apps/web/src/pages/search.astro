@@ -6,7 +6,7 @@ import { getPublicCategories, getPublicPosts } from '@/lib/qoe';
 const query = Astro.url.searchParams.get('q') || '';
 const [categories, postsRes] = await Promise.all([
   getPublicCategories(),
-  getPublicPosts({ limit: 24, search: query || undefined }),
+  getPublicPosts({ limit: 100, search: query || undefined }),
 ]);
 ---
 

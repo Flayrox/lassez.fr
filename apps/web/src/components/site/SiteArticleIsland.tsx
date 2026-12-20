@@ -8,8 +8,9 @@ import {
 import { LassezApostropheWalker } from '@/components/lassez/LassezSigneEnMarche';
 import type { Post } from '@/lib/types';
 import { getArticleUrl } from '@/lib/getArticleUrl';
-import { parseQoeHtmlWithNotes } from '@/lib/parseQoeNotes';
+import type { QoeNote } from '@/lib/parseQoeNotes';
 import {
+  DEFAULT_FALLBACK_IMAGE,
   formatFrenchDate,
   formatFrenchShortDate,
   getPostAuthorName,
@@ -39,12 +40,12 @@ function RelatedCoverLink({ post }: { post: Post }) {
       className="group block py-3.5 space-y-1"
     >
       <div className="flex items-center justify-between text-xs font-semibold">
-        <span className="text-[#FF1E00]">{cat ? cat.name : 'Enquête'}</span>
+        <span className="text-[#C81700]">{cat ? cat.name : 'Enquête'}</span>
         <span className="text-[#45454B] tabular-nums">
           {formatFrenchShortDate(post.publishedAt || post.createdAt)}
         </span>
       </div>
-      <p className="font-display font-bold text-base leading-snug text-[#0B0B0D] group-hover:text-[#FF1E00] transition-[color] duration-150">
+      <p className="font-display font-bold text-base leading-snug text-[#0B0B0D] group-hover:text-[#C81700] transition-[color] duration-150">
         {post.title}
       </p>
     </a>
@@ -54,9 +55,13 @@ function RelatedCoverLink({ post }: { post: Post }) {
 export function SiteArticleIsland({
   post,
   relatedPosts,
+  sanitizedHtml = '',
+  notes = [],
 }: {
   post: Post;
   relatedPosts: Post[];
+  sanitizedHtml?: string;
+  notes?: QoeNote[];
 }) {
   const [activeNoteNum, setActiveNoteNum] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
@@ -69,10 +74,36 @@ export function SiteArticleIsland({
   const hasImage = Boolean(post.featuredImage?.url);
   const imageUrl = getPostImageUrl(post);
 
-  const { html: proseHtml, notes } = useMemo(
-    () => parseQoeHtmlWithNotes(post.content_html || ''),
-    [post.content_html]
-  );
+  const proseHtml = sanitizedHtml;
+
+  // Deduplicate chapeau when it is merely an auto-generated prefix of content_html
+  const showHeaderExcerpt = useMemo(() => {
+    if (!excerpt) return false;
+    if (!proseHtml) return true;
+    const normExcerpt = excerpt.replace(/[….\s]+$/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+    const normBody = stripHtml(proseHtml).replace(/\s+/g, ' ').trim().toLowerCase();
+    if (normExcerpt.length >= 40 && normBody.startsWith(normExcerpt)) {
+      return false;
+    }
+    return true;
+  }, [excerpt, proseHtml]);
+
+  useEffect(() => {
+    const container = articleBodyRef.current;
+    if (!container) return;
+    const imgs = container.querySelectorAll<HTMLImageElement>('img');
+    const onImgError = (e: Event) => {
+      const img = e.currentTarget as HTMLImageElement;
+      if (!img.dataset.fb) {
+        img.dataset.fb = '1';
+        img.src = DEFAULT_FALLBACK_IMAGE;
+      }
+    };
+    imgs.forEach((img) => img.addEventListener('error', onImgError));
+    return () => {
+      imgs.forEach((img) => img.removeEventListener('error', onImgError));
+    };
+  }, [proseHtml]);
 
   useEffect(() => {
     const container = articleBodyRef.current;
@@ -153,7 +184,7 @@ export function SiteArticleIsland({
           aria-label="Fil d'Ariane"
           className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[#45454B]"
         >
-          <a href="/" className="hover:text-[#FF1E00]">
+          <a href="/" className="hover:text-[#C81700]">
             À la une
           </a>
           {cat && (
@@ -161,7 +192,7 @@ export function SiteArticleIsland({
               <IconChevronRight size={13} />
               <a
                 href={`/${cat.slug}`}
-                className="text-[#FF1E00] hover:underline underline-offset-4"
+                className="text-[#C81700] hover:underline underline-offset-4"
               >
                 {cat.name}
               </a>
@@ -171,7 +202,7 @@ export function SiteArticleIsland({
 
         <header className="max-w-4xl space-y-5">
           {cat && (
-            <p className="text-xs font-bold text-[#FF1E00]">
+            <p className="text-xs font-bold text-[#C81700]">
               {cat.name}
             </p>
           )}
@@ -180,7 +211,7 @@ export function SiteArticleIsland({
             {post.title}
           </h1>
 
-          {excerpt && (
+          {showHeaderExcerpt && (
             <p className="text-lg sm:text-xl leading-relaxed text-[#45454B]">
               {excerpt}
             </p>
@@ -210,6 +241,14 @@ export function SiteArticleIsland({
                 alt={post.title}
                 width={1400}
                 height={788}
+                fetchPriority="high"
+                onError={(e) => {
+                  const img = e.currentTarget;
+                  if (!img.dataset.fb) {
+                    img.dataset.fb = '1';
+                    img.src = DEFAULT_FALLBACK_IMAGE;
+                  }
+                }}
                 className="w-full h-full object-cover object-center"
               />
             </div>
@@ -224,9 +263,13 @@ export function SiteArticleIsland({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 xl:gap-12 items-start">
           <article className="lg:col-span-8 min-w-0 space-y-6">
             {activeNote && (
-              <div className="lg:hidden bg-[#EDEBE4] border-l-4 border-[#FF1E00] p-4 space-y-1.5">
+              <div
+                role="status"
+                aria-live="polite"
+                className="lg:hidden bg-[#EDEBE4] border-l-4 border-[#FF1E00] p-4 space-y-1.5"
+              >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-[#FF1E00]">
+                  <span className="text-xs font-bold text-[#C81700]">
                     Note [{activeNote.num}]
                   </span>
                   <button
@@ -243,20 +286,26 @@ export function SiteArticleIsland({
               </div>
             )}
 
-            <div
-              ref={articleBodyRef}
-              className="lassez-prose"
-              dangerouslySetInnerHTML={{
-                __html: proseHtml || `<p>${excerpt}</p>`,
-              }}
-            />
+            {proseHtml ? (
+              <div
+                ref={articleBodyRef}
+                className="lassez-prose"
+                dangerouslySetInnerHTML={{ __html: proseHtml }}
+              />
+            ) : (
+              !showHeaderExcerpt && excerpt ? (
+                <div ref={articleBodyRef} className="lassez-prose">
+                  <p>{excerpt}</p>
+                </div>
+              ) : null
+            )}
 
             <section className="mt-12 bg-[#0B0B0D] text-[#FAF9F6] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6 border-l-4 border-[#FF1E00]">
               <div className="flex items-center gap-4">
                 <LassezApostropheWalker size={58} onDark mode="kick" />
                 <div className="space-y-1">
                   <p className="font-display font-black text-xl tracking-[-0.02em]">
-                    Cet article vous a été utile ?
+                    Cet article vous a été utile{'\u00A0'}?
                   </p>
                   <p className="text-sm text-white/75">
                     Ce journal existe grâce à ses lecteurs.
@@ -281,7 +330,7 @@ export function SiteArticleIsland({
                   <h2 className="font-display font-black text-lg tracking-[-0.02em]">
                     Notes de la rédaction
                   </h2>
-                  <span className="text-xs font-bold text-[#FF1E00] tabular-nums">
+                  <span className="text-xs font-bold text-[#C81700] tabular-nums">
                     {notes.length}
                   </span>
                 </div>
@@ -293,6 +342,7 @@ export function SiteArticleIsland({
                       <button
                         key={n.num}
                         type="button"
+                        aria-pressed={isActive}
                         onClick={() =>
                           setActiveNoteNum((prev) =>
                             prev === n.num ? null : n.num
@@ -330,7 +380,7 @@ export function SiteArticleIsland({
 
             {relatedPosts.length > 0 && (
               <div className="space-y-3 border-t border-[#0B0B0D]/15 pt-5">
-                <h2 className="font-display text-sm font-bold text-[#FF1E00]">
+                <h2 className="font-display text-sm font-bold text-[#C81700]">
                   À lire aussi
                 </h2>
                 <div className="divide-y divide-[#0B0B0D]/15">
@@ -340,7 +390,7 @@ export function SiteArticleIsland({
                 </div>
                 <a
                   href={cat ? `/${cat.slug}` : '/enquetes'}
-                  className="inline-block text-xs font-bold text-[#0B0B0D] hover:text-[#FF1E00] hover:underline underline-offset-4 pt-1"
+                  className="inline-block text-xs font-bold text-[#0B0B0D] hover:text-[#C81700] hover:underline underline-offset-4 pt-1"
                 >
                   Voir plus d’articles
                 </a>

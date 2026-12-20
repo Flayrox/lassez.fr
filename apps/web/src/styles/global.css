@@ -161,7 +161,7 @@ body {
   color: #0B0B0D;
 }
 .lassez-prose a {
-  color: #FF1E00;
+  color: #C81700;
   text-decoration: underline;
   text-underline-offset: 3px;
   font-weight: 500;
@@ -214,7 +214,7 @@ body {
   margin-left: 2px;
   font-size: 0.72em;
   font-weight: 800;
-  color: #FF1E00;
+  color: #C81700;
   vertical-align: super;
   line-height: 1;
 }

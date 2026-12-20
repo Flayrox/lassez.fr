@@ -29,6 +29,7 @@ export const GET: APIRoute = async () => {
 ## Pages principales
 - [À la une](https://lassez.fr/)
 - [Toutes les enquêtes](https://lassez.fr/enquetes)
+- [Élections](https://lassez.fr/elections)
 - [Podcasts](https://lassez.fr/podcasts)
 - [Comprendre](https://lassez.fr/comprendre)
 - [Soutenir L'Assez](https://lassez.fr/soutenir)

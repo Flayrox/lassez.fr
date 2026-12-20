@@ -4,9 +4,10 @@ import {
   IconChevronLeft,
   IconChevronRight,
 } from '@tabler/icons-react';
-import { type ButtonFamily, FinalActionButton } from './FinalButtons';
+import { CesureButton } from './FinalButtons';
 import { LassezApostropheWalker } from './LassezSigneEnMarche';
 import type { SupportConfig } from '@/lib/types';
+import { DEFAULT_FALLBACK_IMAGE } from '@/lib/site-helpers';
 
 export interface FinalHeroArticle {
   id: string;
@@ -24,13 +25,11 @@ const SUPPORT_TIERS = [5, 10, 15] as const;
 
 export function FinalHeroCarousel({
   articles,
-  buttonFamily,
   onSupportSelect,
   soutenirHref = '/soutenir',
   support,
 }: {
   articles: FinalHeroArticle[];
-  buttonFamily: ButtonFamily;
   onSupportSelect?: (msg: string) => void;
   soutenirHref?: string;
   support?: SupportConfig | null;
@@ -111,6 +110,12 @@ export function FinalHeroCarousel({
       id="une"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setPaused(false);
+        }
+      }}
     >
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         {/* SLIDE ACTIVE (8/12) : IMAGE DÉGAGÉE + TITRE QUI CHEVAUCHE JUSTE LE BORD BAS */}
@@ -130,6 +135,14 @@ export function FinalHeroCarousel({
                   alt={activeArticle.title}
                   width={1200}
                   height={750}
+                  fetchPriority="high"
+                  onError={(e) => {
+                    const img = e.currentTarget;
+                    if (!img.dataset.fb) {
+                      img.dataset.fb = '1';
+                      img.src = DEFAULT_FALLBACK_IMAGE;
+                    }
+                  }}
                   className={`w-full h-full object-cover object-center ${
                     prefersReduced ? '' : 'hero-ken-burns'
                   }`}
@@ -209,8 +222,7 @@ export function FinalHeroCarousel({
                 <span className="text-xs font-semibold text-[#0B0B0D]">
                   Par {activeArticle.author} · {activeArticle.date}
                 </span>
-                <FinalActionButton
-                  family={buttonFamily}
+                <CesureButton
                   label="Lire l’enquête"
                   href={activeArticle.href}
                   variant="primary"
@@ -224,7 +236,7 @@ export function FinalHeroCarousel({
                   <a
                     key={rel.label}
                     href={rel.href}
-                    className="text-[#0B0B0D] hover:text-[#FF1E00] hover:underline underline-offset-4 transition-[color] duration-150"
+                    className="text-[#0B0B0D] hover:text-[#C81700] hover:underline underline-offset-4 transition-[color] duration-150"
                   >
                     {rel.label}
                   </a>
@@ -284,6 +296,7 @@ export function FinalHeroCarousel({
                         <button
                           key={tier}
                           type="button"
+                          aria-pressed={selected}
                           onClick={() => {
                             setSupportTier(tier);
                             triggerCelebrate();
@@ -301,8 +314,7 @@ export function FinalHeroCarousel({
                   </div>
 
                   <div className="flex items-center justify-between gap-3">
-                    <FinalActionButton
-                      family={buttonFamily}
+                    <CesureButton
                       label={`Soutenir · ${supportTier} €`}
                       onDark
                       icon="none"
@@ -317,8 +329,7 @@ export function FinalHeroCarousel({
                 </>
               ) : supportMode === 'campagne' ? (
                 <div className="flex items-center justify-between gap-3 pt-1">
-                  <FinalActionButton
-                    family={buttonFamily}
+                  <CesureButton
                     label={support?.campaignCtaLabel || 'Participer'}
                     onDark
                     icon="none"
@@ -329,8 +340,7 @@ export function FinalHeroCarousel({
                 </div>
               ) : (
                 <div className="pt-1">
-                  <FinalActionButton
-                    family={buttonFamily}
+                  <CesureButton
                     label="Rejoindre L’Assez"
                     onDark
                     icon="none"
@@ -362,6 +372,14 @@ export function FinalHeroCarousel({
                     alt=""
                     width={480}
                     height={260}
+                    loading="lazy"
+                    onError={(e) => {
+                      const img = e.currentTarget;
+                      if (!img.dataset.fb) {
+                        img.dataset.fb = '1';
+                        img.src = DEFAULT_FALLBACK_IMAGE;
+                      }
+                    }}
                     className="w-full h-full object-cover opacity-65 transition-[transform,opacity] duration-300 group-hover:scale-105 group-hover:opacity-85"
                   />
                   <div

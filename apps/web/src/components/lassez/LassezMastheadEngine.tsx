@@ -155,8 +155,7 @@ export function LassezMastheadEngine({
       backdropRef.current.style.clipPath = `path('${clipD}')`;
     }
     if (backdropTintRef.current) {
-      const alpha = lerp(0.99, 0.95, pVisual);
-      backdropTintRef.current.style.backgroundColor = `rgba(237, 235, 228, ${alpha.toFixed(3)})`;
+      backdropTintRef.current.style.backgroundColor = '#EDEBE4';
     }
     if (highlightEdgeRef.current) {
       highlightEdgeRef.current.style.opacity = pVisual.toFixed(3);
@@ -393,14 +392,12 @@ export function LassezMastheadEngine({
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 z-0 overflow-visible"
     >
-      {/* COUCHE 1 : PAPIER MINÉRAL MAT (flou très discret 4px) + TRAME GRAIN STATIQUE */}
+      {/* COUCHE 1 : PAPIER MINÉRAL MAT OPAQUE + TRAME GRAIN STATIQUE */}
       <div
         ref={backdropRef}
         className="absolute top-0 left-0 right-0 h-[120px] overflow-hidden"
         style={{
           clipPath: `path('${ssr.clipD}')`,
-          backdropFilter: 'blur(4px)',
-          WebkitBackdropFilter: 'blur(4px)',
           contain: 'layout style',
           willChange: 'transform',
         }}
@@ -408,7 +405,7 @@ export function LassezMastheadEngine({
         <div
           ref={backdropTintRef}
           className="absolute inset-0"
-          style={{ backgroundColor: 'rgba(237, 235, 228, 0.99)' }}
+          style={{ backgroundColor: '#EDEBE4' }}
         />
         {/* Tuile grain papier presse mise en cache GPU (64×64 statique) */}
         <div

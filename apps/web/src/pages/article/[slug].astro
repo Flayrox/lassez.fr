@@ -1,6 +1,10 @@
 ---
-import { getPublicPostBySlug } from '@/lib/qoe';
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { SiteArticleIsland } from '@/components/site/SiteArticleIsland';
+import { getPublicPostBySlug, getRelatedPosts } from '@/lib/qoe';
 import { getArticleUrl } from '@/lib/getArticleUrl';
+import { parseQoeHtmlWithNotes } from '@/lib/parseQoeNotes';
+import { getPostAuthorName, normalizeMediaUrl } from '@/lib/site-helpers';
 
 const { slug = '' } = Astro.params;
 const post = await getPublicPostBySlug(slug);
@@ -10,5 +14,83 @@ if (!post) {
   return Astro.rewrite('/404');
 }
 
-return Astro.redirect(getArticleUrl(post), 301);
+const canonicalPath = getArticleUrl(post);
+const selfPath = `/article/${post.slug}`;
+
+if (canonicalPath !== selfPath) {
+  return Astro.redirect(canonicalPath, 301);
+}
+
+const relatedPosts = await getRelatedPosts(post, 3);
+const { html: sanitizedHtml, notes } = parseQoeHtmlWithNotes(post.content_html || '');
+const siteUrl = 'https://lassez.fr';
+const pageUrl = `${siteUrl}${selfPath}`;
+const authorName = getPostAuthorName(post);
+const imageUrl =
+  normalizeMediaUrl(post.featuredImage?.url) ||
+  `${siteUrl}/api/og?title=${encodeURIComponent(post.title)}&category=${encodeURIComponent('ARTICLE')}`;
+const description = post.excerpt || "Article publié sur L'Assez.";
+const publishedTime = post.publishedAt || post.createdAt;
+const modifiedTime = post.updatedAt || publishedTime;
+
+const breadcrumbLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'À la une', item: siteUrl },
+    { '@type': 'ListItem', position: 2, name: post.title, item: pageUrl },
+  ],
+};
+
+const articleLd = {
+  '@context': 'https://schema.org',
+  '@type': 'NewsArticle',
+  mainEntityOfPage: {
+    '@type': 'WebPage',
+    '@id': pageUrl,
+  },
+  url: pageUrl,
+  headline: post.title,
+  image: [imageUrl],
+  datePublished: publishedTime,
+  dateModified: modifiedTime,
+  inLanguage: 'fr-FR',
+  isAccessibleForFree: !post.isPremium,
+  author: [
+    authorName === 'La rédaction'
+      ? { '@type': 'Organization', name: "L'Assez — La rédaction", url: siteUrl }
+      : { '@type': 'Person', name: authorName },
+  ],
+  publisher: {
+    '@type': 'Organization',
+    name: "L'Assez",
+    logo: {
+      '@type': 'ImageObject',
+      url: `${siteUrl}/icon-512.png`,
+      width: 512,
+      height: 512,
+    },
+  },
+  description,
+};
 ---
+
+<BaseLayout
+  title={`${post.title} | L'Assez`}
+  description={description}
+  canonical={pageUrl}
+  ogImage={imageUrl}
+  ogImageAlt={post.title}
+  ogType="article"
+  publishedTime={publishedTime}
+  modifiedTime={modifiedTime}
+  extraJsonLd={[breadcrumbLd, articleLd]}
+>
+  <SiteArticleIsland
+    client:load
+    post={post}
+    relatedPosts={relatedPosts}
+    sanitizedHtml={sanitizedHtml}
+    notes={notes}
+  />
+</BaseLayout>

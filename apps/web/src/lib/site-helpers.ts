@@ -71,11 +71,37 @@ export function formatFrenchShortDate(iso?: string | null): string {
   }
 }
 
+export const DEFAULT_FALLBACK_IMAGE = '/img/ministry-duotone.webp';
+
+export function normalizeMediaUrl(raw?: string | null): string {
+  const url = typeof raw === 'string' ? raw.trim() : '';
+  if (!url) return '';
+  try {
+    const parsed = new URL(url);
+    if (
+      parsed.hostname === 'cdn.qoe.fi' &&
+      !parsed.pathname.startsWith('/storage/v1/object/public/')
+    ) {
+      const cleanPath = parsed.pathname.replace(/^\/+/, '');
+      if (cleanPath.startsWith('articles-media/')) {
+        parsed.pathname = `/storage/v1/object/public/${cleanPath}`;
+        return parsed.toString();
+      }
+    }
+    return url;
+  } catch {
+    return url;
+  }
+}
+
 export function getPostImageUrl(
   post: Post,
-  fallback = '/img/ministry-duotone.jpg'
+  fallback = DEFAULT_FALLBACK_IMAGE
 ): string {
-  if (post.featuredImage?.url) return post.featuredImage.url;
+  if (post.featuredImage?.url) {
+    const normalized = normalizeMediaUrl(post.featuredImage.url);
+    if (normalized) return normalized;
+  }
   return fallback;
 }
 

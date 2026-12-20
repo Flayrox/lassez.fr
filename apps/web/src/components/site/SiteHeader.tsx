@@ -5,7 +5,6 @@ import {
   IconSearch,
   IconX,
 } from '@tabler/icons-react';
-import { RedactReveal } from '@/components/lassez/RedactReveal';
 import { LassezMastheadEngine } from '@/components/lassez/LassezMastheadEngine';
 import { LassezStandaloneLogo } from '@/components/lassez/LassezRibbonLogo';
 import type { Category, HeaderNavItem, LatestActuItem } from '@/lib/types';
@@ -44,8 +43,9 @@ export function SiteHeader({
   const navRowRef = useRef<HTMLDivElement | null>(null);
   const navLinksRef = useRef<HTMLElement | null>(null);
   const logoHitRef = useRef<HTMLAnchorElement | null>(null);
+  const mobileMenuBtnRef = useRef<HTMLButtonElement | null>(null);
+  const mobileCloseBtnRef = useRef<HTMLButtonElement | null>(null);
 
-  const [redactPlay, setRedactPlay] = useState(0);
   const [dateShort, setDateShort] = useState('');
   const [isPinned, setIsPinned] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
@@ -54,9 +54,7 @@ export function SiteHeader({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const actus = latestActus.length > 0 ? latestActus : DEFAULT_ACTUS;
-  const actuLines = useMemo(() => actus.map((a) => a.title), [actus]);
-  const activeActuIdx = redactPlay % actus.length;
-  const activeActu = actus[activeActuIdx] ?? actus[0];
+  const activeActu = actus[0];
 
   const navEntries = useMemo<NavEntry[]>(() => {
     const custom = headerNav.filter((item) => item.enabled && item.label && item.href);
@@ -140,6 +138,20 @@ export function SiteHeader({
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const focusTimer = window.setTimeout(() => {
+      mobileCloseBtnRef.current?.focus();
+    }, 30);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.clearTimeout(focusTimer);
+      mobileMenuBtnRef.current?.focus();
+    };
+  }, [mobileMenuOpen]);
+
   const isNavActive = (entry: NavEntry) => {
     if (entry.href === '/') return pathname === '/';
     return pathname === entry.href || pathname.startsWith(`${entry.href}/`);
@@ -171,9 +183,11 @@ export function SiteHeader({
 
               <a
                 href={activeActu.href}
-                className="min-w-0 flex-1 overflow-hidden whitespace-nowrap text-ellipsis hover:text-[#FF7B6B] transition-[color] duration-150 [&>p]:!min-h-0 [&>p]:!max-w-none [&>p]:!flex-nowrap [&>p]:!justify-start [&>p]:!overflow-hidden [&>p]:!text-ellipsis [&>p]:!whitespace-nowrap [&>p]:!text-[12px] sm:[&>p]:!text-[13px] [&>p]:!text-white/95 [&>p]:!leading-tight [&_.bg-zinc-700]:!bg-[#FF1E00]"
+                className="min-w-0 flex-1 overflow-hidden hover:text-[#FF7B6B] transition-[color] duration-150"
               >
-                <RedactReveal play={redactPlay} lines={actuLines} />
+                <span className="block truncate text-[12px] sm:text-[13px] font-medium text-white/95 leading-tight">
+                  {activeActu.title}
+                </span>
               </a>
             </div>
 
@@ -240,14 +254,15 @@ export function SiteHeader({
                     <a
                       key={entry.key}
                       href={entry.href}
+                      aria-current={active ? 'page' : undefined}
                       className={`group relative h-full inline-flex items-center px-0.5 font-semibold tracking-[-0.01em] snap-settle-type cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#FF1E00] ${
                         isScrolled
                           ? 'text-[12.5px] xl:text-[13px]'
                           : 'text-[13px] xl:text-[14px]'
                       } ${
                         active
-                          ? 'text-[#FF1E00]'
-                          : 'text-[#0B0B0D] hover:text-[#FF1E00]'
+                          ? 'text-[#C81700]'
+                          : 'text-[#0B0B0D] hover:text-[#C81700]'
                       }`}
                     >
                       <span>{entry.label}</span>
@@ -294,10 +309,13 @@ export function SiteHeader({
                 </button>
 
                 <button
+                  ref={mobileMenuBtnRef}
                   type="button"
                   onClick={() => setMobileMenuOpen(true)}
                   aria-label="Ouvrir le menu"
-                  className="lg:hidden inline-flex items-center justify-center w-11 h-11 text-[#0B0B0D] hover:text-[#FF1E00] transition-[color] duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#FF1E00]"
+                  aria-expanded={mobileMenuOpen}
+                  aria-controls="mobile-nav-dialog"
+                  className="lg:hidden inline-flex items-center justify-center w-11 h-11 text-[#0B0B0D] hover:text-[#C81700] transition-[color] duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#FF1E00]"
                 >
                   <IconMenu2 size={21} />
                 </button>
@@ -361,36 +379,45 @@ export function SiteHeader({
       <AnimatePresence>
         {mobileMenuOpen && (
           <motion.div
+            id="mobile-nav-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menu de navigation"
             initial={prefersReduced ? { opacity: 1 } : { opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-[#FAF9F6] text-[#0B0B0D] p-6 flex flex-col justify-between"
+            className="fixed inset-0 z-50 bg-[#FAF9F6] text-[#0B0B0D] p-6 flex flex-col justify-between overflow-y-auto"
           >
             <div className="space-y-8">
               <div className="flex items-center justify-between border-b border-[#0B0B0D]/15 pb-4">
                 <LassezStandaloneLogo height={28} />
                 <button
+                  ref={mobileCloseBtnRef}
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
                   aria-label="Fermer le menu"
-                  className="w-10 h-10 inline-flex items-center justify-center text-[#0B0B0D] cursor-pointer"
+                  className="w-10 h-10 inline-flex items-center justify-center text-[#0B0B0D] cursor-pointer focus-visible:outline-2 focus-visible:outline-[#FF1E00]"
                 >
                   <IconX size={22} />
                 </button>
               </div>
 
-              <nav className="flex flex-col divide-y divide-[#0B0B0D]/10">
-                {navEntries.map((entry) => (
-                  <a
-                    key={entry.key}
-                    href={entry.href}
-                    className={`py-4 flex items-center justify-between gap-3 text-left font-display font-black text-2xl tracking-[-0.02em] ${
-                      isNavActive(entry) ? 'text-[#FF1E00]' : 'text-[#0B0B0D]'
-                    }`}
-                  >
-                    <span>{entry.label}</span>
-                  </a>
-                ))}
+              <nav aria-label="Menu mobile" className="flex flex-col divide-y divide-[#0B0B0D]/10">
+                {navEntries.map((entry) => {
+                  const active = isNavActive(entry);
+                  return (
+                    <a
+                      key={entry.key}
+                      href={entry.href}
+                      aria-current={active ? 'page' : undefined}
+                      className={`py-4 flex items-center justify-between gap-3 text-left font-display font-black text-2xl tracking-[-0.02em] ${
+                        active ? 'text-[#C81700]' : 'text-[#0B0B0D]'
+                      }`}
+                    >
+                      <span>{entry.label}</span>
+                    </a>
+                  );
+                })}
               </nav>
             </div>
 
@@ -403,7 +430,7 @@ export function SiteHeader({
               </a>
               <a
                 href="/soutenir"
-                className="text-sm font-bold text-[#FF1E00]"
+                className="text-sm font-bold text-[#C81700]"
               >
                 Soutenir L’Assez
               </a>

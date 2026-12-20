@@ -16,20 +16,19 @@
     "@tabler/icons-react": "^3.58.0",
     "@tailwindcss/vite": "^4.3.5",
     "astro": "^7.5.2",
-    "clsx": "^2.1.1",
     "dotenv": "^16.4.5",
-    "gsap": "^3.15.1",
     "motion": "^15.0.2",
     "react": "^19.2.1",
     "react-dom": "^19.2.1",
+    "sanitize-html": "^2.19.0",
     "sharp": "^0.35.6",
-    "tailwind-merge": "^3.7.3",
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
+    "@types/sanitize-html": "^2.16.2",
     "typescript": "~5.8.2"
   }
 }

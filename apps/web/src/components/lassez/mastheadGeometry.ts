@@ -68,15 +68,3 @@ export function buildHeaderClipPathPx(
   d += ` L ${endX} ${zMidY} L ${endX} -2 Z`;
   return d;
 }
-
-export function getRailMetrics(wordHeight: number) {
-  const scale = wordHeight / LOGO_VIEW_H;
-  return {
-    scale,
-    logoWidthPx: LOGO_VIEW_W * scale,
-    lCenterXPx: L_CENTER_X * scale,
-    xHeightTopPx: X_HEIGHT_TOP_Y * scale,
-    zBarHeightPx: Z_STROKE * scale,
-    zBarBottomOffsetPx: Z_BOTTOM_OFFSET * scale,
-  };
-}

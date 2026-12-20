@@ -110,14 +110,14 @@ export function SiteMaintenanceIsland({
           </a>
           <a
             href="/"
-            className="text-xs font-bold text-[#0B0B0D] hover:text-[#FF1E00] hover:underline underline-offset-4 transition-[color] duration-150"
+            className="text-xs font-bold text-[#0B0B0D] hover:text-[#C81700] hover:underline underline-offset-4 transition-[color] duration-150"
           >
             Retour à la Une
           </a>
         </div>
       </header>
 
-      <main className="flex-1 w-full">
+      <div className="flex-1 w-full">
         <div className="max-w-[1160px] mx-auto px-5 sm:px-8 py-10 sm:py-16 space-y-12">
           <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start border-b border-[#0B0B0D]/15 pb-12">
             <div className="lg:col-span-8 space-y-5">
@@ -188,7 +188,7 @@ export function SiteMaintenanceIsland({
             </div>
           </section>
         </div>
-      </main>
+      </div>
 
       <footer className="border-t border-[#0B0B0D]/15 py-5 text-xs text-[#45454B]">
         <div className="max-w-[1160px] mx-auto px-5 sm:px-8 flex flex-wrap items-center justify-between gap-2">

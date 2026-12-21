@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { getPublicCategories, getPublicPosts } from '@/lib/qoe';
 import { getArticleUrl } from '@/lib/getArticleUrl';
 import { getElectionsRegistry } from '@/lib/elections';
+import { getDiscoveredPublicPages } from '@/lib/siteRoutes';
 import { filterPublicCategories } from '@/lib/site-helpers';
 
 function escapeXml(value: string): string {
@@ -40,24 +41,11 @@ export const GET: APIRoute = async () => {
     );
   };
 
-  const staticPaths = [
-    '/',
-    '/enquetes',
-    '/elections',
-    '/podcasts',
-    '/comprendre',
-    '/soutenir',
-    '/a-propos',
-    '/charte-editoriale',
-    '/politique-corrections',
-    '/methodologie-verification',
-    '/financement-independance',
-    '/mentions-legales',
-    '/plan-du-site',
-  ];
-
-  for (const p of staticPaths) {
-    addUrl(`${siteUrl}${p}`);
+  const publicPages = getDiscoveredPublicPages();
+  for (const page of publicPages) {
+    if (page.inSitemap) {
+      addUrl(`${siteUrl}${page.href}`);
+    }
   }
 
   for (const e of elections) {

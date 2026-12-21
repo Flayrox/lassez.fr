@@ -2,40 +2,33 @@
 import BaseLayout from '@/layouts/BaseLayout.astro';
 import { getPublicCategories, getPublicPosts } from '@/lib/qoe';
 import { getArticleUrl } from '@/lib/getArticleUrl';
+import { getElectionsRegistry } from '@/lib/elections';
+import { getDiscoveredPublicPages } from '@/lib/siteRoutes';
 import {
   filterPublicCategories,
   formatCategoryLabel,
   formatFrenchDate,
 } from '@/lib/site-helpers';
 
-const [categories, postsRes] = await Promise.all([
+const [categories, postsRes, elections] = await Promise.all([
   getPublicCategories(),
   getPublicPosts({ limit: 40 }),
+  getElectionsRegistry(),
 ]);
 
 const publicCategories = filterPublicCategories(categories);
 const hasEnquetesCat = publicCategories.some((c) => c.slug.toLowerCase() === 'enquetes');
+const discoveredPages = getDiscoveredPublicPages({ hasEnquetesCategory: hasEnquetesCat });
 
-const mainPages = [
-  { href: '/', label: 'À la une', desc: 'Les dernières enquêtes et dossiers du moment.' },
-  ...(!hasEnquetesCat
-    ? [{ href: '/enquetes', label: 'Toutes les enquêtes', desc: 'Archive chronologique de nos publications.' }]
-    : []),
-  { href: '/elections', label: 'Élections', desc: 'Campagnes et décryptages électoraux.' },
-  { href: '/podcasts', label: 'Podcasts', desc: 'Formats audio et entretiens.' },
-  { href: '/comprendre', label: 'Comprendre', desc: 'Repères et fiches thématiques.' },
-  { href: '/soutenir', label: 'Soutenir L’Assez', desc: 'Réseaux, dépêche et entraide.' },
-  { href: '/search', label: 'Recherche', desc: 'Trouver un article ou un sujet.' },
-  { href: '/a-propos', label: 'À propos', desc: 'Ligne éditoriale et indépendance.' },
-  { href: '/mentions-legales', label: 'Mentions légales', desc: 'Informations légales et contact.' },
-];
+const mainPages = discoveredPages.filter((p) => p.group === 'principal');
+const transparencyPages = discoveredPages.filter((p) => p.group === 'transparence');
+const activeElections = elections.filter((e) => e.displayed);
 
 const technicalFeeds = [
   { href: '/rss.xml', label: 'Flux RSS' },
   { href: '/sitemap.xml', label: 'Sitemap XML' },
   { href: '/news-sitemap.xml', label: 'News Sitemap' },
-  { href: '/llms.txt', label: 'llms.txt' },
-  { href: '/llms-full.txt', label: 'llms-full.txt' },
+  { href: '/robots.txt', label: 'robots.txt' },
 ];
 ---
 
@@ -57,28 +50,72 @@ const technicalFeeds = [
     </header>
 
     <section aria-labelledby="plan-pages" class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-      <div class="lg:col-span-6 space-y-4">
-        <h2
-          id="plan-pages"
-          class="font-display font-black text-2xl tracking-[-0.02em] text-[#0B0B0D]"
-        >
-          Pages principales
-        </h2>
-        <ul class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {mainPages.map((page) => (
-            <li class="flex">
-              <a
-                href={page.href}
-                class="w-full flex flex-col justify-between bg-[#FAF9F6] border border-[#0B0B0D]/15 hover:border-[#FF1E00] p-4 transition-[border-color] duration-150 group lassez-focus"
-              >
-                <span class="font-display font-bold text-base text-[#0B0B0D] group-hover:text-[#C81700] transition-[color] duration-150">
-                  {page.label}
-                </span>
-                <p class="text-xs text-[#45454B] mt-1">{page.desc}</p>
-              </a>
-            </li>
-          ))}
-        </ul>
+      <div class="lg:col-span-6 space-y-8">
+        <div class="space-y-4">
+          <h2
+            id="plan-pages"
+            class="font-display font-black text-2xl tracking-[-0.02em] text-[#0B0B0D]"
+          >
+            Pages principales
+          </h2>
+          <ul class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {mainPages.map((page) => (
+              <li class="flex">
+                <a
+                  href={page.href}
+                  class="w-full flex flex-col justify-between bg-[#FAF9F6] border border-[#0B0B0D]/15 hover:border-[#FF1E00] p-4 transition-[border-color] duration-150 group lassez-focus"
+                >
+                  <span class="font-display font-bold text-base text-[#0B0B0D] group-hover:text-[#C81700] transition-[color] duration-150">
+                    {page.label}
+                  </span>
+                  <p class="text-xs text-[#45454B] mt-1">{page.desc}</p>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div class="space-y-4">
+          <h2 class="font-display font-black text-2xl tracking-[-0.02em] text-[#0B0B0D]">
+            Transparence &amp; mentions
+          </h2>
+          <ul class="divide-y divide-[#0B0B0D]/15 border-y border-[#0B0B0D]/15">
+            {transparencyPages.map((page) => (
+              <li>
+                <a
+                  href={page.href}
+                  class="flex items-baseline justify-between gap-4 py-3 group lassez-focus"
+                >
+                  <span class="text-sm font-bold text-[#0B0B0D] group-hover:text-[#C81700] transition-[color] duration-150">
+                    {page.label}
+                  </span>
+                  <span class="text-xs text-[#45454B] text-right">{page.desc}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        {activeElections.length > 0 && (
+          <div class="space-y-3">
+            <h2 class="font-display font-black text-2xl tracking-[-0.02em] text-[#0B0B0D]">
+              Dossiers électoraux actifs
+            </h2>
+            <ul class="divide-y divide-[#0B0B0D]/15 border-y border-[#0B0B0D]/15">
+              {activeElections.map((elec) => (
+                <li>
+                  <a
+                    href={`/elections/${elec.slug}`}
+                    class="flex items-center justify-between py-3 text-sm font-bold text-[#0B0B0D] hover:text-[#C81700] transition-[color] duration-150 lassez-focus"
+                  >
+                    <span>{elec.label || elec.slug}</span>
+                    <span class="text-xs font-normal text-[#45454B]">/elections/{elec.slug}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
 
       <div class="lg:col-span-6 space-y-8">

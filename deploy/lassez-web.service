@@ -1,0 +1,22 @@
+[Unit]
+Description=L'Assez — Site public Astro 7 SSR
+After=network-online.target lassez-daemon.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/lassez/apps/web
+EnvironmentFile=/opt/lassez/.env
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=4321
+Environment=LASSEZ_SETTINGS_URL=http://127.0.0.1:4406/api/site/settings
+ExecStart=/usr/bin/node /opt/lassez/apps/web/dist/server/entry.mjs
+Restart=always
+RestartSec=5
+TimeoutStopSec=15
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

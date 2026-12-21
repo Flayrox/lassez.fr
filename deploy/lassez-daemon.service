@@ -1,0 +1,20 @@
+[Unit]
+Description=L'Assez — Daemon Go (veille RSS, IA Gemini, API studio)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/lassez/daemon
+EnvironmentFile=/opt/lassez/.env
+Environment=APP_ENV=production
+Environment=STUDIO_API_ADDR=127.0.0.1:4406
+ExecStart=/opt/lassez/daemon/bin/daemon
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

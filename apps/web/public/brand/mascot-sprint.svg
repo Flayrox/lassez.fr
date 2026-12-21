@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 132" width="144" height="132" fill="none" role="img" aria-label="L'Assez — Le Signe en Marche (sprint)">
+  <defs>
+    <clipPath id="mascot-sprint-eye">
+      <path d="M 48 27 L 78 36 L 77 48 L 54 48 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Constructivist speed slashes trailing behind -->
+  <path d="M 10 31 L 49 31 L 44 37 L 6 37 Z" fill="#FF1E00"/>
+  <path d="M 17 48 L 44 48 L 40 53 L 13 53 Z" fill="#0B0B0D"/>
+  <path d="M 8 65 L 38 65 L 34 70 L 4 70 Z" fill="#FF1E00"/>
+
+  <!-- Ground track rule & tight hovering shadow -->
+  <path d="M 18 119 L 130 119 L 127 123 L 15 123 Z" fill="#0B0B0D"/>
+  <ellipse cx="77" cy="115" rx="22" ry="2.8" fill="#0B0B0D" fill-opacity="0.14"/>
+
+  <g transform="translate(18 -3) rotate(18 60 70)">
+    <!-- Back articulated leg: explosive trailing knee kick -->
+    <g transform="translate(51 80) rotate(32)">
+      <path d="M -6.5 -6 L 7.5 -4 L 5.2 18 A 5.2 5.2 0 0 1 -5.2 18 Z" fill="#0B0B0D"/>
+      <g transform="translate(0 18) rotate(42)">
+        <path d="M -5.2 0 A 5.2 5.2 0 0 1 5.2 0 L 4.2 13.5 L 14.2 15.5 L 12.5 19.5 L -6.8 19.5 L -4.4 15.5 Z" fill="#0B0B0D"/>
+      </g>
+    </g>
+
+    <!-- Front articulated leg: high-knee drive -->
+    <g transform="translate(67 71) rotate(-52)">
+      <path d="M -7.5 -6 L 8.5 -5 L 5.6 22 A 5.6 5.6 0 0 1 -5.6 22 Z" fill="#0B0B0D"/>
+      <g transform="translate(0 22) rotate(46)">
+        <path d="M -5.6 0 A 5.6 5.6 0 0 1 5.6 0 L 4.6 17.5 L 15.5 20.2 L 13.8 25 L -7.2 25 L -4.8 19 Z" fill="#0B0B0D"/>
+      </g>
+    </g>
+
+    <!-- Under-body ink saddle/cuff -->
+    <path d="M 39 88 L 73 61 L 78 70 L 45 91 Z" fill="#0B0B0D"/>
+
+    <!-- Canonical apostrophe torso (#FF1E00) -->
+    <path d="M 38 15 L 82 15 L 82 59 L 38 93 L 51 64 L 38 64 Z" fill="#FF1E00"/>
+
+    <!-- Slanted paper eye cut-out with BLACK pupil (#0B0B0D) -->
+    <path d="M 48 27 L 78 36 L 77 48 L 54 48 Z" fill="#FAF9F6"/>
+    <g clip-path="url(#mascot-sprint-eye)">
+      <circle cx="70.2" cy="38.5" r="6.3" fill="#0B0B0D"/>
+      <circle cx="68.3" cy="36.3" r="1.45" fill="#FAF9F6"/>
+    </g>
+  </g>
+</svg>

@@ -273,7 +273,7 @@ func ProcessIncomingArticle(
 	inCooldown := hasThread && isFutureISO(matchedThread.CooldownUntil)
 
 	// Récupération des Top-5 souvenirs sémantiques publiés sur 90 jours.
-	memEntries, _ := client.GetMemoryWithEmbeddings(90, 2000)
+	memEntries, _ := client.GetMemoryWithEmbeddings(memWindowDays(resolver), 5000)
 	topMem := RankTopMemory(queryVec, queryText, memEntries, 5)
 
 	decisionModel := strings.TrimSpace(opts.DecisionModel)

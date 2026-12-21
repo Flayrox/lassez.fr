@@ -154,7 +154,7 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 	// souvenirs les plus proches de chaque dossier pour sortir contradictions/suites.
 	var memVectors []store.MemoryVectorEntry
 	if memEnabled(resolver) {
-		memVectors, err = client.GetMemoryWithEmbeddings(memWindowDays(resolver), 2000)
+		memVectors, err = client.GetMemoryWithEmbeddings(memWindowDays(resolver), 5000)
 		if err != nil {
 			log.Printf("[Node 4] ⚠️ Mémoire vectorielle illisible : %v", err)
 		}

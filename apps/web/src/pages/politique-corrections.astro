@@ -1,0 +1,74 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { getSiteSettings } from '@/lib/settings';
+
+const { legal } = await getSiteSettings();
+---
+
+<BaseLayout
+  title={`Politique de corrections | ${legal.siteName}`}
+  description={`Comment ${legal.siteName} corrige, précise et met à jour les articles après publication.`}
+>
+  <div class="max-w-[920px] mx-auto px-5 sm:px-8 pt-10 pb-20 space-y-10">
+    <header class="space-y-3 border-b-2 border-[#0B0B0D] pb-8">
+      <p class="text-xs font-bold text-[#C81700]">
+        Transparence
+      </p>
+      <h1 class="font-display font-black text-4xl sm:text-5xl leading-[0.98] tracking-[-0.035em] text-[#0B0B0D]">
+        Politique de corrections
+      </h1>
+      <p class="text-sm sm:text-base leading-relaxed text-[#45454B] max-w-[66ch]">
+        Règles de rectification, de mise à jour et de signalement d’erreur sur les articles publiés par {legal.siteName}.
+      </p>
+    </header>
+
+    <div class="divide-y divide-[#0B0B0D]/15 border-b border-[#0B0B0D]/15 lassez-prose">
+      <section class="py-8 space-y-2">
+        <h2>01 · Erreurs factuelles</h2>
+        <p>
+          Lorsqu’une erreur factuelle (nom, date, chiffre, citation, fonction ou contexte) est portée à notre attention et confirmée, l’article est corrigé sans délai. La modification n’est jamais effectuée en silence : une note de rectification datée précise ce qui a changé et pourquoi.
+        </p>
+        <p>
+          Les corrections de simple forme (faute de frappe, ponctuation, lien cassé) sont réalisées directement lorsqu’elles ne modifient pas le sens de la phrase.
+        </p>
+      </section>
+
+      <section class="py-8 space-y-2">
+        <h2>02 · Mises à jour et évolutions</h2>
+        <p>
+          Si un événement nouveau survient après publication (décision de justice, réaction officielle, publication d’un document), la rédaction peut compléter l’article. La date de dernière modification affichée dans la page et les métadonnées est alors actualisée.
+        </p>
+      </section>
+
+      <section class="py-8 space-y-2">
+        <h2>03 · Retrait d’un article</h2>
+        <p>
+          Un article publié reste en ligne par souci de transparence et d’archive. Un retrait complet n’est envisagé qu’en cas d’obligation légale, de risque grave pour une personne ou d’erreur fondamentale rendant le texte irrattrapable ; le cas échéant, une notice explicative est conservée.
+        </p>
+      </section>
+
+      <section class="py-8 space-y-2">
+        <h2>04 · Signaler une erreur</h2>
+        <p>
+          Vous pouvez nous signaler toute inexactitude en écrivant à{' '}
+          <a href={`mailto:${legal.editorialEmail}`} class="lassez-focus">
+            {legal.editorialEmail}
+          </a>
+          . Merci d’indiquer l’adresse de l’article concerné, le passage visé et, si possible, un élément ou une source permettant la vérification.
+        </p>
+      </section>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-3 pt-2">
+      <a href="/" class="lassez-btn lassez-btn-primary lassez-btn-sm">
+        Retour à la Une
+      </a>
+      <a
+        href={`mailto:${legal.editorialEmail}`}
+        class="lassez-btn lassez-btn-outline lassez-btn-sm"
+      >
+        Écrire à la rédaction
+      </a>
+    </div>
+  </div>
+</BaseLayout>

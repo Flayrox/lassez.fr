@@ -45,6 +45,7 @@ export const GET: APIRoute = async () => {
     <title>L&apos;Assez</title>
     <link>${escapeXml(siteUrl)}</link>
     <atom:link href="${escapeXml(feedUrl)}" rel="self" type="application/rss+xml" />
+    <atom:link rel="hub" href="https://pubsubhubbub.appspot.com/" />
     <description>Enquêtes, reportages et analyses indépendantes. L&apos;avenir est antifasciste.</description>
     <language>fr-fr</language>
     <lastBuildDate>${escapeXml(new Date().toUTCString())}</lastBuildDate>

@@ -364,8 +364,10 @@ func dispatchPublication(client *store.Client, resolver *config.Resolver, regist
 	}
 
 	var draft struct {
-		Headline string `json:"headline"`
-		Body     string `json:"body"`
+		Headline  string `json:"headline"`
+		Body      string `json:"body"`
+		URL       string `json:"url"`
+		PublicURL string `json:"publicUrl"`
 	}
 	if len(topic.FinalDraft) > 0 {
 		if err := json.Unmarshal(topic.FinalDraft, &draft); err != nil {
@@ -417,6 +419,21 @@ func dispatchPublication(client *store.Client, resolver *config.Resolver, regist
 		return err
 	}
 	log.Printf("[Node 6: Phase B] ✅ [%s] Message expédié pour le topic %s.", pub.Platform, topic.ID)
+
+	if strings.EqualFold(pub.Platform, "QOE") {
+		publicURL := strings.TrimSpace(draft.PublicURL)
+		if publicURL == "" {
+			publicURL = strings.TrimSpace(draft.URL)
+		}
+		if publicURL != "" {
+			go func(u string) {
+				defer func() { _ = recover() }()
+				notifyCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+				defer cancel()
+				publish.NotifySearchEcosystem(notifyCtx, []string{u})
+			}(publicURL)
+		}
+	}
 
 	if topicID, ok := pub.TopicID(); ok {
 		remaining, err := client.CountPendingPublications(topicID)

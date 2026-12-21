@@ -31,12 +31,12 @@ export const GET: APIRoute = async () => {
   const seen = new Set<string>();
   const entries: string[] = [];
 
-  const addUrl = (loc: string, changefreq: 'daily' | 'weekly', lastmod?: string | null) => {
+  const addUrl = (loc: string, lastmod?: string | null) => {
     if (seen.has(loc)) return;
     seen.add(loc);
     const modTag = lastmod ? `<lastmod>${lastmod}</lastmod>` : '';
     entries.push(
-      `  <url><loc>${escapeXml(loc)}</loc>${modTag}<changefreq>${changefreq}</changefreq></url>`
+      `  <url><loc>${escapeXml(loc)}</loc>${modTag}</url>`
     );
   };
 
@@ -48,27 +48,31 @@ export const GET: APIRoute = async () => {
     '/comprendre',
     '/soutenir',
     '/a-propos',
+    '/charte-editoriale',
+    '/politique-corrections',
+    '/methodologie-verification',
+    '/financement-independance',
     '/mentions-legales',
     '/plan-du-site',
   ];
 
   for (const p of staticPaths) {
-    addUrl(`${siteUrl}${p}`, 'daily');
+    addUrl(`${siteUrl}${p}`);
   }
 
   for (const e of elections) {
     if (e.displayed && e.inSitemap) {
-      addUrl(`${siteUrl}/elections/${e.slug}`, 'daily');
+      addUrl(`${siteUrl}/elections/${e.slug}`);
     }
   }
 
   for (const c of filterPublicCategories(categories)) {
-    addUrl(`${siteUrl}/${c.slug}`, 'daily');
+    addUrl(`${siteUrl}/${c.slug}`);
   }
 
   for (const p of postsRes.docs) {
     const lastmod = toSafeDateOnly(p.updatedAt || p.publishedAt || p.createdAt);
-    addUrl(`${siteUrl}${getArticleUrl(p)}`, 'weekly', lastmod);
+    addUrl(`${siteUrl}${getArticleUrl(p)}`, lastmod);
   }
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>

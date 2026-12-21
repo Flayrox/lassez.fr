@@ -37,9 +37,21 @@ const description = post.excerpt || "Enquête publiée sur L'Assez.";
 const publishedTime = post.publishedAt || post.createdAt;
 const modifiedTime = post.updatedAt || publishedTime;
 
+const webPageLd = {
+  '@type': 'WebPage',
+  '@id': `${pageUrl}#webpage`,
+  url: pageUrl,
+  name: post.title,
+  description,
+  inLanguage: 'fr-FR',
+  isPartOf: { '@id': `${siteUrl}/#website` },
+  breadcrumb: { '@id': `${pageUrl}#breadcrumb` },
+  mainEntity: { '@id': `${pageUrl}#article` },
+};
+
 const breadcrumbLd = {
-  '@context': 'https://schema.org',
   '@type': 'BreadcrumbList',
+  '@id': `${pageUrl}#breadcrumb`,
   itemListElement: [
     { '@type': 'ListItem', position: 1, name: 'À la une', item: siteUrl },
     { '@type': 'ListItem', position: 2, name: catLabel, item: `${siteUrl}/${category}` },
@@ -48,11 +60,10 @@ const breadcrumbLd = {
 };
 
 const articleLd = {
-  '@context': 'https://schema.org',
   '@type': 'NewsArticle',
+  '@id': `${pageUrl}#article`,
   mainEntityOfPage: {
-    '@type': 'WebPage',
-    '@id': pageUrl,
+    '@id': `${pageUrl}#webpage`,
   },
   url: pageUrl,
   headline: post.title,
@@ -61,21 +72,14 @@ const articleLd = {
   dateModified: modifiedTime,
   articleSection: catLabel,
   inLanguage: 'fr-FR',
-  isAccessibleForFree: !post.isPremium,
+  isAccessibleForFree: true,
   author: [
     authorName === 'La rédaction'
-      ? { '@type': 'Organization', name: "L'Assez — La rédaction", url: siteUrl }
+      ? { '@type': 'Organization', name: "L'Assez, La rédaction", url: siteUrl }
       : { '@type': 'Person', name: authorName },
   ],
   publisher: {
-    '@type': 'Organization',
-    name: "L'Assez",
-    logo: {
-      '@type': 'ImageObject',
-      url: `${siteUrl}/icon-512.png`,
-      width: 512,
-      height: 512,
-    },
+    '@id': 'https://lassez.fr/#organization',
   },
   description,
 };
@@ -91,7 +95,7 @@ const articleLd = {
   publishedTime={publishedTime}
   modifiedTime={modifiedTime}
   articleSection={catLabel}
-  extraJsonLd={[breadcrumbLd, articleLd]}
+  extraJsonLd={[webPageLd, breadcrumbLd, articleLd]}
 >
   <SiteArticleIsland
     client:load

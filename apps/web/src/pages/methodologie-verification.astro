@@ -1,0 +1,71 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { getSiteSettings } from '@/lib/settings';
+
+const { legal } = await getSiteSettings();
+---
+
+<BaseLayout
+  title={`Méthodologie de vérification | ${legal.siteName}`}
+  description={`Comment ${legal.siteName} collecte, recoupe et vérifie ses sources avant publication.`}
+>
+  <div class="max-w-[920px] mx-auto px-5 sm:px-8 pt-10 pb-20 space-y-10">
+    <header class="space-y-3 border-b-2 border-[#0B0B0D] pb-8">
+      <p class="text-xs font-bold text-[#C81700]">
+        Transparence
+      </p>
+      <h1 class="font-display font-black text-4xl sm:text-5xl leading-[0.98] tracking-[-0.035em] text-[#0B0B0D]">
+        Méthodologie de vérification
+      </h1>
+      <p class="text-sm sm:text-base leading-relaxed text-[#45454B] max-w-[66ch]">
+        Les étapes de documentation, de recoupement et de relecture suivies par {legal.siteName} avant toute mise en ligne.
+      </p>
+    </header>
+
+    <div class="divide-y divide-[#0B0B0D]/15 border-b border-[#0B0B0D]/15 lassez-prose">
+      <section class="py-8 space-y-2">
+        <h2>01 · Sources primaires et citations</h2>
+        <p>
+          La rédaction privilégie l’accès direct aux documents primaires : décisions administratives ou judiciaires, budgets, comptes rendus publics, textes législatifs, rapports scientifiques et entretiens directs. Les données reprises d’autres médias ou d’organismes tiers sont attribuées explicitement.
+        </p>
+      </section>
+
+      <section class="py-8 space-y-2">
+        <h2>02 · Recoupement des faits</h2>
+        <p>
+          Toute information sensible ou contestable est recoupée par au moins deux sources indépendantes, ou appuyée par un document vérifiable. Lorsque subsiste une incertitude, celle-ci est formulée clairement dans le texte plutôt que masquée derrière une formule affirmative.
+        </p>
+      </section>
+
+      <section class="py-8 space-y-2">
+        <h2>03 · Contradictoire et relecture</h2>
+        <p>
+          Avant publication d’une enquête, les personnes ou institutions directement mises en cause sont contactées afin d’apporter leurs éléments de contexte ou de réponse. Les textes sont relus avant mise en ligne pour contrôler les dates, chiffres, intitulés, liens et notes de bas de page.
+        </p>
+      </section>
+
+      <section class="py-8 space-y-2">
+        <h2>04 · Notes, archives et suivi</h2>
+        <p>
+          Lorsque le sujet le justifie, les articles renvoient vers les sources consultées sous forme de liens ou de notes. Si un lecteur apporte après publication un document nouveau ou une contradiction fondée, la rédaction applique sa{' '}
+          <a href="/politique-corrections" class="lassez-focus">
+            politique de corrections
+          </a>
+          .
+        </p>
+      </section>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-3 pt-2">
+      <a href="/" class="lassez-btn lassez-btn-primary lassez-btn-sm">
+        Retour à la Une
+      </a>
+      <a
+        href={`mailto:${legal.editorialEmail}`}
+        class="lassez-btn lassez-btn-outline lassez-btn-sm"
+      >
+        Écrire à la rédaction
+      </a>
+    </div>
+  </div>
+</BaseLayout>

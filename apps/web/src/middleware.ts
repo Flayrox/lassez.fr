@@ -16,6 +16,17 @@ const BYPASS_PREFIXES = [
 
 const STATIC_EXT_RE = /\.(?:png|jpe?g|webp|gif|svg|ico|woff2?|ttf|eot|css|js|mjs|map|xml|txt)$/i;
 
+const INDEXNOW_KEY_RE = /^[a-zA-Z0-9-]{8,128}$/;
+
+function getIndexNowKey(): string | null {
+  const raw = (
+    (typeof process !== 'undefined' && process.env?.INDEXNOW_KEY) ||
+    import.meta.env.INDEXNOW_KEY ||
+    ''
+  ).trim();
+  return INDEXNOW_KEY_RE.test(raw) ? raw : null;
+}
+
 const SERVICE_PATHS: Record<string, string[]> = {
   search: ['/search', '/api/posts'],
   soutenir: ['/soutenir'],
@@ -50,6 +61,19 @@ function isBlockedByGranularFlag(
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;
+  const indexNowKey = getIndexNowKey();
+  if (indexNowKey && pathname === `/${indexNowKey}.txt`) {
+    const headers = new Headers({
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Cache-Control': 'public, s-maxage=3600',
+    });
+    applySecurityHeaders(headers);
+    return new Response(indexNowKey, {
+      status: 200,
+      headers,
+    });
+  }
+
   const shouldBypass =
     BYPASS_PREFIXES.some((prefix) => pathname.startsWith(prefix)) ||
     STATIC_EXT_RE.test(pathname);
@@ -99,6 +123,20 @@ export const onRequest = defineMiddleware(async (context, next) => {
     response.headers.set(
       'Cache-Control',
       'public, s-maxage=60, stale-while-revalidate=300'
+    );
+  }
+
+  const isPublicIndexableHtml =
+    isHtmlGet &&
+    pathname !== '/404' &&
+    !pathname.startsWith('/404/') &&
+    pathname !== '/kit' &&
+    !pathname.startsWith('/kit/');
+
+  if (isPublicIndexableHtml && !response.headers.has('X-Robots-Tag')) {
+    response.headers.set(
+      'X-Robots-Tag',
+      'max-image-preview:large, max-snippet:-1, max-video-preview:-1'
     );
   }
 

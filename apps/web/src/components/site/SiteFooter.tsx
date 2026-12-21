@@ -164,6 +164,38 @@ export function SiteFooter({
               </li>
               <li>
                 <a
+                  href="/charte-editoriale"
+                  className="text-white/80 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
+                >
+                  Charte éditoriale
+                </a>
+              </li>
+              <li>
+                <a
+                  href="/politique-corrections"
+                  className="text-white/80 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
+                >
+                  Corrections
+                </a>
+              </li>
+              <li>
+                <a
+                  href="/methodologie-verification"
+                  className="text-white/80 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
+                >
+                  Vérification
+                </a>
+              </li>
+              <li>
+                <a
+                  href="/financement-independance"
+                  className="text-white/80 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
+                >
+                  Financement
+                </a>
+              </li>
+              <li>
+                <a
                   href="/mentions-legales"
                   className="text-white/80 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
                 >

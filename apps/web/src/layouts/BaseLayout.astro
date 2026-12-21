@@ -60,11 +60,11 @@ const [categories, latestActus] = minimalLayout
 const serializeJsonLd = (data: unknown): string =>
   JSON.stringify(data).replace(/</g, '\\u003c');
 
-const orgJsonLd = {
-  '@context': 'https://schema.org',
-  '@type': 'Organization',
+const orgNode: Record<string, unknown> = {
+  '@type': 'NewsMediaOrganization',
+  '@id': 'https://lassez.fr/#organization',
   name: "L'Assez",
-  url: 'https://lassez.fr',
+  url: 'https://lassez.fr/',
   logo: {
     '@type': 'ImageObject',
     url: 'https://lassez.fr/icon-512.png',
@@ -75,22 +75,38 @@ const orgJsonLd = {
     ? { sameAs: activeSocials.map((s) => s.url) }
     : {}),
   slogan: "L'avenir est antifasciste.",
-  publishingPrinciples: 'https://lassez.fr/a-propos',
+  publishingPrinciples: 'https://lassez.fr/charte-editoriale',
+  ethicsPolicy: 'https://lassez.fr/charte-editoriale#deontologie',
+  correctionsPolicy: 'https://lassez.fr/politique-corrections',
+  verificationFactCheckingPolicy: 'https://lassez.fr/methodologie-verification',
+  masthead: 'https://lassez.fr/a-propos',
+  ownershipFundingInfo: 'https://lassez.fr/financement-independance',
   description:
     "Journal indépendant d'enquêtes et d'actualité. L'avenir est antifasciste.",
 };
 
-const websiteJsonLd = {
-  '@context': 'https://schema.org',
+const websiteNode: Record<string, unknown> = {
   '@type': 'WebSite',
+  '@id': 'https://lassez.fr/#website',
   name: "L'Assez",
-  url: 'https://lassez.fr',
+  url: 'https://lassez.fr/',
   inLanguage: 'fr-FR',
+  publisher: { '@id': 'https://lassez.fr/#organization' },
   potentialAction: {
     '@type': 'SearchAction',
     target: 'https://lassez.fr/search?q={search_term_string}',
     'query-input': 'required name=search_term_string',
   },
+};
+
+const normalizedExtraNodes = extraJsonLd.map((node) => {
+  const { '@context': _context, ...rest } = node;
+  return rest;
+});
+
+const jsonLdGraph = {
+  '@context': 'https://schema.org',
+  '@graph': [orgNode, websiteNode, ...normalizedExtraNodes],
 };
 ---
 
@@ -126,7 +142,14 @@ const websiteJsonLd = {
       title="L'Assez · Flux RSS"
       href="https://lassez.fr/rss.xml"
     />
-    {noindex && <meta name="robots" content="noindex, nofollow" />}
+    {noindex ? (
+      <meta name="robots" content="noindex, nofollow" />
+    ) : (
+      <meta
+        name="robots"
+        content="max-image-preview:large, max-snippet:-1, max-video-preview:-1"
+      />
+    )}
     <meta property="og:site_name" content="L'Assez" />
     <meta property="og:locale" content="fr_FR" />
     <meta property="og:type" content={ogType} />
@@ -152,15 +175,8 @@ const websiteJsonLd = {
     <meta name="twitter:image" content={resolvedOgImage} />
     <script
       type="application/ld+json"
-      set:html={serializeJsonLd(orgJsonLd)}
+      set:html={serializeJsonLd(jsonLdGraph)}
     />
-    <script
-      type="application/ld+json"
-      set:html={serializeJsonLd(websiteJsonLd)}
-    />
-    {extraJsonLd.map((ld) => (
-      <script type="application/ld+json" set:html={serializeJsonLd(ld)} />
-    ))}
     <style is:global>
       ::view-transition-old(root),
       ::view-transition-new(root) {

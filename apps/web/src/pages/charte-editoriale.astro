@@ -1,0 +1,87 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { getSiteSettings } from '@/lib/settings';
+
+const { legal } = await getSiteSettings();
+---
+
+<BaseLayout
+  title={`Charte éditoriale | ${legal.siteName}`}
+  description={`Principes de publication, ligne éditoriale et engagements déontologiques de ${legal.siteName}.`}
+>
+  <div class="max-w-[920px] mx-auto px-5 sm:px-8 pt-10 pb-20 space-y-10">
+    <header class="space-y-3 border-b-2 border-[#0B0B0D] pb-8">
+      <p class="text-xs font-bold text-[#C81700]">
+        Transparence
+      </p>
+      <h1 class="font-display font-black text-4xl sm:text-5xl leading-[0.98] tracking-[-0.035em] text-[#0B0B0D]">
+        Charte éditoriale
+      </h1>
+      <p class="text-sm sm:text-base leading-relaxed text-[#45454B] max-w-[66ch]">
+        Les principes qui encadrent les choix de sujets, le travail d’enquête et la déontologie de {legal.siteName}.
+      </p>
+    </header>
+
+    <div class="divide-y divide-[#0B0B0D]/15 border-b border-[#0B0B0D]/15 lassez-prose">
+      <section class="py-8 space-y-2">
+        <h2>01 · Ligne et objet du journal</h2>
+        <p>
+          {legal.siteName} publie des enquêtes, des reportages et des analyses consacrés à la politique, à l’écologie, à l’éducation, à l’économie et aux questions sociales. La rédaction assume un point de vue antifasciste et attentif aux rapports de force, sans confondre engagement assumé et arrangement avec les faits.
+        </p>
+        <p>
+          Chaque article distingue clairement le récit factuel, les citations attribuées, les sources documentaires et l’analyse éditoriale.
+        </p>
+      </section>
+
+      <section id="deontologie" class="py-8 space-y-2 scroll-mt-24">
+        <h2>02 · Déontologie et conflits d’intérêts</h2>
+        <p>
+          Les membres de la rédaction déclarent tout lien personnel, financier ou militant susceptible d’influencer le traitement d’un sujet. Lorsqu’un lien existe et qu’il ne justifie pas un retrait, il est mentionné de manière explicite dans l’article.
+        </p>
+        <p>
+          Aucun contenu n’est publié en échange d’une rémunération, d’un avantage matériel ou d’une contrepartie publicitaire. La rédaction ne pratique pas le publi-rédactionnel.
+        </p>
+      </section>
+
+      <section class="py-8 space-y-2">
+        <h2>03 · Protection des sources et droit de réponse</h2>
+        <p>
+          L’anonymat d’une source n’est accordé que lorsque sa sécurité, son emploi ou sa vie privée l’exigent, et lorsque l’information est recoupée par ailleurs. Le lecteur est informé de la nature générale de la source sans qu’elle soit exposée.
+        </p>
+        <p>
+          Toute personne ou organisation mise en cause de façon substantielle dans une enquête est sollicitée avant publication afin de pouvoir répondre aux éléments la concernant. Les droits de réponse reçus après parution sont examinés conformément au droit français.
+        </p>
+      </section>
+
+      <section class="py-8 space-y-2">
+        <h2>04 · Signatures et responsabilité</h2>
+        <p>
+          Les articles sont signés du nom de leur auteur ou de « La rédaction » lorsqu’ils résultent d’un travail collectif. La direction éditoriale assume la responsabilité des choix de publication et des suites données aux signalements des lecteurs.
+        </p>
+        <p>
+          Pour consulter le détail de nos procédures, vous pouvez lire notre{' '}
+          <a href="/methodologie-verification" class="lassez-focus">
+            méthodologie de vérification
+          </a>{' '}
+          et notre{' '}
+          <a href="/politique-corrections" class="lassez-focus">
+            politique de corrections
+          </a>
+          .
+        </p>
+      </section>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-3 pt-2">
+      <a href="/" class="lassez-btn lassez-btn-primary lassez-btn-sm">
+        Retour à la Une
+      </a>
+      <a
+        href={`mailto:${legal.editorialEmail}`}
+        class="lassez-btn lassez-btn-outline lassez-btn-sm"
+      >
+        Écrire à la rédaction
+      </a>
+    </div>
+  </div>
+</BaseLayout>

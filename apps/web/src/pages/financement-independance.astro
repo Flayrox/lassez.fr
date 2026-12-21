@@ -1,0 +1,86 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { getSiteSettings } from '@/lib/settings';
+
+const { legal } = await getSiteSettings();
+---
+
+<BaseLayout
+  title={`Financement et indépendance | ${legal.siteName}`}
+  description={`Ressources, absence de publicité et structure de financement de ${legal.siteName}.`}
+>
+  <div class="max-w-[920px] mx-auto px-5 sm:px-8 pt-10 pb-20 space-y-10">
+    <header class="space-y-3 border-b-2 border-[#0B0B0D] pb-8">
+      <p class="text-xs font-bold text-[#C81700]">
+        Transparence
+      </p>
+      <h1 class="font-display font-black text-4xl sm:text-5xl leading-[0.98] tracking-[-0.035em] text-[#0B0B0D]">
+        Financement et indépendance
+      </h1>
+      <p class="text-sm sm:text-base leading-relaxed text-[#45454B] max-w-[66ch]">
+        Informations sur la façon dont {legal.siteName} finance son activité et garantit l’autonomie de ses choix éditoriaux.
+      </p>
+    </header>
+
+    <div class="divide-y divide-[#0B0B0D]/15 border-b border-[#0B0B0D]/15 lassez-prose">
+      <section class="py-8 space-y-2">
+        <h2>01 · Modèle de ressources</h2>
+        <p>
+          {legal.siteName} repose sur le soutien volontaire de ses lectrices et lecteurs. Ce modèle permet de garder les articles consultables sans mur payant et de financer le temps de reportage, de documentation et de maintenance technique.
+        </p>
+      </section>
+
+      <section class="py-8 space-y-2">
+        <h2>02 · Absence de publicité et d’ingérence</h2>
+        <p>
+          Le journal n’accueille ni bannières publicitaires, ni contenus sponsorisés, ni traceurs commerciaux. Il ne reçoit aucun financement d’acteurs industriels ou de partis politiques.
+        </p>
+        <p>
+          Les dons et soutiens ne donnent droit à aucun regard préalable sur les enquêtes, à aucun droit de veto sur un sujet et à aucun traitement préférentiel.
+        </p>
+      </section>
+
+      <section class="py-8 space-y-2">
+        <h2>03 · Gouvernance et informations légales</h2>
+        <p>
+          Les éléments d’identification administrative et d’hébergement disponibles figurent sur la page{' '}
+          <a href="/mentions-legales" class="lassez-focus">
+            Mentions légales
+          </a>
+          . Les principes de fonctionnement de la rédaction sont détaillés dans la{' '}
+          <a href="/charte-editoriale" class="lassez-focus">
+            charte éditoriale
+          </a>
+          .
+        </p>
+      </section>
+
+      <section class="py-8 space-y-2">
+        <h2>04 · Soutenir le journal</h2>
+        <p>
+          Pour contribuer au fonctionnement de {legal.siteName}, rendez-vous sur la page{' '}
+          <a href="/soutenir" class="lassez-focus">
+            Soutenir L’Assez
+          </a>
+          . Pour toute question relative au financement, écrivez à{' '}
+          <a href={`mailto:${legal.editorialEmail}`} class="lassez-focus">
+            {legal.editorialEmail}
+          </a>
+          .
+        </p>
+      </section>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-3 pt-2">
+      <a href="/" class="lassez-btn lassez-btn-primary lassez-btn-sm">
+        Retour à la Une
+      </a>
+      <a
+        href={`mailto:${legal.editorialEmail}`}
+        class="lassez-btn lassez-btn-outline lassez-btn-sm"
+      >
+        Écrire à la rédaction
+      </a>
+    </div>
+  </div>
+</BaseLayout>

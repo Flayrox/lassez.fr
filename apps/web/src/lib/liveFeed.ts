@@ -187,10 +187,24 @@ function normalizeLiveItem(raw: unknown, index: number): LiveFeedItem | null {
   };
 }
 
-export async function getLiveFeed(limit = 6): Promise<LiveFeedItem[]> {
+export interface LiveFeedOptions {
+  sort?: 'recent' | 'important';
+  type?: 'all' | 'alerte' | 'flash';
+  days?: 7 | 14 | 30;
+}
+
+export async function getLiveFeed(limit = 6, opts: LiveFeedOptions = {}): Promise<LiveFeedItem[]> {
   const safeLimit = Math.max(1, Math.min(100, Math.floor(limit)));
   const baseUrl = resolveDaemonBaseUrl();
-  const endpoint = `${baseUrl}/api/site/live-feed?limit=${safeLimit}`;
+  const params = new URLSearchParams({ limit: String(safeLimit) });
+  if (opts.sort === 'important') {
+    params.set('sort', 'important');
+    if (opts.days) params.set('days', String(opts.days));
+  }
+  if (opts.type === 'alerte' || opts.type === 'flash') {
+    params.set('type', opts.type);
+  }
+  const endpoint = `${baseUrl}/api/site/live-feed?${params.toString()}`;
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);

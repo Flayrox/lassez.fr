@@ -159,11 +159,48 @@ func toLiveFeedItem(sig store.Signal) (LiveFeedItem, bool) {
 	}, true
 }
 
+func parseSignalTime(raw string) (time.Time, bool) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return time.Time{}, false
+	}
+	for _, layout := range []string{
+		time.RFC3339Nano,
+		time.RFC3339,
+		"2006-01-02 15:04:05",
+		"2006-01-02T15:04:05",
+	} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t.UTC(), true
+		}
+	}
+	return time.Time{}, false
+}
+
+// importanceRank calcule un rang interne de gravité/pertinence sans jamais
+// exposer de score brut dans la réponse publique JSON.
+func importanceRank(sig store.Signal, item LiveFeedItem) float64 {
+	rank := sig.TriageScore
+	if strings.EqualFold(strings.TrimSpace(item.Taxonomy), "ALERTE") {
+		rank += 8
+	}
+	extraSources := item.SourceCount - 1
+	if extraSources > 4 {
+		extraSources = 4
+	}
+	if extraSources > 0 {
+		rank += float64(extraSources) * 3
+	}
+	return rank
+}
+
 // GET /api/site/live-feed — flux public lecture seule des derniers signaux
 // validés ou publiés (QUEUED, PUBLISHED), sans DRAFTED ni données internes.
+// Paramètres : ?limit=1..40&sort=recent|important&type=all|alerte|flash&days=7|14|30
 func (srv *Server) getLiveFeed(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
 	limit := 12
-	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
+	if raw := strings.TrimSpace(q.Get("limit")); raw != "" {
 		if n, err := strconv.Atoi(raw); err == nil {
 			limit = n
 		}
@@ -172,6 +209,21 @@ func (srv *Server) getLiveFeed(w http.ResponseWriter, r *http.Request) {
 		limit = 1
 	} else if limit > 40 {
 		limit = 40
+	}
+
+	sortMode := strings.ToLower(strings.TrimSpace(q.Get("sort")))
+	if sortMode != "important" {
+		sortMode = "recent"
+	}
+	typeFilter := strings.ToUpper(strings.TrimSpace(q.Get("type")))
+	if typeFilter != "ALERTE" && typeFilter != "FLASH" {
+		typeFilter = ""
+	}
+	days := 14
+	if rawDays := strings.TrimSpace(q.Get("days")); rawDays != "" {
+		if d, err := strconv.Atoi(rawDays); err == nil && (d == 7 || d == 14 || d == 30) {
+			days = d
+		}
 	}
 
 	items := make([]LiveFeedItem, 0, limit)
@@ -183,7 +235,16 @@ func (srv *Server) getLiveFeed(w http.ResponseWriter, r *http.Request) {
 
 	statuses := []string{"QUEUED", "PUBLISHED"}
 	seen := make(map[store.ID]struct{}, 64)
-	collected := make([]store.Signal, 0, 64)
+	type rankedItem struct {
+		sig  store.Signal
+		item LiveFeedItem
+		rank float64
+		ts   time.Time
+		id   int64
+	}
+	candidates := make([]rankedItem, 0, 64)
+	cutoff := time.Now().UTC().AddDate(0, 0, -days)
+
 	for _, st := range statuses {
 		sigs, err := srv.Client.GetSignalsByStatus(st)
 		if err != nil {
@@ -194,27 +255,43 @@ func (srv *Server) getLiveFeed(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			seen[sig.ID] = struct{}{}
-			collected = append(collected, sig)
+			item, ok := toLiveFeedItem(sig)
+			if !ok {
+				continue
+			}
+			if typeFilter != "" && !strings.EqualFold(strings.TrimSpace(item.Taxonomy), typeFilter) {
+				continue
+			}
+			ts, hasTS := parseSignalTime(item.PublishedAt)
+			if sortMode == "important" && hasTS && ts.Before(cutoff) {
+				continue
+			}
+			idNum, _ := strconv.ParseInt(string(sig.ID), 10, 64)
+			candidates = append(candidates, rankedItem{
+				sig:  sig,
+				item: item,
+				rank: importanceRank(sig, item),
+				ts:   ts,
+				id:   idNum,
+			})
 		}
 	}
 
-	// Tri du plus récent au plus ancien (ID numérique décroissant, puis createdAt).
-	sort.SliceStable(collected, func(i, j int) bool {
-		idI, errI := strconv.ParseInt(string(collected[i].ID), 10, 64)
-		idJ, errJ := strconv.ParseInt(string(collected[j].ID), 10, 64)
-		if errI == nil && errJ == nil && idI != idJ {
-			return idI > idJ
+	sort.SliceStable(candidates, func(i, j int) bool {
+		if sortMode == "important" && candidates[i].rank != candidates[j].rank {
+			return candidates[i].rank > candidates[j].rank
 		}
-		return collected[i].CreatedAt > collected[j].CreatedAt
+		if candidates[i].id != candidates[j].id {
+			return candidates[i].id > candidates[j].id
+		}
+		return candidates[i].sig.CreatedAt > candidates[j].sig.CreatedAt
 	})
 
-	for _, sig := range collected {
+	for _, c := range candidates {
 		if len(items) >= limit {
 			break
 		}
-		if item, ok := toLiveFeedItem(sig); ok {
-			items = append(items, item)
-		}
+		items = append(items, c.item)
 	}
 
 	w.Header().Set("Cache-Control", "public, max-age=15")

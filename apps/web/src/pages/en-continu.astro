@@ -6,7 +6,26 @@ import {
   getLiveFeed,
 } from '@/lib/liveFeed';
 
-const liveItems = await getLiveFeed(30);
+const rawTri = Astro.url.searchParams.get('tri')?.toLowerCase();
+const sortMode: 'recent' | 'important' = rawTri === 'important' ? 'important' : 'recent';
+
+const rawType = Astro.url.searchParams.get('type')?.toLowerCase();
+const typeFilter: 'all' | 'alerte' | 'flash' =
+  rawType === 'alerte' ? 'alerte' : rawType === 'flash' ? 'flash' : 'all';
+
+const liveItems = await getLiveFeed(30, {
+  sort: sortMode,
+  type: typeFilter,
+  days: sortMode === 'important' ? 14 : undefined,
+});
+
+function buildWireHref(nextTri: 'recent' | 'important', nextType: 'all' | 'alerte' | 'flash'): string {
+  const params = new URLSearchParams();
+  if (nextTri === 'important') params.set('tri', 'important');
+  if (nextType !== 'all') params.set('type', nextType);
+  const qs = params.toString();
+  return qs ? `/en-continu?${qs}` : '/en-continu';
+}
 
 const pageLd = {
   '@context': 'https://schema.org',
@@ -35,8 +54,56 @@ const pageLd = {
         En continu
       </h1>
       <p class="text-sm sm:text-base text-[#45454B] max-w-2xl leading-relaxed">
-        Dépêches, recoupements et signaux suivis par la rédaction au fil de la journée.
+        {sortMode === 'important'
+          ? 'Les faits les plus marquants des 14 derniers jours, classés par gravité et recoupements.'
+          : 'Dépêches, recoupements et signaux suivis par la rédaction au fil de la journée.'}
       </p>
+
+      <nav
+        aria-label="Tri et filtre du fil en continu"
+        class="pt-3 flex flex-wrap items-center justify-between gap-4"
+      >
+        <div class="flex flex-wrap items-center gap-2">
+          <a
+            href={buildWireHref('recent', typeFilter)}
+            aria-current={sortMode === 'recent' ? 'page' : undefined}
+            class="lassez-filter-tab"
+          >
+            Récents
+          </a>
+          <a
+            href={buildWireHref('important', typeFilter)}
+            aria-current={sortMode === 'important' ? 'page' : undefined}
+            class="lassez-filter-tab"
+          >
+            Les plus importants
+          </a>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <a
+            href={buildWireHref(sortMode, 'all')}
+            aria-current={typeFilter === 'all' ? 'page' : undefined}
+            class="lassez-filter-tab"
+          >
+            Tout
+          </a>
+          <a
+            href={buildWireHref(sortMode, 'alerte')}
+            aria-current={typeFilter === 'alerte' ? 'page' : undefined}
+            class="lassez-filter-tab"
+          >
+            Alertes
+          </a>
+          <a
+            href={buildWireHref(sortMode, 'flash')}
+            aria-current={typeFilter === 'flash' ? 'page' : undefined}
+            class="lassez-filter-tab"
+          >
+            Flash
+          </a>
+        </div>
+      </nav>
     </header>
 
     {liveItems.length > 0 ? (

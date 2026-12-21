@@ -256,20 +256,39 @@
           </div>
           <div class="flex items-center justify-between gap-4 py-2.5">
             <div>
-              <p class="font-medium">Mode de veille</p>
-              <p class="text-[11px] text-muted-foreground">Par défaut : surveillance continue toutes les 60s</p>
+              <p class="font-medium">Pause nocturne</p>
+              <p class="text-[11px] text-muted-foreground">Met en attente les posts la nuit (heure de Paris) ; tout part au matin espacé de 5 min</p>
             </div>
-            <Select
-              :model-value="store.planning.mode"
-              @update:model-value="(v) => setScheduleMode(String(v ?? 'pulse'))"
-            >
-              <SelectTrigger size="sm" class="h-7 w-52"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="pulse">Veille continue 60s (recommandé)</SelectItem>
-                <SelectItem value="calendar">Créneaux fixes uniquement</SelectItem>
-                <SelectItem value="hybrid">Hybride (continue + créneaux)</SelectItem>
-              </SelectContent>
-            </Select>
+            <Switch
+              :model-value="store.partage.quietHoursEnabled"
+              @update:model-value="(v: boolean) => { store.partage.quietHoursEnabled = v; store.markDirty() }"
+            />
+          </div>
+          <div v-if="store.partage.quietHoursEnabled" class="flex items-center justify-between gap-4 py-2.5">
+            <div>
+              <p class="font-medium">Plage de nuit</p>
+              <p class="text-[11px] text-muted-foreground">Ex. 0 h à 8 h : en dehors de cette plage, publication immédiate</p>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <Input
+                type="number"
+                min="0"
+                max="23"
+                class="h-7 w-16 text-right text-xs"
+                :model-value="store.partage.quietHoursStart"
+                @update:model-value="(v) => { store.partage.quietHoursStart = clampNum(v, 0, 23); store.markDirty() }"
+              />
+              <span class="text-muted-foreground">h →</span>
+              <Input
+                type="number"
+                min="0"
+                max="23"
+                class="h-7 w-16 text-right text-xs"
+                :model-value="store.partage.quietHoursEnd"
+                @update:model-value="(v) => { store.partage.quietHoursEnd = clampNum(v, 0, 23); store.markDirty() }"
+              />
+              <span class="text-muted-foreground">h</span>
+            </div>
           </div>
           <div class="flex items-center justify-between gap-4 py-2.5">
             <div>
@@ -862,14 +881,6 @@ const pipes = usePipelinesStore()
 const activeTab = ref<SettingsTab>('collecte')
 
 const activePipeline = computed(() => store.activePipeline ?? store.pipelines[0] ?? null)
-
-function setScheduleMode(mode: string) {
-  if (mode !== 'pulse' && mode !== 'calendar' && mode !== 'hybrid') return
-  store.planning.mode = mode
-  const p = activePipeline.value
-  if (p && pipes.schedules[p.id]) pipes.schedules[p.id].mode = mode
-  store.markDirty()
-}
 
 function setScheduleOffset(minutes: number) {
   if (Number.isNaN(minutes) || minutes < 0) return

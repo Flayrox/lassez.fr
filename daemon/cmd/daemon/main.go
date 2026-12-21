@@ -1,9 +1,9 @@
 // Command daemon is the Go rewrite of the pipeline automation daemon.
 //
-// It replaces radar_lassez/ (TypeScript). Two autonomous loops mirror the TS
-// daemon.ts: the main pipeline cycle runs the active nodes from the
-// pipelineGraphJson graph on a schedule (pulse / calendar / hybrid), and the
-// publisher loop checks due publications every 2 minutes.
+// It replaces radar_lassez/ (TypeScript). The main pipeline loop runs the
+// active nodes continuously (polling interval, default 60s), the publisher loop
+// checks due publications every 2 minutes, and an optional weeklyannex loop
+// fires only if extra weeklySlots are configured.
 //
 // Multi-pipeline : le registre daemon/config/pipelines.yaml déclare plusieurs
 // instances (chacune avec sa config YAML, sa base SQLite, son port API et son
@@ -39,8 +39,8 @@ import (
 	"github.com/Flayrox/lassez.fr/daemon/internal/logger"
 	"github.com/Flayrox/lassez.fr/daemon/internal/nodes"
 	"github.com/Flayrox/lassez.fr/daemon/internal/pipeline"
-	"github.com/Flayrox/lassez.fr/daemon/internal/scheduler"
 	"github.com/Flayrox/lassez.fr/daemon/internal/store"
+	"github.com/Flayrox/lassez.fr/daemon/internal/weeklyannex"
 )
 
 func main() {
@@ -260,6 +260,18 @@ func (inst *instance) run(ctx context.Context) {
 		}
 	})
 
+	// 1b. Pipeline annexe optionnelle (weeklySlots) — complètement séparée
+	//     du cycle principal. Inerte tant que weeklySlots est vide.
+	go safeRun("weeklyAnnex:"+inst.meta.ID, inst.log, func() {
+		weeklyannex.Start(ctx, inst.resolver, inst.log, func(label string) {
+			inst.log.Info("Annexe", "📅 Déclenchement créneau annexe : "+label)
+			select {
+			case inst.trigger <- struct{}{}:
+			default:
+			}
+		})
+	})
+
 	// 2. Boucle publisher (tour de contrôle) toutes les 2 minutes + heartbeat.
 	go safeRun("publisherLoop:"+inst.meta.ID, inst.log, func() {
 		for {
@@ -294,25 +306,17 @@ func (inst *instance) run(ctx context.Context) {
 	})
 }
 
-func computePollDelay(settings map[string]any, now time.Time) (time.Duration, string) {
-	schedMode, _ := settings["schedulingMode"].(string)
-	switch schedMode {
-	case "calendar", "hybrid":
-		next := scheduler.Compute(settings, now)
-		if next.Delay <= 0 {
-			next.Delay = 60 * time.Second
-		}
-		return next.Delay, fmt.Sprintf("⏳ Prochain scan programmé (mode %s) : %s (%s min).", schedMode, next.Label, formatMinutes(next.Delay))
-	default:
-		pollDelay := 60 * time.Second
+func computePollDelay(settings map[string]any, _ time.Time) (time.Duration, string) {
+	pollDelay := 60 * time.Second
+	if settings != nil {
 		if v, ok := settings["scrapingInterval"].(float64); ok && v > 0 {
 			pollDelay = time.Duration(v * float64(time.Minute))
 			if pollDelay < 10*time.Second {
 				pollDelay = 10 * time.Second
 			}
 		}
-		return pollDelay, fmt.Sprintf("⚡ Surveillance continue active — cycle toutes les %v.", pollDelay)
 	}
+	return pollDelay, fmt.Sprintf("⚡ Veille continue active — cycle toutes les %v.", pollDelay)
 }
 
 func safeRun(label string, logInst *logger.Logger, fn func()) {

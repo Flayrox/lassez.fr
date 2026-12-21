@@ -264,13 +264,9 @@ const autoPublish = computed(() => Boolean(store.partage.auto))
 const schedulePillLabel = computed(() => {
   if (!watchActive.value) return 'Veille en pause'
   const p = store.planning
-  if (p.mode === 'calendar') {
-    const n = p.weeklySlots?.length ?? 0
-    return n > 0 ? `Créneaux · ${n}/sem` : 'Calendrier'
-  }
   const mins = p.intervalleMinutes || 1
-  if (p.mode === 'hybrid') return `Hybride · ${mins} min`
-  return `Veille active · ${mins} min`
+  const annex = p.weeklySlots?.length ?? 0
+  return annex > 0 ? `Veille continue · ${mins} min · ${annex} annexe${annex > 1 ? 's' : ''}` : `Veille continue · ${mins} min`
 })
 
 const resetCountdown = computed(() => formatPTResetCountdown(system.quotas?.resetAtPT ?? null))

@@ -15,7 +15,6 @@ import (
 	"github.com/Flayrox/lassez.fr/daemon/internal/store"
 	"github.com/Flayrox/lassez.fr/daemon/internal/publish"
 	"github.com/Flayrox/lassez.fr/daemon/internal/qoe"
-	"github.com/Flayrox/lassez.fr/daemon/internal/scheduler"
 )
 
 type publisherPlatform struct {
@@ -145,17 +144,12 @@ func RunPublisher(client *store.Client, resolver *config.Resolver) error {
 				// Si c'est une mise à jour d'un article ou breaking direct, on publie immédiatement
 				isInstant := topic.IsUpdate || strings.ToUpper(topic.Taxonomy) == "FLASH" || strings.ToUpper(topic.Taxonomy) == "ALERTE"
 				if platform.Mode == "SCHEDULED" && !isInstant {
-					// Cadence : la publication part à la prochaine heure PLANIFIÉE du
-					// pipeline (créneau + publishOffsetMinutes, ou heure explicite du
-					// créneau) — visible sur le calendrier. Repli aléatoire historique
-					// si aucun créneau n'est configuré.
-					if planned := scheduler.NextPublishAt(settings, now); planned != nil {
-						finalScheduledAt = *planned
-					} else {
-						delayMinutes := minDelay + rand.Intn(maxDelay-minDelay+1) // min <= max garanti plus haut
-						base := lastScheduled[platform.Name]
-						finalScheduledAt = base.Add(time.Duration(delayMinutes) * time.Minute)
-					}
+					// Espacement léger quand une plateforme est explicitement en mode SCHEDULED.
+					// Les créneaux hebdomadaires (weeklySlots) vivent désormais dans leur
+					// propre pipeline annexe (internal/weeklyannex).
+					delayMinutes := minDelay + rand.Intn(maxDelay-minDelay+1) // min <= max garanti plus haut
+					base := lastScheduled[platform.Name]
+					finalScheduledAt = base.Add(time.Duration(delayMinutes) * time.Minute)
 					lastScheduled[platform.Name] = finalScheduledAt
 				}
 				shifted := applyQuietHours(finalScheduledAt, settings, nightOffsetByPlatform[platform.Name])

@@ -265,6 +265,9 @@ export const useConfigStore = defineStore('config', () => {
     delaiMini: 1,
     delaiMaxi: 2,
     auto: false,               // auto_pilot_enabled = false sur le VPS
+    quietHoursEnabled: true,   // pause nocturne automatique (heure de Paris)
+    quietHoursStart: 0,        // 00h00
+    quietHoursEnd: 8,          // 08h00
     discordTestMode: true,
   })
 
@@ -560,6 +563,9 @@ export const useConfigStore = defineStore('config', () => {
         minDelayMinutes: partage.value.delaiMini,
         maxDelayMinutes: partage.value.delaiMaxi,
         enableAutoPublish: partage.value.auto,
+        quietHoursEnabled: partage.value.quietHoursEnabled,
+        quietHoursStart: partage.value.quietHoursStart,
+        quietHoursEnd: partage.value.quietHoursEnd,
         targetsByType,
       },
       memory: {
@@ -717,6 +723,9 @@ export const useConfigStore = defineStore('config', () => {
       delaiMini: numOr(pub.minDelayMinutes, partage.value.delaiMini),
       delaiMaxi: numOr(pub.maxDelayMinutes, partage.value.delaiMaxi),
       auto: boolOr(pub.enableAutoPublish, partage.value.auto),
+      quietHoursEnabled: boolOr(pub.quietHoursEnabled, partage.value.quietHoursEnabled),
+      quietHoursStart: numOr(pub.quietHoursStart, partage.value.quietHoursStart),
+      quietHoursEnd: numOr(pub.quietHoursEnd, partage.value.quietHoursEnd),
     }
     if (isObj(pub.targetsByType)) {
       matrix.value = defaultMatrix()

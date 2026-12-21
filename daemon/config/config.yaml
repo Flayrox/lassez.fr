@@ -92,9 +92,8 @@ publisher:
     "blueskyPublishMode": "DIRECT"
     "mastodonPublishMode": "DIRECT"
 scheduling:
-    mode: "pulse" # interval désactivé, schedule actif
-    scrapingIntervalMinutes: 60 # scan_interval_hours = 0.1 h
-    # daemon_rss_schedule_times = 20:08 quotidien → représenté dans weeklySlots
+    scrapingIntervalMinutes: 60 # veille continue principale (en minutes)
+    # Pipeline annexe optionnelle (internal/weeklyannex) : créneaux complémentaires uniquement
     weeklySlots: []
     timezone: Europe/Paris
     "publishOffsetMinutes": 1

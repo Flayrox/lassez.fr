@@ -79,6 +79,9 @@ publisher:
     minDelayMinutes: 1 # min_delay_min = 1
     maxDelayMinutes: 2 # max_delay_min = 2
     enableAutoPublish: false # auto_pilot_enabled = false !
+    quietHoursEnabled: true # pause nocturne automatique (heure de Paris)
+    quietHoursStart: 0 # début pause (0 = 00h00)
+    quietHoursEnd: 8 # fin pause (8 = 08h00)
     targetsByType: # matrice format → plateforme (clé = id du format) — social_targets_by_type_json réel
         FLASH: {qoe: false, discord: true, x: false, bluesky: false, mastodon: false}
         CITATION: {qoe: false, discord: true, x: false, bluesky: false, mastodon: false}

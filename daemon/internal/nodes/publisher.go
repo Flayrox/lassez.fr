@@ -132,6 +132,7 @@ func RunPublisher(client *store.Client, resolver *config.Resolver) error {
 		}
 
 		var missions []store.PublicationInput
+		nightOffsetByPlatform := map[string]int{}
 		for _, topic := range pending {
 			// La matrice filtre les plateformes autorisées pour ce signal.
 			// topicsWithAllowed := resolveAllowed(topic.Taxonomy)
@@ -156,6 +157,11 @@ func RunPublisher(client *store.Client, resolver *config.Resolver) error {
 						finalScheduledAt = base.Add(time.Duration(delayMinutes) * time.Minute)
 					}
 					lastScheduled[platform.Name] = finalScheduledAt
+				}
+				shifted := applyQuietHours(finalScheduledAt, settings, nightOffsetByPlatform[platform.Name])
+				if !shifted.Equal(finalScheduledAt) {
+					nightOffsetByPlatform[platform.Name]++
+					finalScheduledAt = shifted
 				}
 				missions = append(missions, store.PublicationInput{
 					TopicID:     topic.ID,
@@ -203,6 +209,80 @@ func RunPublisher(client *store.Client, resolver *config.Resolver) error {
 		time.Sleep(2 * time.Second)
 	}
 	return nil
+}
+
+// applyQuietHours reporte toute publication prévue pendant la pause nocturne
+// (défaut 00h00 → 08h00 heure de Paris) au matin à endHour:00, espacée de
+// 5 minutes par mission reportée (nightOffsetIndex). En journée, t est inchangé.
+func applyQuietHours(t time.Time, settings map[string]any, nightOffsetIndex int) time.Time {
+	enabled := true
+	startHour := 0
+	endHour := 8
+	tzName := "Europe/Paris"
+
+	if settings != nil {
+		if b, ok := settings["quietHoursEnabled"].(bool); ok {
+			enabled = b
+		}
+		if v, ok := settings["quietHoursStart"]; ok {
+			startHour = int(toFloat64(v, float64(startHour)))
+		}
+		if v, ok := settings["quietHoursEnd"]; ok {
+			endHour = int(toFloat64(v, float64(endHour)))
+		}
+		if tz, ok := settings["schedulingTimezone"].(string); ok && strings.TrimSpace(tz) != "" {
+			tzName = strings.TrimSpace(tz)
+		}
+	}
+	if !enabled {
+		return t
+	}
+	startHour = ((startHour % 24) + 24) % 24
+	endHour = ((endHour % 24) + 24) % 24
+	if startHour == endHour {
+		return t
+	}
+
+	loc, err := time.LoadLocation(tzName)
+	if err != nil {
+		if fallback, err2 := time.LoadLocation("Europe/Paris"); err2 == nil {
+			loc = fallback
+		} else {
+			loc = time.UTC
+		}
+	}
+
+	local := t.In(loc)
+	hour := local.Hour()
+	var inQuiet bool
+	var targetDay time.Time
+
+	if startHour < endHour {
+		// Plage classique dans la même journée (ex: 0h → 8h).
+		if hour >= startHour && hour < endHour {
+			inQuiet = true
+			targetDay = local
+		}
+	} else {
+		// Plage traversant minuit (ex: 23h → 7h).
+		if hour >= startHour {
+			inQuiet = true
+			targetDay = local.AddDate(0, 0, 1)
+		} else if hour < endHour {
+			inQuiet = true
+			targetDay = local
+		}
+	}
+	if !inQuiet {
+		return t
+	}
+
+	offsetMin := 0
+	if nightOffsetIndex > 0 {
+		offsetMin = nightOffsetIndex * 5
+	}
+	release := time.Date(targetDay.Year(), targetDay.Month(), targetDay.Day(), endHour, 0, 0, 0, loc)
+	return release.Add(time.Duration(offsetMin) * time.Minute)
 }
 
 // buildRegistry instantiates the enabled channels from the config (section

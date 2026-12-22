@@ -35,6 +35,48 @@ func TestParseGoogleNewsRSSAndHTMLStrip(t *testing.T) {
 	}
 }
 
+func TestExtractBingRealURLAndParse(t *testing.T) {
+	raw := "http://www.bing.com/news/apiclick.aspx?ref=FexRss&amp;url=https%3A%2F%2Fwww.rfi.fr%2Ffr%2Ffrance%2F20261221-attentat-lfi&amp;c=123"
+	got := extractBingRealURL(raw)
+	if got != "https://www.rfi.fr/fr/france/20261221-attentat-lfi" {
+		t.Fatalf("unexpected real URL: %q", got)
+	}
+
+	bingXML := `<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:News="http://www.bing.com/news/search"><channel>
+  <item>
+    <title>Attentat déjoué : LFI exige des comptes</title>
+    <link>http://www.bing.com/news/apiclick.aspx?url=https%3A%2F%2Fwww.rfi.fr%2Ffr%2Ffrance%2Ftest</link>
+    <description>Réaction officielle attendue après les révélations.</description>
+    <pubDate>Mon, 21 Dec 2026 15:00:00 GMT</pubDate>
+    <News:Source>RFI</News:Source>
+  </item>
+</channel></rss>`
+
+	items, err := parseBingNewsRSS([]byte(bingXML), "attentat LFI", "actu")
+	if err != nil {
+		t.Fatalf("parseBingNewsRSS error: %v", err)
+	}
+	if len(items) != 1 {
+		t.Fatalf("expected 1 item, got %d", len(items))
+	}
+	if items[0].Source != "RFI" || items[0].Link != "https://www.rfi.fr/fr/france/test" {
+		t.Fatalf("unexpected bing item: %+v", items[0])
+	}
+}
+
+func TestDomainOpenScorePrioritizesOpenOutlets(t *testing.T) {
+	if domainOpenScore("https://www.rfi.fr/fr/article") <= domainOpenScore("https://www.lemonde.fr/politique/art") {
+		t.Fatalf("expected rfi.fr prioritized over lemonde.fr")
+	}
+	if domainOpenScore("https://news.google.com/rss/articles/CBMi") >= 0 {
+		t.Fatalf("expected news.google.com rejected for full-text scraping")
+	}
+	if domainOpenScore("https://www.msn.com/fr-fr/actualite") >= 0 {
+		t.Fatalf("expected msn.com rejected for full-text scraping")
+	}
+}
+
 func TestDedupeAndFormatWebSearch(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query().Get("q")
@@ -52,7 +94,7 @@ func TestDedupeAndFormatWebSearch(t *testing.T) {
 	defer srv.Close()
 
 	block := fetchAndFormatGoogleNewsWithClient(context.Background(), srv.Client(), srv.URL, []string{"sujet LFI", "sujet LFI précédent"})
-	if !strings.Contains(block, "=== RECHERCHE WEB MULTI-SOURCES & ANTÉCÉDENTS (Google News) ===") {
+	if !strings.Contains(block, "=== RECHERCHE WEB MULTI-SOURCES & ANTÉCÉDENTS ===") {
 		t.Fatalf("missing header in block: %s", block)
 	}
 	if !strings.Contains(block, "Actualité & réactions officielles :") || !strings.Contains(block, "Antécédents & contexte historique :") {

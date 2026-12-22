@@ -110,3 +110,49 @@ func TestStripMarkdownFences(t *testing.T) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
+
+func TestHasStackedSourceLists(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+		want bool
+	}{
+		{
+			name: "multi-outlet parentheses rejected",
+			body: "🔴 ALERTE INFO !\n\nUn projet d'attentat visait le siège de LFI (Le Monde, Libération).",
+			want: true,
+		},
+		{
+			name: "three separate outlet credits rejected",
+			body: "🔴 ALERTE INFO !\n\nFait grave (Libération). Réaction vive (TF1 Info). Démenti du parquet (Le JDD).",
+			want: true,
+		},
+		{
+			name: "single outlet credit accepted",
+			body: "🔴 ALERTE INFO !\n\nDeux suspects mis en examen après le projet visant le siège de LFI (RFI).",
+			want: false,
+		},
+		{
+			name: "single le figaro accepted without false double hit",
+			body: "🔴 ALERTE INFO !\n\nLa plainte a été classée sans suite par le parquet (Le Figaro).",
+			want: false,
+		},
+		{
+			name: "single le jdd accepted without false double hit",
+			body: "🔴 ALERTE INFO !\n\nLe parquet antiterroriste dément cette piste (Le JDD).",
+			want: false,
+		},
+		{
+			name: "natural inline mention accepted",
+			body: "🚨🇫🇷 FLASH | Interrogé sur France Inter, le ministre minimise la menace (RFI).",
+			want: false,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := hasStackedSourceLists(tc.body); got != tc.want {
+				t.Fatalf("hasStackedSourceLists(%q) = %v, want %v", tc.body, got, tc.want)
+			}
+		})
+	}
+}

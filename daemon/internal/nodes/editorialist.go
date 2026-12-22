@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -285,6 +286,30 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 				}
 			}
 
+			// Étage 1 : Extraction du dossier factuel propre (gemini-3.5-flash-lite, 2 000 RPD/jour)
+			// à partir des articles complets Bing News + matière source + mémoire (>= 0.72).
+			// Permet de filtrer les teasers paywall sans substance au lieu de broder.
+			briefCtx, briefCancel := context.WithTimeout(context.Background(), 25*time.Second)
+			brief, briefErr := ExtractFactualBrief(briefCtx, keyPool, orTitle(raw.ClusterTitle), material, webBlock, memoryBlock, resolver)
+			briefCancel()
+
+			factualContext := material + webBlock + memoryBlock
+			if briefErr == nil && brief != nil {
+				if !brief.MatiereSuffisante {
+					log.Printf("[Node 4] ⏭️ Matière factuelle insuffisante pour %s (teaser paywall sans recoupement) — rejet propre sans broder.", topic.ID)
+					if err := client.UpdateSignal(topic.ID, map[string]any{"status": "REJECTED"}); err != nil {
+						log.Printf("[Node 4] ❌ Rejet %s: %v", topic.ID, err)
+					}
+					return
+				}
+				if formatted := FormatFactualBrief(brief); formatted != "" {
+					factualContext = formatted
+					log.Printf("[Node 4] 📋 Dossier factuel prêt pour %s (source unique : %s, précédents : %d).", topic.ID, orTitle(brief.SourcePrincipale), len(brief.PrecedentsDirects))
+				}
+			} else if briefErr != nil {
+				log.Printf("[Node 4] ⚠️ Dossier factuel flash-lite indisponible pour %s (%v) — repli sur contexte brut.", topic.ID, briefErr)
+			}
+
 			// Traitement spécial si c'est une MISE À JOUR d'un article déjà existant
 			parentContext := ""
 			if topic.IsUpdate && topic.ParentSignalID != nil {
@@ -300,8 +325,8 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 
 			formatHint := buildFormatEnforcementHint(taxonomy, template)
 			userPrompt := fmt.Sprintf(
-				"REDACTION DU DOSSIER :\nTitre source : %s\nCatégorie : %s\nZone Geo : %s%s%s%s%s\n\n%s\n\nCONSIGNE FINALE (IMPÉRATIVE) : Synthétise STRICTEMENT les faits vérifiés issus des trois blocs fournis (matière source, RECHERCHE WEB MULTI-SOURCES & ANTÉCÉDENTS, mémoire éditoriale). Relève explicitement la réaction officielle du gouvernement/ministre (ou son silence/minimisation) et les antécédents documentés lorsqu'ils figurent dans ces blocs — sans JAMAIS inventer un fait, un chiffre ou un précédent absent. DISCIPLINE DE SUJET : reste strictement concentré sur le sujet principal ; n'ajoute JAMAIS de polémiques ou d'affaires hors-sujet (manifestations, chiffres d'interpellations, autres dossiers) simplement parce que le même ministre ou responsable politique y apparaît. Ne commence JAMAIS par une formule d'agence neutre (« Selon un article publié par… », « Dans une tribune… », « Selon un extrait… », « D'après… »). Applique immédiatement le format éditorial L'Assez demandé.",
-				orTitle(raw.ClusterTitle), taxonomy, geo, parentContext, material, webBlock, memoryBlock, formatHint,
+				"REDACTION DU DOSSIER :\nTitre source : %s\nCatégorie : %s\nZone Geo : %s%s%s\n\n%s\n\nCONSIGNE FINALE (IMPÉRATIVE) : Appuie-toi STRICTEMENT sur le dossier factuel vérifié ci-dessus — sans JAMAIS inventer un fait, un chiffre, une citation ou un précédent absent. Relève explicitement la réaction officielle (ou son silence/minimisation) lorsqu'elle y figure. DISCIPLINE DE SUJET : reste strictement concentré sur le sujet principal ; n'ajoute JAMAIS d'affaires ou de polémiques hors-sujet. RÈGLE DES SOURCES : cite 1 SEULE source maximum dans tout le post (soit dans la phrase comme « sur France Inter », soit une seule mention finale « (RFI) ») — JAMAIS de liste de médias entre parenthèses type « (Le Monde, Libération) » ni d'accumulation de parenthèses « (TF1 Info) ... (Le JDD) ... (Le Figaro) ». Ne commence JAMAIS par une formule d'agence neutre. Applique immédiatement le format éditorial L'Assez demandé.",
+				orTitle(raw.ClusterTitle), taxonomy, geo, parentContext, factualContext, formatHint,
 			)
 
 			// Modèle par format : modelByFormat (id du format → modèle) prime sur
@@ -404,8 +429,8 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 			// marqueur du format attendu, on lance une passe de reformatage AVEC un condensé
 			// des sources, de la recherche web et de la mémoire éditoriale.
 			if needsFormatRewrite(taxonomy, draft.Body) {
-				sourceDigest := truncateRunes(material+webBlock+memoryBlock, 2400)
-				log.Printf("[Node 4] 🔁 Format neutre détecté pour %s (%s) — passe de reformatage L'Assez.", topic.ID, taxonomy)
+				sourceDigest := truncateRunes(factualContext, 2800)
+				log.Printf("[Node 4] 🔁 Format neutre ou liste de sources détecté pour %s (%s) — passe de reformatage L'Assez.", topic.ID, taxonomy)
 				if rewritten, rwErr := rewriteDraftToFormat(keyPool, sb.String(), taxonomy, template, draft, sourceDigest, resolver); rwErr == nil && !needsFormatRewrite(taxonomy, rewritten.Body) {
 					draft = rewritten
 					log.Printf("[Node 4] ✅ Reformatage réussi pour %s (%s).", topic.ID, taxonomy)
@@ -574,14 +599,58 @@ func hasNeutralAgencyOpener(text string) bool {
 	return false
 }
 
+var (
+	parenOutletRe = regexp.MustCompile(`\(([^()]{2,80})\)`)
+	knownOutlets  = []string{
+		"le monde", "libération", "liberation", "figaro", "mediapart",
+		"franceinfo", "france info", "france inter", "france 24", "france24", "rfi",
+		"tf1", "bfm", "lci", "cnews", "la dépêche", "la depeche", "le parisien",
+		"jdd", "huffpost", "huffington", "afp", "reuters", "humanité", "humanite",
+		"reporterre", "basta", "streetpress", "la croix", "la-croix", "20 minutes",
+		"ouest-france", "la provence", "sud ouest", "public sénat", "lcp", "rtl", "europe 1",
+		"alternatives économiques", "marianne", "valeurs actuelles", "le point", "l'express",
+		"nouvel obs", "l'opinion", "les échos", "imaz press", "anadolu", "politico", "blast",
+	}
+)
+
+// hasStackedSourceLists détecte les listes de médias entre parenthèses type
+// « (Le Monde, Libération) » ainsi que l'accumulation de >= 3 crédits médias entre parenthèses.
+func hasStackedSourceLists(body string) bool {
+	matches := parenOutletRe.FindAllStringSubmatch(body, -1)
+	creditCount := 0
+	for _, m := range matches {
+		inner := strings.ToLower(strings.TrimSpace(m[1]))
+		if inner == "" {
+			continue
+		}
+		hits := 0
+		for _, outlet := range knownOutlets {
+			if strings.Contains(inner, outlet) {
+				hits++
+			}
+		}
+		if hits >= 2 {
+			return true
+		}
+		if hits == 1 && len([]rune(inner)) <= 32 {
+			creditCount++
+		}
+	}
+	return creditCount >= 3
+}
+
 // needsFormatRewrite détecte les brouillons sortis en résumé neutre d'agence
-// (y compris après un en-tête valide) ou dépourvus du marqueur d'ouverture de leur taxonomie.
+// (y compris après un en-tête valide), les listes de sources empilées
+// ou les brouillons dépourvus du marqueur d'ouverture de leur taxonomie.
 func needsFormatRewrite(taxonomy, body string) bool {
 	trimmed := strings.TrimSpace(body)
 	if len([]rune(trimmed)) < 40 {
 		return true
 	}
 	if hasNeutralAgencyOpener(trimmed) {
+		return true
+	}
+	if hasStackedSourceLists(trimmed) {
 		return true
 	}
 	// Vérifie aussi le premier paragraphe après l'en-tête (évite « ALERTE INFO !\n\nSelon un article… »).

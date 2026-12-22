@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -18,8 +19,11 @@ import (
 )
 
 const (
+	bingNewsRSSBase     = "https://www.bing.com/news/search"
 	googleNewsRSSBase   = "https://news.google.com/rss/search"
 	maxWebSearchItems   = 8
+	maxFullTextFetches  = 3
+	maxItemFullTextRune = 2500
 	webSearchReqTimeout = 6 * time.Second
 )
 
@@ -28,16 +32,61 @@ var (
 	multiSpaceRe  = regexp.MustCompile(`\s+`)
 	queryNoiseRe  = regexp.MustCompile(`(?i)^(en\s+direct\s*[:–—-]\s*|live\s*[:–—-]\s*|direct\s*[:–—-]\s*)`)
 	nonWordTrimRe = regexp.MustCompile(`^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$`)
+	newsSourceRe  = regexp.MustCompile(`(?i)<News:Source>([^<]+)</News:Source>`)
+
+	// Domaines français ouverts (peu/pas de paywall) priorisés pour la lecture intégrale.
+	openFrenchDomains = map[string]bool{
+		"rfi.fr":              true,
+		"franceinfo.fr":       true,
+		"francetvinfo.fr":     true,
+		"france24.com":        true,
+		"huffingtonpost.fr":   true,
+		"publicsenat.fr":      true,
+		"lcp.fr":              true,
+		"basta.media":         true,
+		"streetpress.com":     true,
+		"20minutes.fr":        true,
+		"laprovence.com":      true,
+		"imazpress.com":       true,
+		"bfmtv.com":           true,
+		"tf1info.fr":          true,
+		"ouest-france.fr":     true,
+		"ladepeche.fr":        true,
+		"sudouest.fr":         true,
+		"radiofrance.fr":      true,
+		"aa.com.tr":           true,
+		"humanite.fr":         true,
+		"euronews.com":        true,
+		"rts.ch":              true,
+		"rtbf.be":             true,
+		"linternaute.com":     true,
+		"rtl.fr":              true,
+	}
+
+	paywalledFrenchDomains = map[string]bool{
+		"lemonde.fr":     true,
+		"liberation.fr":  true,
+		"lefigaro.fr":    true,
+		"mediapart.fr":   true,
+		"leparisien.fr":  true,
+		"la-croix.com":   true,
+		"nouvelobs.com":  true,
+		"lexpress.fr":    true,
+		"lepoint.fr":     true,
+		"lopinion.fr":    true,
+		"lesechos.fr":    true,
+	}
 )
 
 type webSearchItem struct {
-	Angle   string // "actu" | "precedent"
-	Query   string
-	Title   string
-	Link    string
-	Source  string
-	PubDate string
-	Snippet string
+	Angle    string // "actu" | "precedent"
+	Query    string
+	Title    string
+	Link     string // vraie URL éditeur si résolue (Bing url=)
+	Source   string
+	PubDate  string
+	Snippet  string
+	FullText string
 }
 
 type gnewsRSS struct {
@@ -52,15 +101,24 @@ type gnewsRSS struct {
 	} `xml:"channel"`
 }
 
-// EnrichWithWebResearch interroge gratuitement Google News RSS à partir de 2-3
-// requêtes générées par gemini-3.5-flash-lite (réactions officielles + antécédents)
-// afin de fournir un contexte multi-sources solide au rédacteur sans grounding payant.
+// EnrichWithWebResearch interroge en priorité Bing News RSS (vraies URLs éditeurs
+// directes → lecture intégrale gratuite des articles sans paywall), puis bascule
+// sur Google News RSS si Bing ne renvoie aucun résultat.
 func EnrichWithWebResearch(ctx context.Context, keyPool []NamedAPIKey, clusterTitle, sourceMaterial string, resolver *config.Resolver) string {
 	queries := generateWebSearchQueries(ctx, keyPool, clusterTitle, sourceMaterial, resolver)
 	if len(queries) == 0 {
 		return ""
 	}
-	return fetchAndFormatGoogleNews(ctx, googleNewsRSSBase, queries)
+	client := &http.Client{
+		Timeout:       webSearchReqTimeout,
+		Transport:     newSSRFTransport(),
+		CheckRedirect: ssrfCheckRedirect,
+	}
+	block := fetchAndFormatBingNewsWithClient(ctx, client, bingNewsRSSBase, queries)
+	if strings.TrimSpace(block) != "" {
+		return block
+	}
+	return fetchAndFormatGoogleNewsWithClient(ctx, client, googleNewsRSSBase, queries)
 }
 
 func generateWebSearchQueries(ctx context.Context, keyPool []NamedAPIKey, clusterTitle, sourceMaterial string, resolver *config.Resolver) []string {
@@ -70,7 +128,7 @@ func generateWebSearchQueries(ctx context.Context, keyPool []NamedAPIKey, cluste
 	}
 
 	user := fmt.Sprintf(
-		"Génère 2 à 3 requêtes courtes en français (4 à 8 mots chacune) pour rechercher sur Google Actualités :\n"+
+		"Génère 2 à 3 requêtes courtes en français (4 à 8 mots chacune) pour rechercher sur l'actualité :\n"+
 			"1. Les réactions officielles (ministre, gouvernement, police, parti concerné) et d'autres sources médias sur le fait du jour.\n"+
 			"2. Uniquement des précédents de MÊME NATURE visant la même cible ou le même dossier (ex : anciens projets d'attentat ou menaces contre le même parti) — jamais des polémiques génériques sans rapport sur un ministre.\n\n"+
 			"Sujet : %s\nExtrait : %s\n\n"+
@@ -158,7 +216,6 @@ func parseQueryListJSON(raw string) []string {
 		return nil
 	}
 	var arr []string
-	// Decode lazily without importing encoding/json extra helper? Actually json is in package via other files; use xml? Better to parse cleanly.
 	start := strings.IndexByte(s, '[')
 	end := strings.LastIndexByte(s, ']')
 	if start >= 0 && end > start {
@@ -208,6 +265,161 @@ func classifySearchAngle(query string, idx, total int) string {
 	return "actu"
 }
 
+// extractBingRealURL extrait la vraie URL éditeur depuis un lien Bing News
+// (ex: http://www.bing.com/news/apiclick.aspx?...&url=https%3a%2f%2fwww.rfi.fr%2f...).
+func extractBingRealURL(rawLink string) string {
+	rawLink = strings.TrimSpace(html.UnescapeString(rawLink))
+	if rawLink == "" {
+		return ""
+	}
+	u, err := url.Parse(rawLink)
+	if err != nil {
+		return rawLink
+	}
+	if target := strings.TrimSpace(u.Query().Get("url")); target != "" && strings.HasPrefix(target, "http") {
+		return target
+	}
+	return rawLink
+}
+
+func baseDomainOf(rawURL string) string {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil {
+		return ""
+	}
+	host := strings.ToLower(strings.TrimPrefix(u.Hostname(), "www."))
+	parts := strings.Split(host, ".")
+	if len(parts) >= 3 && (parts[len(parts)-2] == "com" || parts[len(parts)-2] == "co") {
+		return strings.Join(parts[len(parts)-3:], ".")
+	}
+	if len(parts) >= 2 {
+		return strings.Join(parts[len(parts)-2:], ".")
+	}
+	return host
+}
+
+func domainOpenScore(rawURL string) int {
+	d := baseDomainOf(rawURL)
+	if d == "" || d == "google.com" || d == "msn.com" || d == "bing.com" {
+		return -10
+	}
+	if openFrenchDomains[d] {
+		return 10
+	}
+	if paywalledFrenchDomains[d] {
+		return 1
+	}
+	return 5
+}
+
+func fetchAndFormatBingNewsWithClient(ctx context.Context, client *http.Client, baseURL string, queries []string) string {
+	if len(queries) == 0 {
+		return ""
+	}
+	results := make([][]webSearchItem, len(queries))
+	var wg sync.WaitGroup
+	for i, q := range queries {
+		angle := classifySearchAngle(q, i, len(queries))
+		wg.Add(1)
+		go func(idx int, query, ang string) {
+			defer wg.Done()
+			items, err := fetchBingNewsRSS(ctx, client, baseURL, query, ang)
+			if err != nil {
+				log.Printf("[Node 4] ⚠️ Recherche Bing News (%q) indisponible : %v", query, err)
+				return
+			}
+			results[idx] = items
+		}(i, q, angle)
+	}
+	wg.Wait()
+
+	merged := dedupeWebSearchItems(results, maxWebSearchItems)
+	if len(merged) == 0 {
+		return ""
+	}
+	enrichItemsWithFullText(ctx, merged, maxFullTextFetches)
+	return formatWebSearchBlock(merged)
+}
+
+func fetchBingNewsRSS(ctx context.Context, client *http.Client, baseURL, query, angle string) ([]webSearchItem, error) {
+	u := fmt.Sprintf("%s?q=%s&format=rss&mkt=fr-FR&setlang=fr", baseURL, url.QueryEscape(query))
+	reqCtx, cancel := context.WithTimeout(ctx, webSearchReqTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, u, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 512<<10))
+	if err != nil {
+		return nil, err
+	}
+	return parseBingNewsRSS(body, query, angle)
+}
+
+func parseBingNewsRSS(xmlBytes []byte, query, angle string) ([]webSearchItem, error) {
+	// Extrait aussi les balises <News:Source> hors namespace XML standard avant decode.
+	type bingRawItem struct {
+		Title       string `xml:"title"`
+		Link        string `xml:"link"`
+		PubDate     string `xml:"pubDate"`
+		Description string `xml:"description"`
+		Source      string `xml:"source"`
+	}
+	type bingRSS struct {
+		Channel struct {
+			Items []struct {
+				bingRawItem
+				InnerXML string `xml:",innerxml"`
+			} `xml:"item"`
+		} `xml:"channel"`
+	}
+	var feed bingRSS
+	if err := xml.Unmarshal(xmlBytes, &feed); err != nil {
+		return nil, err
+	}
+	out := make([]webSearchItem, 0, len(feed.Channel.Items))
+	for _, it := range feed.Channel.Items {
+		title := cleanTextField(it.Title)
+		if title == "" {
+			continue
+		}
+		realURL := extractBingRealURL(it.Link)
+		src := cleanTextField(it.Source)
+		if src == "" {
+			if m := newsSourceRe.FindStringSubmatch(it.InnerXML); len(m) >= 2 {
+				src = cleanTextField(m[1])
+			}
+		}
+		if src == "" {
+			if d := baseDomainOf(realURL); d != "" {
+				src = d
+			} else {
+				src = "Presse"
+			}
+		}
+		snippet := stripHTMLTags(it.Description)
+		out = append(out, webSearchItem{
+			Angle:   angle,
+			Query:   query,
+			Title:   title,
+			Link:    realURL,
+			Source:  src,
+			PubDate: formatRSSDateShort(it.PubDate),
+			Snippet: truncateRunes(snippet, 320),
+		})
+	}
+	return out, nil
+}
+
 func fetchAndFormatGoogleNews(ctx context.Context, baseURL string, queries []string) string {
 	client := &http.Client{
 		Timeout:       webSearchReqTimeout,
@@ -239,30 +451,47 @@ func fetchAndFormatGoogleNewsWithClient(ctx context.Context, client *http.Client
 	wg.Wait()
 
 	merged := dedupeWebSearchItems(results, maxWebSearchItems)
-	enrichItemsWithFullText(ctx, merged, 2)
+	enrichItemsWithFullText(ctx, merged, maxFullTextFetches)
 	return formatWebSearchBlock(merged)
 }
 
 func enrichItemsWithFullText(ctx context.Context, items []webSearchItem, maxFetch int) {
-	fetched := 0
+	// Trie des indices par ouverture du domaine (RFI, Franceinfo, HuffPost... avant paywalls).
+	indices := make([]int, len(items))
 	for i := range items {
+		indices[i] = i
+	}
+	sort.SliceStable(indices, func(a, b int) bool {
+		return domainOpenScore(items[indices[a]].Link) > domainOpenScore(items[indices[b]].Link)
+	})
+
+	fetched := 0
+	seenDomains := map[string]bool{}
+	for _, idx := range indices {
 		if fetched >= maxFetch || ctx.Err() != nil {
 			break
 		}
-		link := strings.TrimSpace(items[i].Link)
+		link := strings.TrimSpace(items[idx].Link)
 		if link == "" || !strings.HasPrefix(link, "http") {
 			continue
 		}
-		if len([]rune(items[i].Snippet)) >= 300 {
+		if domainOpenScore(link) < 0 {
 			continue
 		}
-		fCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+		dom := baseDomainOf(link)
+		if dom != "" && seenDomains[dom] {
+			continue
+		}
+		fCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		full, err := fetchFullContent(fCtx, link)
 		cancel()
-		if err != nil || len([]rune(full)) < 300 {
+		if err != nil || len([]rune(full)) < 350 {
 			continue
 		}
-		items[i].Snippet = truncateRunes(full, 800)
+		if dom != "" {
+			seenDomains[dom] = true
+		}
+		items[idx].FullText = truncateRunes(full, maxItemFullTextRune)
 		fetched++
 	}
 }
@@ -307,7 +536,6 @@ func parseGoogleNewsRSS(xmlBytes []byte, query, angle string) ([]webSearchItem, 
 			src = "Presse"
 		}
 		snippet := stripHTMLTags(it.Description)
-		// Google News répète souvent exactement le titre + source dans <description>.
 		if snippet == title || strings.HasPrefix(snippet, title) && len([]rune(snippet)) < len([]rune(title))+len([]rune(src))+12 {
 			snippet = ""
 		}
@@ -328,7 +556,6 @@ func parseGoogleNewsRSS(xmlBytes []byte, query, angle string) ([]webSearchItem, 
 func dedupeWebSearchItems(groups [][]webSearchItem, limit int) []webSearchItem {
 	seen := map[string]bool{}
 	out := make([]webSearchItem, 0, limit)
-	// Round-robin sur les groupes pour équilibrer actualité / réactions et antécédents.
 	maxLen := 0
 	for _, g := range groups {
 		if len(g) > maxLen {
@@ -354,7 +581,6 @@ func dedupeWebSearchItems(groups [][]webSearchItem, limit int) []webSearchItem {
 
 func normalizeSearchTitle(title string) string {
 	t := strings.ToLower(strings.TrimSpace(title))
-	// Retire le suffixe « - NomDuMédia » ajouté par Google News.
 	if idx := strings.LastIndex(t, " - "); idx > 12 {
 		t = strings.TrimSpace(t[:idx])
 	}
@@ -392,8 +618,11 @@ func formatWebSearchBlock(items []webSearchItem) string {
 	if len(items) == 0 {
 		return ""
 	}
-	var actu, prev []webSearchItem
+	var actu, prev, fullTexts []webSearchItem
 	for _, it := range items {
+		if strings.TrimSpace(it.FullText) != "" {
+			fullTexts = append(fullTexts, it)
+		}
 		if it.Angle == "precedent" {
 			prev = append(prev, it)
 		} else {
@@ -401,13 +630,19 @@ func formatWebSearchBlock(items []webSearchItem) string {
 		}
 	}
 	var sb strings.Builder
-	sb.WriteString("\n\n=== RECHERCHE WEB MULTI-SOURCES & ANTÉCÉDENTS (Google News) ===\n")
+	sb.WriteString("\n\n=== RECHERCHE WEB MULTI-SOURCES & ANTÉCÉDENTS ===\n")
+	for _, it := range fullTexts {
+		datePart := it.PubDate
+		if datePart == "" {
+			datePart = "récent"
+		}
+		sb.WriteString(fmt.Sprintf("\n=== ARTICLE COMPLET RÉCUPÉRÉ (%s | %s) ===\nTitre : %s\n%s\n", it.Source, datePart, it.Title, it.FullText))
+	}
 	writeGroup := func(label string, list []webSearchItem) {
 		if len(list) == 0 {
 			return
 		}
-		sb.WriteString(label)
-		sb.WriteString("\n")
+		sb.WriteString("\n" + label + "\n")
 		for _, it := range list {
 			datePart := it.PubDate
 			if datePart == "" {

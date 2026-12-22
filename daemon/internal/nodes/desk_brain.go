@@ -214,7 +214,7 @@ func RunDeskBrain(ctx context.Context, client *store.Client, resolver *config.Re
 			"2. Propose 0 à 2 nouvelles tâches de veille concrètes (avec une requête courte exploitable sur Bing News) pour suivre l'évolution d'un dossier clé ou vérifier une hypothèse.\n"+
 			"3. Si le RADAR HUMAIN contient au moins 5 éléments (%d actuellement), mets à jour persona_profile_update en 3-4 phrases sèches résumant sa ligne, ses obsessions et son ton ; sinon laisse vide.\n"+
 			"4. Dans actor_updates, ajoute ou mets à jour (0 à 3) les comptes @handle politiques, militants, journalistes ou médias nouveaux/importants repérés dans les tweets cités ou le radar.\n"+
-			"5. Dans informal_leads, propose 0 ou 1 sujet MAXIMUM si un buzz majeur d'actualité informelle (ex: reprise massive sur @AlertesInfos/@ImpactMediaFR/@xnaowb ou Google Trends FR) n'est PAS déjà dans DERNIERS SIGNAUX et mérite un article immédiat.",
+			"5. Dans informal_leads, propose 0 ou 1 sujet MAXIMUM UNIQUEMENT s'il s'agit d'un buzz majeur de vraie politique, de luttes sociales, de violences d'État ou de géopolitique (absent de DERNIERS SIGNAUX). EXCLUSIONS STRICTES : aucun drama TikTok ou d'influenceurs, aucun people, aucun fait divers isolé.",
 		sb.String(), personaCount,
 	)
 

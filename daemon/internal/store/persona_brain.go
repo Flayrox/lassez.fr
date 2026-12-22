@@ -77,6 +77,20 @@ type EditorialCorrection struct {
 	CreatedAt      string `json:"created_at"`
 }
 
+// MediaBankItem représente une image locale vérifiée (uploadée via Discord ou thread dédié)
+// utilisée comme source d'illustration prioritaire et réutilisable par le bot.
+type MediaBankItem struct {
+	ID           int64  `json:"id"`
+	Subject      string `json:"subject"`
+	Camp         string `json:"camp"`         // "ally" | "opponent" | "neutral"
+	ContextTags  string `json:"context_tags"` // tags libres (ex: "meeting foule", "assemblée")
+	Mood         string `json:"mood"`         // ex: "souriant", "digne", "crispé", "vide"
+	LocalPath    string `json:"local_path"`
+	PublicURL    string `json:"public_url"`
+	SourceThread string `json:"source_thread"`
+	CreatedAt    string `json:"created_at"`
+}
+
 var defaultSeedActors = []Actor{
 	{Handle: "xnaowb", DisplayName: "Fondateur L'Assez", Role: "boussole", Camp: "gauche_sociale", Notes: "Compte personnel de référence éditoriale"},
 	{Handle: "alertesinfos", DisplayName: "AlertesInfos", Role: "breaking", Camp: "independant", Notes: "Compte breaking viral à suivre pour le rythme et la réactivité"},
@@ -162,6 +176,19 @@ func (c *Client) initPersonaBrainSchema() error {
 			created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_editorial_corrections_created ON daemon_editorial_corrections(id DESC)`,
+		`CREATE TABLE IF NOT EXISTS daemon_media_bank (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			subject TEXT NOT NULL,
+			camp TEXT NOT NULL DEFAULT 'neutral',
+			context_tags TEXT DEFAULT '',
+			mood TEXT DEFAULT '',
+			local_path TEXT NOT NULL,
+			public_url TEXT NOT NULL,
+			source_thread TEXT DEFAULT '',
+			created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_media_bank_subject ON daemon_media_bank(subject COLLATE NOCASE)`,
+		`CREATE INDEX IF NOT EXISTS idx_media_bank_camp ON daemon_media_bank(camp, id DESC)`,
 	}
 	for _, s := range stmts {
 		if _, err := c.db.Exec(s); err != nil {
@@ -595,4 +622,122 @@ func (c *Client) ListCorrectionsMissingEmbeddings(limit int) ([]EditorialCorrect
 		out = append(out, ec)
 	}
 	return out, rows.Err()
+}
+
+// InsertMediaBankItem enregistre une image dans la banque locale.
+func (c *Client) InsertMediaBankItem(item MediaBankItem) (int64, error) {
+	camp := strings.TrimSpace(item.Camp)
+	if camp == "" {
+		camp = "neutral"
+	}
+	res, err := c.db.Exec(
+		`INSERT INTO daemon_media_bank
+		 (subject, camp, context_tags, mood, local_path, public_url, source_thread)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		strings.TrimSpace(item.Subject), camp,
+		strings.TrimSpace(item.ContextTags), strings.TrimSpace(item.Mood),
+		strings.TrimSpace(item.LocalPath), strings.TrimSpace(item.PublicURL),
+		strings.TrimSpace(item.SourceThread),
+	)
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+// ListMediaBank retourne les dernières images enregistrées dans la banque locale.
+func (c *Client) ListMediaBank(limit int) ([]MediaBankItem, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	rows, err := c.db.Query(
+		`SELECT id, subject, COALESCE(camp,'neutral'), COALESCE(context_tags,''), COALESCE(mood,''),
+		        local_path, public_url, COALESCE(source_thread,''), COALESCE(created_at,'')
+		 FROM daemon_media_bank ORDER BY id DESC LIMIT ?`, limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []MediaBankItem{}
+	for rows.Next() {
+		var m MediaBankItem
+		if err := rows.Scan(&m.ID, &m.Subject, &m.Camp, &m.ContextTags, &m.Mood, &m.LocalPath, &m.PublicURL, &m.SourceThread, &m.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// SearchMediaBank retrouve les images locales correspondant le mieux à un sujet/texte
+// en priorisant les correspondances exactes de nom propre (ex: "manuel bompard").
+func (c *Client) SearchMediaBank(queryText string, limit int) ([]MediaBankItem, error) {
+	if limit <= 0 {
+		limit = 3
+	}
+	all, err := c.ListMediaBank(200)
+	if err != nil || len(all) == 0 {
+		return nil, err
+	}
+	lowQuery := strings.ToLower(strings.TrimSpace(queryText))
+	if lowQuery == "" {
+		return nil, nil
+	}
+	queryTokens := map[string]bool{}
+	for _, tok := range strings.FieldsFunc(lowQuery, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r >= 'à' && r <= 'ÿ')
+	}) {
+		if len([]rune(tok)) >= 4 {
+			queryTokens[tok] = true
+		}
+	}
+	type scored struct {
+		item  MediaBankItem
+		score int
+	}
+	var hits []scored
+	for _, m := range all {
+		score := 0
+		subLow := strings.ToLower(strings.TrimSpace(m.Subject))
+		if subLow != "" && strings.Contains(lowQuery, subLow) {
+			score += 10
+		}
+		docLow := subLow + " " + strings.ToLower(m.ContextTags) + " " + strings.ToLower(m.Mood)
+		for _, tok := range strings.FieldsFunc(docLow, func(r rune) bool {
+			return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r >= 'à' && r <= 'ÿ')
+		}) {
+			if len([]rune(tok)) >= 4 && queryTokens[tok] {
+				score += 3
+			}
+		}
+		if score >= 3 {
+			hits = append(hits, scored{item: m, score: score})
+		}
+	}
+	if len(hits) == 0 {
+		return nil, nil
+	}
+	// Tri simple par score décroissant puis id décroissant.
+	for i := 0; i < len(hits); i++ {
+		for j := i + 1; j < len(hits); j++ {
+			if hits[j].score > hits[i].score || (hits[j].score == hits[i].score && hits[j].item.ID > hits[i].item.ID) {
+				hits[i], hits[j] = hits[j], hits[i]
+			}
+		}
+	}
+	if len(hits) > limit {
+		hits = hits[:limit]
+	}
+	out := make([]MediaBankItem, len(hits))
+	for i, h := range hits {
+		out[i] = h.item
+	}
+	return out, nil
+}
+
+// DeleteMediaBankItem supprime une entrée de la banque locale.
+func (c *Client) DeleteMediaBankItem(id int64) error {
+	_, err := c.db.Exec(`DELETE FROM daemon_media_bank WHERE id = ?`, id)
+	return err
 }

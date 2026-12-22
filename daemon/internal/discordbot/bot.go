@@ -18,12 +18,61 @@ import (
 
 // Config regroupe les paramètres runtime du Bot Discord interactif.
 type Config struct {
-	Token          string
-	FeedChannelID  string
-	DeskChannelID  string
-	TechChannelID  string
-	Trigger        chan struct{}
-	PublishTrigger chan struct{}
+	Token              string
+	FeedChannelID      string
+	DeskChannelID      string
+	TechChannelID      string
+	MediaBankChannelID string
+	Trigger            chan struct{}
+	PublishTrigger     chan struct{}
+}
+
+// extractImageAttachments extrait les URLs d'images jointes à un message Discord.
+func extractImageAttachments(attachments []*discordgo.MessageAttachment) []string {
+	var out []string
+	for _, a := range attachments {
+		if a == nil || strings.TrimSpace(a.URL) == "" {
+			continue
+		}
+		ct := strings.ToLower(strings.TrimSpace(a.ContentType))
+		fn := strings.ToLower(strings.TrimSpace(a.Filename))
+		isImg := strings.HasPrefix(ct, "image/") ||
+			strings.HasSuffix(fn, ".jpg") || strings.HasSuffix(fn, ".jpeg") ||
+			strings.HasSuffix(fn, ".png") || strings.HasSuffix(fn, ".webp")
+		if isImg {
+			out = append(out, strings.TrimSpace(a.URL))
+		}
+	}
+	return out
+}
+
+func isDirectImageURL(raw string) bool {
+	clean := strings.ToLower(strings.Split(strings.TrimSpace(raw), "?")[0])
+	return strings.HasSuffix(clean, ".jpg") || strings.HasSuffix(clean, ".jpeg") ||
+		strings.HasSuffix(clean, ".png") || strings.HasSuffix(clean, ".webp")
+}
+
+func resolveChannelMeta(s *discordgo.Session, channelID string) (isThread bool, parentID, name string) {
+	ch, err := s.State.Channel(channelID)
+	if err != nil || ch == nil {
+		ch, err = s.Channel(channelID)
+	}
+	if err != nil || ch == nil {
+		return false, "", ""
+	}
+	return ch.IsThread(), ch.ParentID, strings.TrimSpace(ch.Name)
+}
+
+func isManagedBankChannel(cfg Config, channelID string, isThread bool, parentID string) bool {
+	if cfg.MediaBankChannelID != "" && channelID == cfg.MediaBankChannelID {
+		return true
+	}
+	if !isThread || parentID == "" {
+		return false
+	}
+	return (cfg.MediaBankChannelID != "" && parentID == cfg.MediaBankChannelID) ||
+		(cfg.FeedChannelID != "" && parentID == cfg.FeedChannelID) ||
+		(cfg.DeskChannelID != "" && parentID == cfg.DeskChannelID)
 }
 
 var firstURLRe = regexp.MustCompile(`https?://[^\s<>]+`)
@@ -733,6 +782,53 @@ func registerHandlers(dg *discordgo.Session, ctx context.Context, cfg Config, cl
 			return
 		}
 		text := strings.TrimSpace(m.Content)
+		imgURLs := extractImageAttachments(m.Attachments)
+		if len(imgURLs) == 0 && text != "" {
+			if rawURL := extractFirstURL(text); rawURL != "" && isDirectImageURL(rawURL) {
+				imgURLs = append(imgURLs, rawURL)
+			}
+		}
+
+		// 0. Banque d'images locale via #banque-images ou tout Thread ouvert sous #banque-images / #fil-actu / #desk-contexte
+		isThread, parentID, chName := resolveChannelMeta(s, m.ChannelID)
+		if len(imgURLs) > 0 && isManagedBankChannel(cfg, m.ChannelID, isThread, parentID) {
+			subject := ""
+			note := text
+			if isThread && chName != "" && cfg.MediaBankChannelID != "" && parentID == cfg.MediaBankChannelID {
+				subject = chName
+			} else if text != "" {
+				noteOnly := strings.TrimSpace(firstURLRe.ReplaceAllString(text, ""))
+				subject = noteOnly
+				note = noteOnly
+			}
+			if subject == "" && isThread && chName != "" {
+				subject = chName
+			}
+			go func() {
+				saved := 0
+				camp := ""
+				for _, u := range imgURLs {
+					sCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
+					item, err := nodes.SaveMediaBankImage(sCtx, client, subject, note, m.ChannelID, u)
+					cancel()
+					if err == nil && item != nil {
+						saved++
+						camp = item.Camp
+						subject = item.Subject
+					} else {
+						log.Printf("[DiscordBot] ⚠️ Banque image : %v", err)
+					}
+				}
+				if saved > 0 {
+					_ = s.MessageReactionAdd(m.ChannelID, m.ID, "🖼️")
+					_, _ = s.ChannelMessageSendReply(m.ChannelID, fmt.Sprintf("🖼️ %d image(s) ajoutée(s) à la banque locale pour « %s » (camp : %s).", saved, subject, camp), m.Reference())
+				} else {
+					_, _ = s.ChannelMessageSendReply(m.ChannelID, "⚠️ Impossible d'enregistrer ces images (formats acceptés : JPG, PNG, WebP).", m.Reference())
+				}
+			}()
+			return
+		}
+
 		if text == "" {
 			return
 		}

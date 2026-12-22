@@ -11,16 +11,19 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
 
 	"github.com/Flayrox/lassez.fr/daemon/internal/config"
+	"github.com/Flayrox/lassez.fr/daemon/internal/store"
 )
 
 const (
 	mediaSelectModel       = "gemini-3.5-flash-lite"
-	mediaSelectMaxCands    = 4
+	mediaSelectMaxCands    = 5
 	mediaSelectMaxThumb    = 1536 << 10 // 1.5 Mo max par vignette envoyée à Flash Lite
 	mediaSelectHTTPTimeout = 10 * time.Second
 )
@@ -340,18 +343,15 @@ func parseMediaChoiceJSON(raw string, count int) (int, string, error) {
 	return parsed.BestIndex, strings.TrimSpace(parsed.Reason), nil
 }
 
-// SelectBestMedia sélectionne une vraie photo (ou clip .mp4 du radar @AlertesInfos/@ImpactMediaFR)
-// via 1 seul appel multimodal gemini-3.5-flash-lite. Retourne une MediaSelection vide si rien n'est propre.
-func SelectBestMedia(ctx context.Context, keyPool []NamedAPIKey, headline, body string, queries []string, articleURL string, radarMediaURLs []string, visualMemoryBlock string, resolver *config.Resolver) *MediaSelection {
+// SelectBestMedia sélectionne une vraie photo (ou clip .mp4 du radar @AlertesInfos/@ImpactMediaFR,
+// ou image de la banque locale) via 1 seul appel multimodal gemini-3.5-flash-lite.
+func SelectBestMedia(ctx context.Context, keyPool []NamedAPIKey, headline, body string, queries []string, articleURL string, radarMediaURLs []string, bankItems []store.MediaBankItem, visualMemoryBlock string, resolver *config.Resolver) *MediaSelection {
 	client := &http.Client{
 		Timeout:       mediaSelectHTTPTimeout,
 		Transport:     newSSRFTransport(),
 		CheckRedirect: ssrfCheckRedirect,
 	}
 	cands := collectMediaCandidates(ctx, client, queries, articleURL, radarMediaURLs)
-	if len(cands) == 0 {
-		return nil
-	}
 
 	// Si un clip vidéo .mp4 direct vient du radar (@AlertesInfos/@ImpactMediaFR), on le prend directement.
 	for _, u := range cands {
@@ -360,19 +360,74 @@ func SelectBestMedia(ctx context.Context, keyPool []NamedAPIKey, headline, body 
 		}
 	}
 
-	// Télécharge les vignettes valides pour la sélection multimodale Flash Lite.
+	// Télécharge les vignettes web + ajoute jusqu'à 2 images locales vérifiées (priorité contexte/camp).
 	type thumb struct {
-		url  string
-		mime string
-		data []byte
+		url   string
+		mime  string
+		data  []byte
+		label string
 	}
 	var thumbs []thumb
+	seenURL := map[string]bool{}
+
+	for i, bi := range bankItems {
+		if i >= 2 || len(thumbs) >= mediaSelectMaxCands {
+			break
+		}
+		if strings.TrimSpace(bi.PublicURL) == "" || seenURL[bi.PublicURL] {
+			continue
+		}
+		var data []byte
+		var mime string
+		if bi.LocalPath != "" {
+			if raw, err := os.ReadFile(bi.LocalPath); err == nil && len(raw) >= 2048 && int64(len(raw)) <= mediaSelectMaxThumb {
+				ext := strings.ToLower(filepath.Ext(bi.LocalPath))
+				switch ext {
+				case ".jpg", ".jpeg":
+					mime = "image/jpeg"
+				case ".png":
+					mime = "image/png"
+				case ".webp":
+					mime = "image/webp"
+				}
+				if mime != "" {
+					data = raw
+				}
+			}
+		}
+		if len(data) == 0 {
+			if d, m, err := downloadImageThumb(ctx, client, bi.PublicURL); err == nil {
+				data, mime = d, m
+			}
+		}
+		if len(data) == 0 {
+			continue
+		}
+		lbl := fmt.Sprintf("[BANQUE LOCALE | %s | camp=%s", bi.Subject, bi.Camp)
+		if bi.Mood != "" {
+			lbl += " | mood=" + bi.Mood
+		}
+		if bi.ContextTags != "" {
+			lbl += " | tags=" + truncateRunes(bi.ContextTags, 60)
+		}
+		lbl += "]"
+		seenURL[bi.PublicURL] = true
+		thumbs = append(thumbs, thumb{url: bi.PublicURL, mime: mime, data: data, label: lbl})
+	}
+
 	for _, u := range cands {
+		if len(thumbs) >= mediaSelectMaxCands {
+			break
+		}
+		if seenURL[u] {
+			continue
+		}
 		data, mime, err := downloadImageThumb(ctx, client, u)
 		if err != nil {
 			continue
 		}
-		thumbs = append(thumbs, thumb{url: u, mime: mime, data: data})
+		seenURL[u] = true
+		thumbs = append(thumbs, thumb{url: u, mime: mime, data: data, label: "[WEB / ARTICLE]"})
 	}
 	if len(thumbs) == 0 {
 		return nil
@@ -394,12 +449,14 @@ func SelectBestMedia(ctx context.Context, keyPool []NamedAPIKey, headline, body 
 	parts := []any{
 		map[string]any{
 			"text": fmt.Sprintf(
-				"Tu es le directeur photo de L'Assez, calé sur les codes visuels réellement observés sur @AlertesInfos et @ImpactMediaFR. "+
+				"Tu es le directeur photo de L'Assez, média engagé à gauche sociale et populaire. "+
 					"Choisis LA meilleure image (index 0 à %d) pour illustrer ce post.\n"+
-					"Charte visuelle :\n"+
-					"- Sujet politique / dirigeant / patron / annonce d'une figure (ex. Marine Le Pen, Mélenchon, Macron, Elon Musk sur X) : portrait serré, net et expressif de la personne (jamais une capture d'écran d'interface ou un logo seul).\n"+
-					"- Direction photo éditoriale : pour la gauche sociale et alliés (Jean-Luc Mélenchon, LFI, NPA, syndicats, ONG, figures progressistes comme Zohran Mamdani), privilégie des portraits posés, dignes, calmes ou souriants (jamais les photos prises pour les faire passer pour agressifs ou grognons). Pour la Macronie, la droite, l'extrême droite et les dirigeants dénoncés (Macron, Attal, Édouard Philippe, David Lisnard, Marine Le Pen, Bardella, Netanyahou, Trump), évite les portraits flatteurs de com' officielle et privilégie des expressions tendues, sévères, fermées ou prises sur le vif sans complaisance.\n"+
-					"- Sujet vie quotidienne / infrastructure / terrain (ex. aéroport, hôpital, SNCF, manif, drame) : vraie photo d'ambiance réelle du lieu ou de la foule (sans texte incrusté).\n"+
+					"Charte visuelle STRICTE :\n"+
+					"- COHÉRENCE DE CONTEXTE OBLIGATOIRE : si le post parle d'un événement précis (ex. un meeting de Mélenchon, un débat à l'Assemblée, une manif), choisis une photo prise dans CE MÊME contexte ou un cadre cohérent (scène de meeting, foule, pupitre), JAMAIS une photo hors-sujet (randonnée, vacances, studio déconnecté).\n"+
+					"- ASYMÉTRIE ÉDITORIALE ASSUMÉE :\n"+
+					"  * Pour notre camp / alliés (Mélenchon, Bompard, Panot, Guetté, Aubry, LFI, NPA, syndicats, ONG, Zohran Mamdani) : valorise ! Portraits souriants, posés, dignes, haute qualité, meeting avec salle pleine et énergie populaire. Si une image [BANQUE LOCALE] camp=ally correspond au sujet et au contexte, privilégie-la.\n"+
+					"  * Pour le camp adverse (Macron, Attal, Édouard Philippe, David Lisnard, Wauquiez, Nuñez, Retailleau, Marine Le Pen, Bardella, Netanyahou, Trump) : ne prends jamais une photo flatteuse de com' officielle. Privilégie les expressions crispées, tendues, grimaçantes, fermées ou peu avantageuses ; et pour leurs meetings, privilégie absolument un plan montrant une salle vide ou clairsemée (ou une image [BANQUE LOCALE] camp=opponent taggée vide/moche).\n"+
+					"- Sujet vie quotidienne / infrastructure / terrain (aéroport, hôpital, SNCF, manif, drame) : vraie photo d'ambiance réelle du lieu ou de la foule sans texte incrusté.\n"+
 					"- REJETTE (best_index = -1) si toutes ont un watermark, un logo seul, un bandeau texte d'un autre média, une capture UI terne, sont floues ou hors-sujet.%s\n"+
 					"Réponds UNIQUEMENT en JSON : {\"best_index\": <int>, \"reason\": \"<1 phrase>\"}.\n\n"+
 					"Titre : %s\nTexte : %s",
@@ -409,7 +466,7 @@ func SelectBestMedia(ctx context.Context, keyPool []NamedAPIKey, headline, body 
 	}
 	for i, th := range thumbs {
 		parts = append(parts,
-			map[string]any{"text": fmt.Sprintf("Image %d :", i)},
+			map[string]any{"text": fmt.Sprintf("Image %d %s :", i, th.label)},
 			map[string]any{"inlineData": map[string]any{"mimeType": th.mime, "data": base64.StdEncoding.EncodeToString(th.data)}},
 		)
 	}

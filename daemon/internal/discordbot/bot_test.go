@@ -262,3 +262,28 @@ func TestSaveFreeDeskContext(t *testing.T) {
 		t.Fatalf("unexpected stored correction: %+v err=%v", items, err)
 	}
 }
+
+func TestMediaBankAttachmentAndChannelHelpers(t *testing.T) {
+	atts := []*discordgo.MessageAttachment{
+		{URL: "https://cdn.discordapp.com/a.jpg", Filename: "bompard.jpg", ContentType: "image/jpeg"},
+		{URL: "https://cdn.discordapp.com/b.pdf", Filename: "doc.pdf", ContentType: "application/pdf"},
+		{URL: "https://cdn.discordapp.com/c.webp", Filename: "melenchon.webp", ContentType: ""},
+	}
+	got := extractImageAttachments(atts)
+	if len(got) != 2 || got[0] != "https://cdn.discordapp.com/a.jpg" || got[1] != "https://cdn.discordapp.com/c.webp" {
+		t.Fatalf("unexpected extracted attachments: %v", got)
+	}
+	if !isDirectImageURL("https://example.com/photo.png?size=large") || isDirectImageURL("https://example.com/page.html") {
+		t.Fatalf("unexpected isDirectImageURL result")
+	}
+	cfg := Config{MediaBankChannelID: "bank1", FeedChannelID: "feed1", DeskChannelID: "desk1"}
+	if !isManagedBankChannel(cfg, "bank1", false, "") {
+		t.Fatalf("bank channel must be managed")
+	}
+	if !isManagedBankChannel(cfg, "thread9", true, "bank1") || !isManagedBankChannel(cfg, "thread8", true, "feed1") {
+		t.Fatalf("threads under bank/feed must be managed")
+	}
+	if isManagedBankChannel(cfg, "random", true, "other") {
+		t.Fatalf("unrelated thread must not be managed")
+	}
+}

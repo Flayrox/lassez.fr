@@ -288,8 +288,9 @@ func (inst *instance) run(ctx context.Context) {
 				Token:          tok,
 				FeedChannelID:  strings.TrimSpace(os.Getenv("DISCORD_CHANNEL_ID")),
 				DeskChannelID:  strings.TrimSpace(os.Getenv("DISCORD_DESK_CHANNEL_ID")),
-				TechChannelID:  strings.TrimSpace(os.Getenv("DISCORD_TECH_CHANNEL_ID")),
-				Trigger:        inst.trigger,
+				TechChannelID:      strings.TrimSpace(os.Getenv("DISCORD_TECH_CHANNEL_ID")),
+				MediaBankChannelID: strings.TrimSpace(os.Getenv("DISCORD_MEDIA_BANK_CHANNEL_ID")),
+				Trigger:            inst.trigger,
 				PublishTrigger: inst.publishTrigger,
 			}, inst.client, inst.resolver)
 			if err != nil {

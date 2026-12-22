@@ -398,6 +398,7 @@ func SelectBestMedia(ctx context.Context, keyPool []NamedAPIKey, headline, body 
 					"Choisis LA meilleure image (index 0 à %d) pour illustrer ce post.\n"+
 					"Charte visuelle :\n"+
 					"- Sujet politique / dirigeant / patron / annonce d'une figure (ex. Marine Le Pen, Mélenchon, Macron, Elon Musk sur X) : portrait serré, net et expressif de la personne (jamais une capture d'écran d'interface ou un logo seul).\n"+
+					"- Direction photo éditoriale : pour la gauche sociale et alliés (Jean-Luc Mélenchon, LFI, NPA, syndicats, ONG, figures progressistes comme Zohran Mamdani), privilégie des portraits posés, dignes, calmes ou souriants (jamais les photos prises pour les faire passer pour agressifs ou grognons). Pour la Macronie, la droite, l'extrême droite et les dirigeants dénoncés (Macron, Attal, Édouard Philippe, David Lisnard, Marine Le Pen, Bardella, Netanyahou, Trump), évite les portraits flatteurs de com' officielle et privilégie des expressions tendues, sévères, fermées ou prises sur le vif sans complaisance.\n"+
 					"- Sujet vie quotidienne / infrastructure / terrain (ex. aéroport, hôpital, SNCF, manif, drame) : vraie photo d'ambiance réelle du lieu ou de la foule (sans texte incrusté).\n"+
 					"- REJETTE (best_index = -1) si toutes ont un watermark, un logo seul, un bandeau texte d'un autre média, une capture UI terne, sont floues ou hors-sujet.%s\n"+
 					"Réponds UNIQUEMENT en JSON : {\"best_index\": <int>, \"reason\": \"<1 phrase>\"}.\n\n"+

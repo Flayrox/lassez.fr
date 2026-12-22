@@ -89,8 +89,8 @@ export const useSignalsStore = defineStore('signals', () => {
 export type SignalGroupKey = 'inbox' | 'inProgress' | 'toPublish' | 'published' | 'rejected'
 
 export function groupOfStatus(status: string): SignalGroupKey {
-  if (status === 'PENDING') return 'inbox'
-  if (status === 'RESEARCHED' || status === 'DRAFTED') return 'inProgress'
+  if (status === 'DRAFTED') return 'inbox'
+  if (status === 'RESEARCHED') return 'inProgress'
   if (status === 'QUEUED') return 'toPublish'
   if (status === 'PUBLISHED') return 'published'
   if (status === 'REJECTED' || status === 'REJECTED_ERROR') return 'rejected'

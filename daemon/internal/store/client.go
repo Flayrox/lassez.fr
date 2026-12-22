@@ -1240,11 +1240,11 @@ func (c *Client) GetOrchestration(limit int) ([]OrchestrationDecision, error) {
 // GetApprovableSignals — file de publication : les sujets prêts à être
 // programmés. C'est la porte de modération du pipeline.
 //   - autoApprove=false (défaut) : seul QUEUED (approuvé dans le studio)
-//   - autoApprove=true  (Mode Fantôme) : PENDING est considéré approuvé d'office
+//   - autoApprove=true  : DRAFTED et QUEUED sont approuvés d'office
 func (c *Client) GetApprovableSignals(autoApprove bool) ([]Signal, error) {
 	statuses := "('QUEUED')"
 	if autoApprove {
-		statuses = "('PENDING','QUEUED')"
+		statuses = "('DRAFTED','QUEUED')"
 	}
 	rows, err := c.db.Query(signalSelect + ` WHERE status IN ` + statuses + `
 		AND id NOT IN (SELECT topic_id FROM daemon_publications)

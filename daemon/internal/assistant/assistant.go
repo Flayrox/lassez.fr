@@ -235,9 +235,9 @@ func (e *AssistantEngine) ProcessChat(ctx context.Context, req ChatRequest) (*Ch
 	// Appel IA avec gemini-3.5-flash-lite
 	aiReply, err := nodes.CallGeminiDirect(ctx, e.resolver, conversationContext.String(), e.model)
 	if err != nil {
-		// Fallback sur gemini-3.7-flash si indisponible
-		log.Printf("[Assistant] ⚠️ Fallback sur gemini-3.7-flash : %v", err)
-		aiReply, err = nodes.CallGeminiDirect(ctx, e.resolver, conversationContext.String(), "gemini-3.8-flash")
+		// Fallback sur gemini-4-hydrogen si indisponible
+		log.Printf("[Assistant] ⚠️ Fallback sur gemini-4-hydrogen : %v", err)
+		aiReply, err = nodes.CallGeminiDirect(ctx, e.resolver, conversationContext.String(), "gemini-4-hydrogen")
 		if err != nil {
 			return nil, fmt.Errorf("erreur IA : %w", err)
 		}

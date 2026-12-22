@@ -23,8 +23,8 @@ type publisherPlatform struct {
 }
 
 // RunPublisher — Node 6 : Tour de contrôle (explicite).
-// Phase A (scheduling) : PENDING → QUEUED + crée Publication par plateforme activée
-// Phase B (dispatch) : due PENDING → appel Channel.Publish (Discord/QOE/X/Bluesky) → PUBLISHED
+// Phase A (scheduling) : DRAFTED (si autoApprove) ou QUEUED → crée Publication par plateforme activée
+// Phase B (dispatch) : missions arrivées à échéance → appel Channel.Publish (Discord/QOE/X/Bluesky) → PUBLISHED
 // Le registry est modulaire : chaque plateforme = Channel, ajouté seulement si enableXXX=true.
 func RunPublisher(client *store.Client, resolver *config.Resolver) error {
 	log.Printf("\n[Node 6: Publisher] 🚀 Tour de contrôle — QOE (qoe.fi) + Discord/X/Bluesky")
@@ -34,12 +34,12 @@ func RunPublisher(client *store.Client, resolver *config.Resolver) error {
 	// ========================================================
 	// PHASE A : CRÉATION DES MISSIONS DE PUBLICATION
 	// ========================================================
-	// Porte de modération : sans Mode Fantôme, seuls les signaux QUEUED (approuvés
-	// par un humain dans le studio) sont programmés. En Mode Fantôme
-	// (enableAutoApprove), les PENDING sont considérés approuvés d'office.
+	// Porte de modération : sans autoApprove, seuls les signaux QUEUED (approuvés
+	// par un humain dans le studio) sont programmés. Avec enableAutoApprove, les
+	// brouillons DRAFTED sont approuvés d'office.
 	autoApprove := boolParam(resolver, "publisher", "enableAutoApprove", false)
 	if autoApprove {
-		log.Printf("[Node 6: Phase A] 👻 Mode Fantôme : les signaux PENDING sont auto-approuvés.")
+		log.Printf("[Node 6: Phase A] 👻 Auto-validation active : les signaux DRAFTED sont approuvés d'office.")
 	} else {
 		log.Printf("[Node 6: Phase A] ⏳ Modération active : seuls les signaux QUEUED (validation studio) sont programmés.")
 	}

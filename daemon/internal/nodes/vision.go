@@ -16,15 +16,16 @@ import (
 )
 
 const (
-	visionModel       = "gemini-3.5-flash-lite"
-	visionMaxBytes    = 4 << 20 // 4 Mo
-	visionDLTimeout   = 8 * time.Second
-	visionCallTimeout = 18 * time.Second
+	visionModel         = "gemini-3.5-flash-lite"
+	visionMaxImageBytes = 4 << 20  // 4 Mo pour images
+	visionMaxVideoBytes = 12 << 20 // 12 Mo pour clips vidéo MP4
+	visionDLTimeout     = 15 * time.Second
+	visionCallTimeout   = 30 * time.Second
 )
 
-// AnalyzeMediaURL télécharge une image ou miniature vidéo (SSRF-safe, <= 4 Mo)
-// et retourne une description factuelle de 2 phrases via gemini-3.5-flash-lite
-// (2 000 RPD gratuits sur 4 clés, sans consommer le quota rédaction).
+// AnalyzeMediaURL télécharge une image (<= 4 Mo) ou un clip vidéo MP4 (<= 12 Mo)
+// en mode SSRF-safe et retourne une description factuelle de 2 phrases via
+// gemini-3.5-flash-lite (2 000 RPD gratuits sur 4 clés, sans toucher au quota rédaction).
 func AnalyzeMediaURL(ctx context.Context, keyPool []NamedAPIKey, mediaURL, contextText string, resolver *config.Resolver) (string, error) {
 	if len(keyPool) == 0 {
 		return "", fmt.Errorf("aucune clé Gemini disponible pour l'analyse visuelle")
@@ -55,25 +56,39 @@ func AnalyzeMediaURL(ctx context.Context, keyPool []NamedAPIKey, mediaURL, conte
 		return "", fmt.Errorf("média HTTP %d", resp.StatusCode)
 	}
 	mimeType := strings.ToLower(strings.TrimSpace(strings.Split(resp.Header.Get("Content-Type"), ";")[0]))
+	isVideo := false
+	maxBytes := int64(visionMaxImageBytes)
 	switch mimeType {
 	case "image/jpeg", "image/png", "image/webp", "image/gif":
+	case "video/mp4":
+		isVideo = true
+		maxBytes = visionMaxVideoBytes
 	default:
-		return "", fmt.Errorf("type média non supporté (%s)", mimeType)
+		if strings.HasSuffix(strings.ToLower(strings.Split(rawURL, "?")[0]), ".mp4") {
+			mimeType = "video/mp4"
+			isVideo = true
+			maxBytes = visionMaxVideoBytes
+		} else {
+			return "", fmt.Errorf("type média non supporté (%s)", mimeType)
+		}
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, visionMaxBytes+1))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
 	if err != nil {
 		return "", err
 	}
-	if len(data) == 0 || len(data) > visionMaxBytes {
+	if len(data) == 0 || int64(len(data)) > maxBytes {
 		return "", fmt.Errorf("taille média hors bornes (%d octets)", len(data))
 	}
 
 	b64 := base64.StdEncoding.EncodeToString(data)
+	mediaLabel := "cette image/miniature vidéo"
+	if isVideo {
+		mediaLabel = "ce clip vidéo (décris les mouvements et actions visibles : charges policières ou CRS, gaz lacrymogène, interpellations, taille de foule, citations ou chiffres affichés à l'écran)"
+	}
 	prompt := fmt.Sprintf(
-		"Décris en 2 phrases courtes, froides et strictement factuelles ce qui est visible sur cette image/miniature vidéo "+
-			"(action policière ou CRS, gaz lacrymogène, foule, capture d'écran de chiffres ou déclaration, document, expression ou cadrage photo d'une personnalité). "+
+		"Décris en 2 à 3 phrases courtes, froides et strictement factuelles ce qui est visible sur %s. "+
 			"N'invente rien qui ne soit pas directement visible. Zéro tiret long (— ou –).\nContexte du post : %s",
-		truncateRunes(contextText, 240),
+		mediaLabel, truncateRunes(contextText, 240),
 	)
 	body := map[string]any{
 		"contents": []any{
@@ -86,7 +101,7 @@ func AnalyzeMediaURL(ctx context.Context, keyPool []NamedAPIKey, mediaURL, conte
 		},
 		"generationConfig": map[string]any{
 			"temperature":     0.1,
-			"maxOutputTokens": 240,
+			"maxOutputTokens": 280,
 		},
 	}
 	payload, err := json.Marshal(body)

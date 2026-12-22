@@ -21,12 +21,21 @@ type DeskActorUpdate struct {
 	Notes       string `json:"notes"`
 }
 
+type DeskInformalLead struct {
+	Title       string `json:"title"`
+	SearchQuery string `json:"search_query"`
+	Taxonomy    string `json:"taxonomy"`
+	Geo         string `json:"geo"`
+	Rationale   string `json:"rationale"`
+}
+
 // DeskBrainReport synthétise un cycle réflexif complet du Cerveau de Desk.
 type DeskBrainReport struct {
 	TasksExecuted        int                `json:"tasks_executed"`
 	Observations         []DeskObservation  `json:"observations"`
 	NewWatchTasks        []DeskNewWatchTask `json:"new_watch_tasks"`
 	ActorUpdates         []DeskActorUpdate  `json:"actor_updates"`
+	InformalLeads        []DeskInformalLead `json:"informal_leads"`
 	PersonaProfileUpdate string             `json:"persona_profile_update"`
 	ModelUsed            string             `json:"model_used"`
 }
@@ -89,6 +98,20 @@ func schemaDeskBrain() map[string]any {
 						"notes":        map[string]any{"type": "STRING"},
 					},
 					"required": []string{"handle", "role", "camp"},
+				},
+			},
+			"informal_leads": map[string]any{
+				"type": "ARRAY",
+				"items": map[string]any{
+					"type": "OBJECT",
+					"properties": map[string]any{
+						"title":        map[string]any{"type": "STRING"},
+						"search_query": map[string]any{"type": "STRING"},
+						"taxonomy":     map[string]any{"type": "STRING"},
+						"geo":          map[string]any{"type": "STRING"},
+						"rationale":    map[string]any{"type": "STRING"},
+					},
+					"required": []string{"title", "search_query", "taxonomy", "geo", "rationale"},
 				},
 			},
 		},
@@ -163,6 +186,12 @@ func RunDeskBrain(ctx context.Context, client *store.Client, resolver *config.Re
 			sb.WriteString(fmt.Sprintf("- [%s | @%s] %s\n", p.Kind, p.Author, truncateRunes(p.Content, 300)))
 		}
 	}
+	if trends := FetchGoogleTrendsFR(ctx); len(trends) > 0 {
+		sb.WriteString("\n=== TENDANCES GOOGLE FRANCE (TEMPS RÉEL) ===\n")
+		for _, tr := range trends {
+			sb.WriteString("- " + tr + "\n")
+		}
+	}
 	if len(tasksNow) > 0 {
 		sb.WriteString("\n=== TÂCHES DE VEILLE DÉJÀ ACTIVES (ne pas dupliquer) ===\n")
 		for _, t := range tasksNow {
@@ -183,7 +212,8 @@ func RunDeskBrain(ctx context.Context, client *store.Client, resolver *config.Re
 			"1. Produis 1 à 3 observations méta vraiment perspicaces (signaux faibles, silences médiatiques, bascules de cadrage, angles stratégiques).\n"+
 			"2. Propose 0 à 2 nouvelles tâches de veille concrètes (avec une requête courte exploitable sur Bing News) pour suivre l'évolution d'un dossier clé ou vérifier une hypothèse.\n"+
 			"3. Si le RADAR HUMAIN contient au moins 5 éléments (%d actuellement), mets à jour persona_profile_update en 3-4 phrases sèches résumant sa ligne, ses obsessions et son ton ; sinon laisse vide.\n"+
-			"4. Dans actor_updates, ajoute ou mets à jour (0 à 3) les comptes @handle politiques, militants, journalistes ou médias nouveaux/importants repérés dans les tweets cités ou le radar.",
+			"4. Dans actor_updates, ajoute ou mets à jour (0 à 3) les comptes @handle politiques, militants, journalistes ou médias nouveaux/importants repérés dans les tweets cités ou le radar.\n"+
+			"5. Dans informal_leads, propose 0 ou 1 sujet MAXIMUM si un buzz majeur d'actualité informelle (ex: reprise massive sur @AlertesInfos/@ImpactMediaFR/@xnaowb ou Google Trends FR) n'est PAS déjà dans DERNIERS SIGNAUX et mérite un article immédiat.",
 		sb.String(), personaCount,
 	)
 
@@ -234,7 +264,47 @@ func RunDeskBrain(ctx context.Context, client *store.Client, resolver *config.Re
 	report.Observations = parsed.Observations
 	report.NewWatchTasks = parsed.NewWatchTasks
 	report.ActorUpdates = parsed.ActorUpdates
+	report.InformalLeads = parsed.InformalLeads
 	report.PersonaProfileUpdate = parsed.PersonaProfileUpdate
+	if len(report.InformalLeads) > 0 {
+		lead := report.InformalLeads[0]
+		if strings.TrimSpace(lead.Title) != "" && strings.TrimSpace(lead.SearchQuery) != "" {
+			foreignCount, foreignSamples := FetchGDELTInternationalBuzz(ctx, lead.SearchQuery)
+			buzzNote := lead.Rationale
+			if foreignCount >= 2 {
+				buzzNote += fmt.Sprintf(" [BUZZ INTERNATIONAL GDELT : repris par %d médias étrangers : %s]", foreignCount, strings.Join(foreignSamples, " | "))
+			}
+			tax := strings.ToUpper(strings.TrimSpace(lead.Taxonomy))
+			if tax == "" {
+				tax = "FLASH"
+			}
+			geo := strings.ToLower(strings.TrimSpace(lead.Geo))
+			if geo == "" {
+				geo = "france"
+			}
+			rawJSON, _ := json.Marshal(map[string]any{
+				"clusterTitle": lead.Title,
+				"articles": []map[string]any{
+					{
+						"title":       lead.Title,
+						"source_name": "Radar informel L'Assez",
+						"source_bias": "Indépendant",
+						"trust_score": 7,
+						"content":     buzzNote,
+					},
+				},
+			})
+			_ = client.InsertRawSignal(&store.Signal{
+				RawData:     rawJSON,
+				Tags:        json.RawMessage("[\"radar\",\"viral\"]"),
+				Status:      "RESEARCHED",
+				Taxonomy:    tax,
+				Geo:         geo,
+				TriageScore: 72,
+			})
+			log.Printf("[DeskBrain] 🔥 Sujet informel promu en RESEARCHED : %s (médias étrangers GDELT: %d)", lead.Title, foreignCount)
+		}
+	}
 	for _, au := range report.ActorUpdates {
 		if strings.TrimSpace(au.Handle) == "" {
 			continue
@@ -309,6 +379,11 @@ func parseDeskBrainOutput(raw string) (*DeskBrainReport, error) {
 	for i := range r.ActorUpdates {
 		r.ActorUpdates[i].Handle = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(r.ActorUpdates[i].Handle), "@"))
 		r.ActorUpdates[i].Notes = sanitizeAITics(strings.TrimSpace(r.ActorUpdates[i].Notes))
+	}
+	for i := range r.InformalLeads {
+		r.InformalLeads[i].Title = sanitizeAITics(strings.TrimSpace(r.InformalLeads[i].Title))
+		r.InformalLeads[i].Rationale = sanitizeAITics(strings.TrimSpace(r.InformalLeads[i].Rationale))
+		r.InformalLeads[i].SearchQuery = strings.TrimSpace(r.InformalLeads[i].SearchQuery)
 	}
 	r.PersonaProfileUpdate = sanitizeAITics(strings.TrimSpace(r.PersonaProfileUpdate))
 	return &r, nil

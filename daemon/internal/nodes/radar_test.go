@@ -3,6 +3,7 @@ package nodes
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Flayrox/lassez.fr/daemon/internal/store"
 )
@@ -74,5 +75,20 @@ func TestParseRSSHubTweetHTMLQuoteAndMedia(t *testing.T) {
 	}
 	if len(media) != 2 {
 		t.Fatalf("expected 2 media URLs (emoji filtered out), got %v", media)
+	}
+}
+
+func TestRecencyWeightAndMP4Priority(t *testing.T) {
+	now := time.Date(2026, 12, 22, 14, 0, 0, 0, time.UTC)
+	if got := recencyWeight("Tue Dec 20 12:00:00 +0000 2026", now); got != 1.0 {
+		t.Fatalf("recent 2026 tweet must weigh 1.0, got %f", got)
+	}
+	if got := recencyWeight("Mon May 10 12:00:00 +0000 2020", now); got != 0.25 {
+		t.Fatalf("old 2020 tweet must weigh 0.25, got %f", got)
+	}
+	raw := `Violences en manif<video poster="https://pbs.twimg.com/thumb.jpg"><source src="https://video.twimg.com/clip.mp4?tag=12"></video>`
+	_, _, _, media := parseRSSHubTweetHTML(raw)
+	if len(media) != 2 || !strings.Contains(media[0], ".mp4") {
+		t.Fatalf("expected MP4 prioritized before poster, got %v", media)
 	}
 }

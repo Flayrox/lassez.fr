@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -141,17 +142,22 @@ func ImportPersonaItems(ctx context.Context, client *store.Client, resolver *con
 		if e.ExternalID == "" {
 			e.ExternalID = radarHashID(e.Source+":"+e.Kind, e.Content)
 		}
-		// Analyse multimodale Gemini Vision (images/miniatures vidéo, max 5 par tick).
+		// Analyse multimodale Gemini Vision : essaie d'abord un clip MP4 (<= 12 Mo),
+		// sinon bascule automatiquement sur la miniature vidéo / image (<= 4 Mo).
 		if len(keyPool) > 0 && visionCount < 5 && e.MediaCaption == "" && strings.TrimSpace(e.MediaURLs) != "" && e.MediaURLs != "[]" {
 			var urls []string
 			if json.Unmarshal([]byte(e.MediaURLs), &urls) == nil && len(urls) > 0 {
-				vCtx, vCancel := context.WithTimeout(ctx, 20*time.Second)
-				if capText, vErr := AnalyzeMediaURL(vCtx, keyPool, urls[0], e.Content, resolver); vErr == nil && capText != "" {
-					e.MediaCaption = capText
-					e.Content = strings.TrimSpace(e.Content + "\n[SCÈNE VISUELLE] " + capText)
-					visionCount++
+				for _, mu := range urls {
+					vCtx, vCancel := context.WithTimeout(ctx, 35*time.Second)
+					capText, vErr := AnalyzeMediaURL(vCtx, keyPool, mu, e.Content, resolver)
+					vCancel()
+					if vErr == nil && capText != "" {
+						e.MediaCaption = capText
+						e.Content = strings.TrimSpace(e.Content + "\n[SCÈNE VISUELLE] " + capText)
+						visionCount++
+						break
+					}
 				}
-				vCancel()
 			}
 		}
 		// Plafonne la vectorisation en direct à 60 items par appel pour protéger le RPM.
@@ -223,11 +229,17 @@ func parseRSSHubTweetHTML(rawHTML string) (mainText, quotedAuthor, quotedText st
 		addMedia(m[1])
 	}
 	for _, m := range htmlSourceSrcRe.FindAllStringSubmatch(rawHTML, -1) {
-		low := strings.ToLower(m[1])
-		if strings.HasSuffix(low, ".jpg") || strings.HasSuffix(low, ".png") || strings.HasSuffix(low, ".webp") {
+		low := strings.ToLower(strings.Split(m[1], "?")[0])
+		if strings.HasSuffix(low, ".mp4") || strings.HasSuffix(low, ".jpg") || strings.HasSuffix(low, ".png") || strings.HasSuffix(low, ".webp") {
 			addMedia(m[1])
 		}
 	}
+	// Place les clips .mp4 en tête (avec la miniature/poster en repli juste après).
+	sort.SliceStable(mediaURLs, func(i, j int) bool {
+		iMP4 := strings.Contains(strings.ToLower(mediaURLs[i]), ".mp4")
+		jMP4 := strings.Contains(strings.ToLower(mediaURLs[j]), ".mp4")
+		return iMP4 && !jMP4
+	})
 
 	cleanedMain := rawHTML
 	if qm := rsshubQuoteDivRe.FindStringSubmatch(rawHTML); len(qm) >= 2 {
@@ -315,7 +327,46 @@ func fetchRadarRSS(ctx context.Context, feedURL, author, kind string) ([]store.P
 			PublishedAt:  pub,
 		})
 	}
+	// Trie du plus récent au plus ancien : les tweets 2025-2026 passent toujours avant 2020.
+	sort.SliceStable(out, func(i, j int) bool {
+		ti := parsePersonaDate(out[i].PublishedAt)
+		tj := parsePersonaDate(out[j].PublishedAt)
+		return ti.After(tj)
+	})
 	return out, nil
+}
+
+func parsePersonaDate(raw string) time.Time {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return time.Time{}
+	}
+	for _, layout := range []string{time.RFC3339, time.RubyDate, time.RFC1123Z, time.RFC1123} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t
+		}
+	}
+	return time.Time{}
+}
+
+// recencyWeight donne un poids maximal aux tweets récents (2025-2026) et réduit
+// fortement les vieux posts (2020-2023) dont le style/maturité ont évolué.
+func recencyWeight(publishedAt string, now time.Time) float64 {
+	t := parsePersonaDate(publishedAt)
+	if t.IsZero() {
+		return 1.0 // radar temps réel récent sans date explicite
+	}
+	ageDays := now.Sub(t).Hours() / 24.0
+	switch {
+	case ageDays <= 90:
+		return 1.0
+	case ageDays <= 365:
+		return 0.85
+	case ageDays <= 730:
+		return 0.60
+	default:
+		return 0.25
+	}
 }
 
 // parseXArchiveEntries décode les fichiers officiels X (tweets.js / like.js) en retirant
@@ -410,11 +461,12 @@ func ComputePersonaAffinity(queryVec []float32, entries []store.PersonaMemoryEnt
 	if len(queryVec) == 0 || len(entries) == 0 {
 		return 0, 0, ""
 	}
+	now := time.Now()
 	for _, e := range entries {
 		if len(e.Embedding) == 0 {
 			continue
 		}
-		sim := CosineSimilarity(queryVec, DecodeFloat32(e.Embedding))
+		sim := CosineSimilarity(queryVec, DecodeFloat32(e.Embedding)) * recencyWeight(e.PublishedAt, now)
 		if e.Kind == "negative" {
 			if sim > negSim {
 				negSim = sim

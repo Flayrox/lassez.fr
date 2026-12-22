@@ -24,7 +24,7 @@ research:
     aiModelDecrypt: "gemini-helium" # ordre strict : Helium → Hydrogen → 3.8 Flash sur clés #1..#4
     thinkingBudget: 0 # moyen (repli de l'orchestrateur)
     maxConcurrentTasks: 5
-    scoreThreshold: 50
+    scoreThreshold: 42
     webSearchEnabled: false # Free Tier Google AI Studio = 0 quota grounding Google Search (HTTP 429)
     googleSearchBreaking: false # clés legacy (google_search_*_enabled) — toutes branchées sur webSearchEnabled
     googleSearchStandard: false

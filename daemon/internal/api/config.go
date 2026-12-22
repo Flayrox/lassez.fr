@@ -11,8 +11,11 @@
 package api
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -25,11 +28,34 @@ import (
 
 var configWriteMu sync.Mutex
 
+// allowedModels — liste blanche serveur des modèles IA actifs. Empêche tout
+// client périmé ou patch mal formé de réintroduire un modèle mort (ex: 3.7-flash).
+var allowedModels = map[string]bool{
+	"gemini-decision-2":    true,
+	"gemini-helium":        true,
+	"gemini-4-hydrogen":    true,
+	"gemini-3.8-flash":     true,
+	"gemini-3.5-flash-lite": true,
+	"gemini-embedding-001": true,
+}
+
+func configETag(path string) (string, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(raw)
+	return `"` + hex.EncodeToString(sum[:8]) + `"`, nil
+}
+
 func (srv *Server) getConfig(w http.ResponseWriter, r *http.Request) {
 	doc, err := readConfigNode(srv.ConfigPath)
 	if err != nil {
 		writeJSON(w, 500, map[string]any{"error": err.Error()})
 		return
+	}
+	if etag, err := configETag(srv.ConfigPath); err == nil {
+		w.Header().Set("ETag", etag)
 	}
 	var out map[string]any
 	if err := doc.Decode(&out); err != nil {
@@ -337,6 +363,42 @@ func (srv *Server) patchConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if isEmptyDocument(&patch) {
+		writeJSON(w, 400, map[string]any{"error": "body vide ou non-objet"})
+		return
+	}
+
+	// Verrou optimiste : si le client envoie If-Match, on refuse d'écraser une
+	// configuration plus récente modifiée ailleurs (autre onglet / CLI).
+	if ifMatch := strings.TrimSpace(r.Header.Get("If-Match")); ifMatch != "" && ifMatch != "*" {
+		curETag, err := configETag(srv.ConfigPath)
+		if err != nil {
+			writeJSON(w, 500, map[string]any{"error": err.Error()})
+			return
+		}
+		if ifMatch != curETag {
+			w.Header().Set("ETag", curETag)
+			writeJSON(w, http.StatusPreconditionFailed, map[string]any{
+				"error": "La configuration a été modifiée ailleurs. Rechargez la page avant d'enregistrer.",
+			})
+			return
+		}
+	}
+
+	// Validation serveur stricte (modèles actifs, URLs RSS, bornes numériques).
+	var patchMap map[string]any
+	if err := patch.Decode(&patchMap); err != nil {
+		writeJSON(w, 400, map[string]any{"error": "structure de config invalide : " + err.Error()})
+		return
+	}
+	if errs := validateConfigPatch(patchMap); len(errs) > 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]any{
+			"error":   "Configuration refusée : " + strings.Join(errs, " · "),
+			"details": errs,
+		})
+		return
+	}
+
 	doc, err := readConfigNode(srv.ConfigPath)
 	if err != nil {
 		writeJSON(w, 500, map[string]any{"error": err.Error()})
@@ -344,12 +406,8 @@ func (srv *Server) patchConfig(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !mergeNode(doc, &patch) {
-		// Corps vide ou non-objet → vraie erreur. Corps valide mais rien à
-		// changer (config déjà à jour) → succès sans écriture : l'autosave du
-		// studio envoie parfois la config identique, ce n'est pas un échec.
-		if isEmptyDocument(&patch) {
-			writeJSON(w, 400, map[string]any{"error": "body vide ou non-objet"})
-			return
+		if etag, err := configETag(srv.ConfigPath); err == nil {
+			w.Header().Set("ETag", etag)
 		}
 		writeJSON(w, 200, map[string]any{"ok": true, "changed": false})
 		return
@@ -365,12 +423,123 @@ func (srv *Server) patchConfig(w http.ResponseWriter, r *http.Request) {
 		srv.Resolver.Invalidate()
 	}
 
+	if etag, err := configETag(srv.ConfigPath); err == nil {
+		w.Header().Set("ETag", etag)
+	}
 	var out map[string]any
 	if err := doc.Decode(&out); err == nil {
 		writeJSON(w, 200, out)
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+func validateConfigPatch(m map[string]any) []string {
+	var errs []string
+	checkModel := func(field, val string) {
+		v := strings.TrimSpace(val)
+		if v == "" {
+			return
+		}
+		if !allowedModels[v] {
+			errs = append(errs, fmt.Sprintf("%s=%q non autorisé (modèle obsolète ou inconnu)", field, v))
+		}
+	}
+	asMap := func(v any) map[string]any {
+		if x, ok := v.(map[string]any); ok {
+			return x
+		}
+		return nil
+	}
+	asInt := func(v any) (int, bool) {
+		switch x := v.(type) {
+		case int:
+			return x, true
+		case int64:
+			return int(x), true
+		case float64:
+			return int(x), true
+		}
+		return 0, false
+	}
+
+	if orch := asMap(m["orchestrator"]); orch != nil {
+		if s, ok := orch["aiModel"].(string); ok {
+			checkModel("orchestrator.aiModel", s)
+		}
+	}
+	if res := asMap(m["research"]); res != nil {
+		if s, ok := res["aiModelFlash"].(string); ok {
+			checkModel("research.aiModelFlash", s)
+		}
+		if s, ok := res["aiModelDecrypt"].(string); ok {
+			checkModel("research.aiModelDecrypt", s)
+		}
+	}
+	if ed := asMap(m["editorial"]); ed != nil {
+		if s, ok := ed["aiModelPro"].(string); ok {
+			checkModel("editorial.aiModelPro", s)
+		}
+		if byFmt := asMap(ed["modelByFormat"]); byFmt != nil {
+			for k, v := range byFmt {
+				if s, ok := v.(string); ok {
+					checkModel("editorial.modelByFormat."+k, s)
+				}
+			}
+		}
+		if byType := asMap(ed["modelByType"]); byType != nil {
+			for k, v := range byType {
+				if s, ok := v.(string); ok {
+					checkModel("editorial.modelByType."+k, s)
+				}
+			}
+		}
+	}
+	if reg, ok := m["modelRegistry"].([]any); ok {
+		for _, item := range reg {
+			if row := asMap(item); row != nil {
+				if s, ok := row["value"].(string); ok {
+					checkModel("modelRegistry.value", s)
+				}
+			}
+		}
+	}
+	if ing := asMap(m["ingestion"]); ing != nil {
+		if srcs := asMap(ing["sources"]); srcs != nil {
+			if rss, ok := srcs["rss"].([]any); ok {
+				for _, item := range rss {
+					s, ok := item.(string)
+					if !ok {
+						errs = append(errs, "ingestion.sources.rss contient une entrée non-texte")
+						continue
+					}
+					u, err := url.Parse(strings.TrimSpace(s))
+					if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+						errs = append(errs, fmt.Sprintf("URL RSS invalide : %q", s))
+					}
+				}
+			}
+		}
+	}
+	if sched := asMap(m["scheduling"]); sched != nil {
+		if n, ok := asInt(sched["scrapingIntervalMinutes"]); ok && (n < 1 || n > 1440) {
+			errs = append(errs, fmt.Sprintf("scheduling.scrapingIntervalMinutes=%d hors bornes (1..1440)", n))
+		}
+	}
+	if pub := asMap(m["publisher"]); pub != nil {
+		if n, ok := asInt(pub["quietHoursStart"]); ok && (n < 0 || n > 23) {
+			errs = append(errs, fmt.Sprintf("publisher.quietHoursStart=%d hors bornes (0..23)", n))
+		}
+		if n, ok := asInt(pub["quietHoursEnd"]); ok && (n < 0 || n > 23) {
+			errs = append(errs, fmt.Sprintf("publisher.quietHoursEnd=%d hors bornes (0..23)", n))
+		}
+	}
+	if mem := asMap(m["memory"]); mem != nil {
+		if n, ok := asInt(mem["windowDays"]); ok && (n < 1 || n > 3650) {
+			errs = append(errs, fmt.Sprintf("memory.windowDays=%d hors bornes (1..3650)", n))
+		}
+	}
+	return errs
 }
 
 // ── Fusion YAML (préserve commentaires + sections non patchées) ────────────

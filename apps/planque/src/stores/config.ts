@@ -334,7 +334,10 @@ export const useConfigStore = defineStore('config', () => {
   const lastSavedAt = ref<Date | null>(null)
   // Une sauvegarde a échoué (daemon éteint) mais la config est en localStorage :
   // on retentera automatiquement jusqu'à ce que config.yaml soit à jour.
+  // Source de vérité unique : le daemon (/api/config). Aucun stockage localStorage
+  // pour la configuration, afin qu'un vieil onglet ne puisse jamais écraser la prod.
   const configPending = ref(false)
+  const configRevision = ref<string | null>(null)
 
   // ── Modèles référencés par NOM (label), pas par valeur API ──
   // Tous les champs « modèle » du store gardent le label affiché ; à la
@@ -958,67 +961,31 @@ export const useConfigStore = defineStore('config', () => {
     return { mode, intervalleMinutes, timezone, weeklySlots, publishOffsetMinutes, activeFrom, activeUntil }
   }
   function load() {
-    hydrating.value = true
-    // Migration : l'ancienne clé « labo-config-v2 » devient « studio-config-v2 »
-    // (renommage du cockpit labo → studio) — on récupère la config locale existante.
-    let raw = localStorage.getItem('studio-config-v2')
-    if (!raw) {
-      const legacy = localStorage.getItem('labo-config-v2')
-      if (legacy) {
-        localStorage.setItem('studio-config-v2', legacy)
-        localStorage.removeItem('labo-config-v2')
-        raw = legacy
-      }
-    }
-    if (raw) {
-      try {
-        const o = JSON.parse(raw)
-        if (o && typeof o === 'object') {
-          atelier.value = normalizeAtelier(o.atelier)
-          positions.value = isObj(o.positions) ? o.positions : {}
-          sources.value = normalizeSources(o.sources)
-          filtres.value = pick(filtres.value, o.filtres)
-          ecriture.value = pickEcriture(ecriture.value, o.ecriture)
-          formats.value = normalizeFormats(o.formats)
-          partage.value = pick(partage.value, o.partage)
-          planning.value = normalizePlanning(o.planning)
-          media.value = pick(media.value, o.media)
-          systeme.value = pick(systeme.value, o.systeme)
-          matrix.value = normalizeMatrix(o.matrix)
-          modelRegistry.value = normalizeRegistry(o.modelRegistry)
-        }
-      } catch { /* config illisible → on garde les défauts, pas de page blanche */ }
-    }
-    hydrating.value = false
+    // Purge définitive des anciennes clés localStorage du vieux Studio.
+    try {
+      localStorage.removeItem('studio-config-v2')
+      localStorage.removeItem('labo-config-v2')
+    } catch { /* navigation privée / storage indisponible */ }
     normalizeModelFields()
     baseline = stateSnapshot()
-    persistLocal() // réécrit la config normalisée → le localStorage est guéri pour la suite
   }
   load()
 
-  function persistLocal() {
-    // Note : les secrets ne sont jamais écrits ici — uniquement .secrets.yaml via le daemon.
-    localStorage.setItem('studio-config-v2', JSON.stringify({
-      atelier: atelier.value, positions: positions.value,
-      sources: sources.value, filtres: filtres.value,
-      ecriture: ecriture.value, formats: formats.value, partage: partage.value,
-      planning: planning.value, media: media.value,
-      systeme: systeme.value, matrix: matrix.value, modelRegistry: modelRegistry.value,
-    }))
-  }
-
-  // Sauvegarde complète : localStorage (backup local) + config.yaml + secrets via le daemon.
+  // Sauvegarde complète : uniquement vers le daemon (config.yaml + .secrets.yaml),
+  // jamais en localStorage.
   async function save() {
+    if (!apiOk.value && !configRevision.value) {
+      saveState.value = 'error'
+      configPending.value = false
+      return
+    }
     saveState.value = 'saving'
     dirty.value = false
-    persistLocal()
     await pushToDaemon()
     await pushSecretsToDaemon()
     lastSavedAt.value = new Date()
     if (apiError.value) {
-      // Daemon injoignable : rien n'est perdu (localStorage OK), la config.yaml
-      // sera rattrapée automatiquement dès que le daemon répond.
-      configPending.value = true
+      configPending.value = false
       saveState.value = 'error'
     } else {
       configPending.value = false
@@ -1026,27 +993,31 @@ export const useConfigStore = defineStore('config', () => {
     }
   }
 
-  // Rattrapage automatique : tant qu'une sauvegarde est en attente, on retente
-  // un push toutes les 15 s — dès que le daemon revient, la config.yaml est à jour.
-  setInterval(async () => {
-    if (!configPending.value) return
-    await pushToDaemon()
-    if (!apiError.value) {
-      configPending.value = false
-      lastSavedAt.value = new Date()
-      saveState.value = 'saved'
-    }
-  }, 15_000)
-
-  // Pousse la config vers le daemon → écrit daemon/config/config.yaml.
+  // Pousse la config vers le daemon → écrit daemon/config/config.yaml avec verrou ETag.
   async function pushToDaemon() {
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+      if (configRevision.value) headers['If-Match'] = configRevision.value
       const res = await api('/api/config', {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(toYamlConfig()),
       })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      if (res.status === 412) {
+        apiError.value = 'La configuration a été modifiée ailleurs — rechargement depuis le serveur.'
+        await loadFromDaemon()
+        return
+      }
+      if (!res.ok) {
+        let msg = `HTTP ${res.status}`
+        try {
+          const errBody = await res.json()
+          if (errBody?.error) msg = errBody.error
+        } catch { /* ignore */ }
+        throw new Error(msg)
+      }
+      const nextRev = res.headers.get('ETag')
+      if (nextRev) configRevision.value = nextRev
       const text = await res.text()
       if (text) JSON.parse(text)
       apiOk.value = true
@@ -1095,6 +1066,8 @@ export const useConfigStore = defineStore('config', () => {
     try {
       const res = await api('/api/config')
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const etag = res.headers.get('ETag')
+      if (etag) configRevision.value = etag
       const text = await res.text()
       if (text) {
         const y = JSON.parse(text)
@@ -1108,7 +1081,6 @@ export const useConfigStore = defineStore('config', () => {
     }
     normalizeModelFields()
     baseline = stateSnapshot()
-    persistLocal()
     loadsInFlight--
     if (loadsInFlight === 0) {
       hydrating.value = false

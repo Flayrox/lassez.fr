@@ -85,6 +85,7 @@ func New(client *store.Client, cfgPath string, resolver *config.Resolver) *Serve
 	srv.Mux.HandleFunc("GET /api/brain/corrections", srv.listEditorialCorrections)
 	srv.Mux.HandleFunc("DELETE /api/brain/corrections", srv.deleteEditorialCorrection)
 	srv.Mux.HandleFunc("GET /api/media/proxy", srv.mediaProxy)
+	srv.Mux.HandleFunc("GET /media-bank/{file}", srv.serveMediaBankFile)
 	srv.Mux.HandleFunc("GET /api/slide-templates", srv.listSlideTemplates)
 	srv.Mux.HandleFunc("POST /api/slide-templates", srv.upsertSlideTemplate)
 	srv.Mux.HandleFunc("DELETE /api/slide-templates", srv.deleteSlideTemplate)

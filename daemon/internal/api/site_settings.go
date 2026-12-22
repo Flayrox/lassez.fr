@@ -629,7 +629,7 @@ func isPublicDaemonRoute(method, path string) bool {
 	if method == http.MethodOptions {
 		return true
 	}
-	if method == http.MethodGet && (path == "/api/healthz" || path == "/api/site/settings" || path == "/api/site/live-feed" || path == "/api/oauth/userinfo" || path == "/api/elections" || (strings.HasPrefix(path, "/api/elections/") && (strings.HasSuffix(path, "/summary") || strings.HasSuffix(path, "/results")))) {
+	if method == http.MethodGet && (path == "/api/healthz" || path == "/api/site/settings" || path == "/api/site/live-feed" || path == "/api/oauth/userinfo" || path == "/api/elections" || strings.HasPrefix(path, "/media-bank/") || (strings.HasPrefix(path, "/api/elections/") && (strings.HasSuffix(path, "/summary") || strings.HasSuffix(path, "/results")))) {
 		return true
 	}
 	if method == http.MethodPost && path == "/api/oauth/token" {

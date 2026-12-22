@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -117,12 +118,26 @@ func ImportPersonaItems(ctx context.Context, client *store.Client, resolver *con
 	}
 
 	keyPool := GeminiAPIKeyPool(resolver, "research")
+	visionCount := 0
 	for _, e := range entries {
 		if ctx.Err() != nil {
 			break
 		}
 		if e.ExternalID == "" {
 			e.ExternalID = radarHashID(e.Source+":"+e.Kind, e.Content)
+		}
+		// Analyse multimodale Gemini Vision (images/miniatures vidéo, max 5 par tick).
+		if len(keyPool) > 0 && visionCount < 5 && e.MediaCaption == "" && strings.TrimSpace(e.MediaURLs) != "" && e.MediaURLs != "[]" {
+			var urls []string
+			if json.Unmarshal([]byte(e.MediaURLs), &urls) == nil && len(urls) > 0 {
+				vCtx, vCancel := context.WithTimeout(ctx, 20*time.Second)
+				if capText, vErr := AnalyzeMediaURL(vCtx, keyPool, urls[0], e.Content, resolver); vErr == nil && capText != "" {
+					e.MediaCaption = capText
+					e.Content = strings.TrimSpace(e.Content + "\n[SCÈNE VISUELLE] " + capText)
+					visionCount++
+				}
+				vCancel()
+			}
 		}
 		// Plafonne la vectorisation en direct à 60 items par appel pour protéger le RPM.
 		if len(keyPool) > 0 && out.Embedded < 60 && len(e.Embedding) == 0 {
@@ -158,6 +173,60 @@ func isTrustedLocalRSSHubURL(feedURL string) bool {
 	return strings.HasPrefix(u, base+"/")
 }
 
+var (
+	rsshubQuoteDivRe  = regexp.MustCompile(`(?is)<div[^>]*class="[^"]*rsshub-quote[^"]*"[^>]*>(.*?)</div>`)
+	quoteAuthorRe     = regexp.MustCompile(`(?i)@([A-Za-z0-9_]{2,30})`)
+	htmlImgSrcRe      = regexp.MustCompile(`(?i)<img[^>]+src="([^"]+)"`)
+	htmlVideoPosterRe = regexp.MustCompile(`(?i)<video[^>]+poster="([^"]+)"`)
+	htmlSourceSrcRe   = regexp.MustCompile(`(?i)<source[^>]+src="([^"]+)"`)
+)
+
+// parseRSSHubTweetHTML sépare le texte principal, l'éventuel tweet cité
+// (<div class="rsshub-quote">) et les médias images/posters vidéo.
+func parseRSSHubTweetHTML(rawHTML string) (mainText, quotedAuthor, quotedText string, mediaURLs []string) {
+	if strings.TrimSpace(rawHTML) == "" {
+		return "", "", "", nil
+	}
+	seenMedia := map[string]bool{}
+	addMedia := func(u string) {
+		u = strings.TrimSpace(strings.ReplaceAll(u, "&amp;", "&"))
+		if !strings.HasPrefix(u, "http") || seenMedia[u] {
+			return
+		}
+		low := strings.ToLower(u)
+		// Ignore les petites icônes / emojis Twitter.
+		if strings.Contains(low, "emoji") || strings.Contains(low, "/svg/") || strings.Contains(low, "profile_images") {
+			return
+		}
+		seenMedia[u] = true
+		mediaURLs = append(mediaURLs, u)
+	}
+	for _, m := range htmlImgSrcRe.FindAllStringSubmatch(rawHTML, -1) {
+		addMedia(m[1])
+	}
+	for _, m := range htmlVideoPosterRe.FindAllStringSubmatch(rawHTML, -1) {
+		addMedia(m[1])
+	}
+	for _, m := range htmlSourceSrcRe.FindAllStringSubmatch(rawHTML, -1) {
+		low := strings.ToLower(m[1])
+		if strings.HasSuffix(low, ".jpg") || strings.HasSuffix(low, ".png") || strings.HasSuffix(low, ".webp") {
+			addMedia(m[1])
+		}
+	}
+
+	cleanedMain := rawHTML
+	if qm := rsshubQuoteDivRe.FindStringSubmatch(rawHTML); len(qm) >= 2 {
+		cleanedMain = strings.Replace(rawHTML, qm[0], " ", 1)
+		qPlain := stripHTMLTags(qm[1])
+		if am := quoteAuthorRe.FindStringSubmatch(qPlain); len(am) >= 2 {
+			quotedAuthor = strings.ToLower(am[1])
+		}
+		quotedText = truncateRunes(strings.TrimSpace(qPlain), 420)
+	}
+	mainText = truncateRunes(strings.TrimSpace(stripHTMLTags(cleanedMain)), 800)
+	return mainText, quotedAuthor, quotedText, mediaURLs
+}
+
 func fetchRadarRSS(ctx context.Context, feedURL, author, kind string) ([]store.PersonaMemoryEntry, error) {
 	httpClient := &http.Client{
 		Timeout:       10 * time.Second,
@@ -178,11 +247,18 @@ func fetchRadarRSS(ctx context.Context, feedURL, author, kind string) ([]store.P
 	}
 	out := make([]store.PersonaMemoryEntry, 0, len(feed.Items))
 	for _, it := range feed.Items {
-		text := strings.TrimSpace(stripHTMLTags(it.Title))
-		desc := strings.TrimSpace(stripHTMLTags(it.Description))
-		content := text
-		if desc != "" && !strings.Contains(text, desc) && len([]rune(desc)) > len([]rune(text)) {
-			content = desc
+		titleText := strings.TrimSpace(stripHTMLTags(it.Title))
+		mainDesc, quotedAuthor, quotedText, mediaURLs := parseRSSHubTweetHTML(it.Description)
+		content := titleText
+		if mainDesc != "" && !strings.Contains(titleText, mainDesc) && len([]rune(mainDesc)) >= len([]rune(titleText)) {
+			content = mainDesc
+		}
+		if quotedText != "" {
+			if quotedAuthor != "" {
+				content = strings.TrimSpace(content + "\n[CITATION DE @" + quotedAuthor + "] " + quotedText)
+			} else {
+				content = strings.TrimSpace(content + "\n[CITATION] " + quotedText)
+			}
 		}
 		if len([]rune(content)) < 12 {
 			continue
@@ -190,6 +266,8 @@ func fetchRadarRSS(ctx context.Context, feedURL, author, kind string) ([]store.P
 		itemKind := kind
 		if strings.HasPrefix(content, "RT @") {
 			itemKind = "rt"
+		} else if quotedText != "" {
+			itemKind = "quote"
 		}
 		itemAuthor := author
 		if it.Author != nil && strings.TrimSpace(it.Author.Name) != "" {
@@ -203,14 +281,23 @@ func fetchRadarRSS(ctx context.Context, feedURL, author, kind string) ([]store.P
 		if extID == "" {
 			extID = radarHashID("rss", content)
 		}
+		mediaJSON := "[]"
+		if len(mediaURLs) > 0 {
+			if b, err := json.Marshal(mediaURLs); err == nil {
+				mediaJSON = string(b)
+			}
+		}
 		out = append(out, store.PersonaMemoryEntry{
-			Source:      "x_radar",
-			Kind:        itemKind,
-			Author:      itemAuthor,
-			ExternalID:  extID,
-			Content:     truncateRunes(content, 1000),
-			URL:         strings.TrimSpace(it.Link),
-			PublishedAt: pub,
+			Source:       "x_radar",
+			Kind:         itemKind,
+			Author:       itemAuthor,
+			ExternalID:   extID,
+			Content:      truncateRunes(content, 1200),
+			QuotedAuthor: quotedAuthor,
+			QuotedText:   quotedText,
+			MediaURLs:    mediaJSON,
+			URL:          strings.TrimSpace(it.Link),
+			PublishedAt:  pub,
 		})
 	}
 	return out, nil

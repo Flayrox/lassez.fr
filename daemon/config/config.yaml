@@ -69,7 +69,7 @@ radar: # radar humain (@xnaowb, @AlertesInfos, @Impact...) + cerveau de desk ré
     intervalMinutes: 15
     brainIntervalMinutes: 120
     personaHandle: "xnaowb"
-    feeds: []
+    feeds: ["http://127.0.0.1:1200/twitter/user/xnaowb", "http://127.0.0.1:1200/twitter/user/AlertesInfos"]
 pipeline: # graphe visuel du studio (Atelier) — nœuds actifs
     graphJson: "{\"nodes\":[{\"type\":\"ingestion\",\"enabled\":true},{\"type\":\"dedup\",\"enabled\":true},{\"type\":\"orchestrator\",\"enabled\":true},{\"type\":\"research\",\"enabled\":true},{\"type\":\"editor\",\"enabled\":true},{\"type\":\"media\",\"enabled\":false}]}"
 publisher:

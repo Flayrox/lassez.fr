@@ -13,13 +13,22 @@ import (
 	"github.com/Flayrox/lassez.fr/daemon/internal/store"
 )
 
+type DeskActorUpdate struct {
+	Handle      string `json:"handle"`
+	DisplayName string `json:"display_name"`
+	Role        string `json:"role"`
+	Camp        string `json:"camp"`
+	Notes       string `json:"notes"`
+}
+
 // DeskBrainReport synthétise un cycle réflexif complet du Cerveau de Desk.
 type DeskBrainReport struct {
-	TasksExecuted        int                  `json:"tasks_executed"`
-	Observations         []DeskObservation    `json:"observations"`
-	NewWatchTasks        []DeskNewWatchTask   `json:"new_watch_tasks"`
-	PersonaProfileUpdate string               `json:"persona_profile_update"`
-	ModelUsed            string               `json:"model_used"`
+	TasksExecuted        int                `json:"tasks_executed"`
+	Observations         []DeskObservation  `json:"observations"`
+	NewWatchTasks        []DeskNewWatchTask `json:"new_watch_tasks"`
+	ActorUpdates         []DeskActorUpdate  `json:"actor_updates"`
+	PersonaProfileUpdate string             `json:"persona_profile_update"`
+	ModelUsed            string             `json:"model_used"`
 }
 
 type DeskObservation struct {
@@ -67,6 +76,20 @@ func schemaDeskBrain() map[string]any {
 			"persona_profile_update": map[string]any{
 				"type":        "STRING",
 				"description": "Synthèse concise (3-4 phrases max) de l'ADN éditorial et du style d'analyse humain observés dans le radar persona. Vide si peu d'exemples.",
+			},
+			"actor_updates": map[string]any{
+				"type": "ARRAY",
+				"items": map[string]any{
+					"type": "OBJECT",
+					"properties": map[string]any{
+						"handle":       map[string]any{"type": "STRING"},
+						"display_name": map[string]any{"type": "STRING"},
+						"role":         map[string]any{"type": "STRING"},
+						"camp":         map[string]any{"type": "STRING"},
+						"notes":        map[string]any{"type": "STRING"},
+					},
+					"required": []string{"handle", "role", "camp"},
+				},
 			},
 		},
 		"required": []string{"observations", "new_watch_tasks", "persona_profile_update"},
@@ -116,6 +139,7 @@ func RunDeskBrain(ctx context.Context, client *store.Client, resolver *config.Re
 	// ── Temps 2 : réflexion panoramique méta sur les signaux + radar humain ──
 	signals, _ := client.ListSignals("", "", "", 35)
 	personaItems, _ := client.ListPersonaMemory(30)
+	actors, _ := client.ListActors(30)
 	existingNotes, _ := client.ListActiveEditorialNotes(5)
 	tasksNow, _ := client.ListWatchTasks("ACTIVE", 6)
 
@@ -127,10 +151,16 @@ func RunDeskBrain(ctx context.Context, client *store.Client, resolver *config.Re
 			sb.WriteString(fmt.Sprintf("- [%s | %s] %s\n", s.Status, s.TypeOuverture, truncateRunes(title, 150)))
 		}
 	}
+	if len(actors) > 0 {
+		sb.WriteString("\n=== COMPTES & ACTEURS CONNUS DU DESK ===\n")
+		for _, a := range actors {
+			sb.WriteString(fmt.Sprintf("- @%s (%s | %s) : %s\n", a.Handle, a.Role, a.Camp, truncateRunes(a.Notes, 90)))
+		}
+	}
 	if len(personaItems) > 0 {
-		sb.WriteString("\n=== RADAR HUMAIN (@xnaowb & COMPTES SUIVIS) ===\n")
+		sb.WriteString("\n=== RADAR HUMAIN (@xnaowb & COMPTES SUIVIS : tweets, citations, scènes visuelles) ===\n")
 		for _, p := range personaItems {
-			sb.WriteString(fmt.Sprintf("- [%s | %s] %s\n", p.Kind, p.Author, truncateRunes(p.Content, 200)))
+			sb.WriteString(fmt.Sprintf("- [%s | @%s] %s\n", p.Kind, p.Author, truncateRunes(p.Content, 300)))
 		}
 	}
 	if len(tasksNow) > 0 {
@@ -152,7 +182,8 @@ func RunDeskBrain(ctx context.Context, client *store.Client, resolver *config.Re
 		"%s\n\nMISSION :\n"+
 			"1. Produis 1 à 3 observations méta vraiment perspicaces (signaux faibles, silences médiatiques, bascules de cadrage, angles stratégiques).\n"+
 			"2. Propose 0 à 2 nouvelles tâches de veille concrètes (avec une requête courte exploitable sur Bing News) pour suivre l'évolution d'un dossier clé ou vérifier une hypothèse.\n"+
-			"3. Si le RADAR HUMAIN contient au moins 5 éléments (%d actuellement), mets à jour persona_profile_update en 3-4 phrases sèches résumant sa ligne, ses obsessions et son ton ; sinon laisse vide.",
+			"3. Si le RADAR HUMAIN contient au moins 5 éléments (%d actuellement), mets à jour persona_profile_update en 3-4 phrases sèches résumant sa ligne, ses obsessions et son ton ; sinon laisse vide.\n"+
+			"4. Dans actor_updates, ajoute ou mets à jour (0 à 3) les comptes @handle politiques, militants, journalistes ou médias nouveaux/importants repérés dans les tweets cités ou le radar.",
 		sb.String(), personaCount,
 	)
 
@@ -202,7 +233,20 @@ func RunDeskBrain(ctx context.Context, client *store.Client, resolver *config.Re
 	}
 	report.Observations = parsed.Observations
 	report.NewWatchTasks = parsed.NewWatchTasks
+	report.ActorUpdates = parsed.ActorUpdates
 	report.PersonaProfileUpdate = parsed.PersonaProfileUpdate
+	for _, au := range report.ActorUpdates {
+		if strings.TrimSpace(au.Handle) == "" {
+			continue
+		}
+		_ = client.UpsertActor(store.Actor{
+			Handle:      au.Handle,
+			DisplayName: au.DisplayName,
+			Role:        au.Role,
+			Camp:        au.Camp,
+			Notes:       au.Notes,
+		})
+	}
 
 	expObs := time.Now().UTC().Add(36 * time.Hour).Format(time.RFC3339)
 	for _, obs := range report.Observations {
@@ -261,6 +305,10 @@ func parseDeskBrainOutput(raw string) (*DeskBrainReport, error) {
 		r.NewWatchTasks[i].Title = sanitizeAITics(strings.TrimSpace(r.NewWatchTasks[i].Title))
 		r.NewWatchTasks[i].Rationale = sanitizeAITics(strings.TrimSpace(r.NewWatchTasks[i].Rationale))
 		r.NewWatchTasks[i].SearchQuery = strings.TrimSpace(r.NewWatchTasks[i].SearchQuery)
+	}
+	for i := range r.ActorUpdates {
+		r.ActorUpdates[i].Handle = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(r.ActorUpdates[i].Handle), "@"))
+		r.ActorUpdates[i].Notes = sanitizeAITics(strings.TrimSpace(r.ActorUpdates[i].Notes))
 	}
 	r.PersonaProfileUpdate = sanitizeAITics(strings.TrimSpace(r.PersonaProfileUpdate))
 	return &r, nil

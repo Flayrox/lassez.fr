@@ -99,6 +99,32 @@
       <p v-else class="text-[11px] text-muted-foreground">Aucune réflexion enregistrée pour l'instant.</p>
     </section>
 
+    <!-- Carte politique des comptes connus -->
+    <section class="space-y-2">
+      <h3 class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        Comptes & acteurs connus ({{ overview?.actors?.length ?? 0 }})
+      </h3>
+      <div class="grid gap-2 sm:grid-cols-3">
+        <Input v-model="newActorHandle" class="h-7 text-xs" placeholder="@handle" />
+        <Input v-model="newActorRole" class="h-7 text-xs" placeholder="rôle (militant, député…)" />
+        <Input v-model="newActorCamp" class="h-7 text-xs" placeholder="camp (gauche_sociale…)" @keydown.enter.prevent="addActor" />
+      </div>
+      <Button size="sm" variant="outline" class="h-7 text-xs" :disabled="!newActorHandle.trim()" @click="addActor">
+        Ajouter / mettre à jour
+      </Button>
+      <div v-if="overview?.actors?.length" class="flex flex-wrap gap-1.5 pt-1">
+        <span
+          v-for="a in overview.actors"
+          :key="a.id"
+          class="inline-flex items-center gap-1 rounded-md border border-border/70 bg-muted/20 px-2 py-1 text-[10px]"
+          :title="a.notes || a.display_name"
+        >
+          <span class="font-medium text-foreground">@{{ a.handle }}</span>
+          <span class="text-muted-foreground">· {{ a.role }} · {{ a.camp }}</span>
+        </span>
+      </div>
+    </section>
+
     <!-- Tâches de veille auto-programmées -->
     <section class="space-y-2">
       <h3 class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
@@ -148,6 +174,7 @@ interface BrainOverview {
   radarFeeds: string[]
   notes: { id: number; title: string; content: string; created_at: string }[]
   watchTasks: { id: number; title: string; search_query: string; status: string; last_findings: string }[]
+  actors: { id: number; handle: string; display_name: string; role: string; camp: string; notes: string }[]
 }
 
 const overview = ref<BrainOverview | null>(null)
@@ -157,6 +184,9 @@ const importKind = ref('tweet')
 const importText = ref('')
 const newTaskTitle = ref('')
 const newTaskQuery = ref('')
+const newActorHandle = ref('')
+const newActorRole = ref('')
+const newActorCamp = ref('')
 const loading = ref(false)
 const runningBrain = ref(false)
 const importing = ref(false)
@@ -302,6 +332,28 @@ async function deleteTask(id: number) {
     await fetchOverview()
   } catch (e: any) {
     toast.error(`Suppression impossible : ${e?.message || e}`)
+  }
+}
+
+async function addActor() {
+  try {
+    const res = await api('/api/brain/actors', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        handle: newActorHandle.value.trim(),
+        role: newActorRole.value.trim() || 'observateur',
+        camp: newActorCamp.value.trim() || 'independant',
+      }),
+    })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    newActorHandle.value = ''
+    newActorRole.value = ''
+    newActorCamp.value = ''
+    toast.success('Acteur enregistré dans la carte du desk')
+    await fetchOverview()
+  } catch (e: any) {
+    toast.error(`Erreur ajout acteur : ${e?.message || e}`)
   }
 }
 

@@ -7,18 +7,34 @@ import (
 )
 
 // PersonaMemoryEntry représente un élément du goût / radar humain
-// (tweet, RT, réponse, like, feedback positif/négatif de modération).
+// (tweet, RT, réponse, citation, like, feedback positif/négatif de modération).
 type PersonaMemoryEntry struct {
-	ID          int64  `json:"id"`
-	Source      string `json:"source"`      // "x_radar" | "x_archive" | "manual" | "feedback"
-	Kind        string `json:"kind"`        // "tweet" | "rt" | "reply" | "like" | "positive" | "negative"
-	Author      string `json:"author"`      // ex: "xnaowb", "AlertesInfos"
-	ExternalID  string `json:"external_id"` // dédoublonnage strict
-	Content     string `json:"content"`
-	URL         string `json:"url"`
-	PublishedAt string `json:"published_at"`
-	CreatedAt   string `json:"created_at"`
-	Embedding   []byte `json:"-"`
+	ID           int64  `json:"id"`
+	Source       string `json:"source"`        // "x_radar" | "x_archive" | "manual" | "feedback"
+	Kind         string `json:"kind"`          // "tweet" | "rt" | "reply" | "quote" | "like" | "positive" | "negative"
+	Author       string `json:"author"`        // ex: "xnaowb", "AlertesInfos"
+	ExternalID   string `json:"external_id"`   // dédoublonnage strict
+	Content      string `json:"content"`       // texte principal enrichi ([CITATION], [SCÈNE VISUELLE])
+	QuotedAuthor string `json:"quoted_author"` // auteur du tweet cité si quote-tweet
+	QuotedText   string `json:"quoted_text"`   // texte du tweet cité
+	MediaURLs    string `json:"media_urls"`    // JSON array d'URLs images/posters vidéo
+	MediaCaption string `json:"media_caption"` // description factuelle multimodale (Gemini Vision)
+	URL          string `json:"url"`
+	PublishedAt  string `json:"published_at"`
+	CreatedAt    string `json:"created_at"`
+	Embedding    []byte `json:"-"`
+}
+
+// Actor représente un compte politique, militant, journaliste, média ou ONG connu du desk.
+type Actor struct {
+	ID           int64  `json:"id"`
+	Handle       string `json:"handle"`
+	DisplayName  string `json:"display_name"`
+	Role         string `json:"role"` // "député", "ministre", "militant", "journaliste", "média", "ong", "breaking", "boussole"
+	Camp         string `json:"camp"` // "gauche_sociale", "macronie_etat", "droite", "extreme_droite", "independant", "ong_syndicat"
+	Notes        string `json:"notes"`
+	MentionCount int    `json:"mention_count"`
+	UpdatedAt    string `json:"updated_at"`
 }
 
 // EditorialNote représente une observation méta du Cerveau de Desk réflexif
@@ -47,6 +63,26 @@ type WatchTask struct {
 	ExpiresAt    string `json:"expires_at"`
 }
 
+var defaultSeedActors = []Actor{
+	{Handle: "xnaowb", DisplayName: "Fondateur L'Assez", Role: "boussole", Camp: "gauche_sociale", Notes: "Compte personnel de référence éditoriale"},
+	{Handle: "alertesinfos", DisplayName: "AlertesInfos", Role: "breaking", Camp: "independant", Notes: "Compte breaking viral à suivre pour le rythme et la réactivité"},
+	{Handle: "mediapart", DisplayName: "Mediapart", Role: "média", Camp: "independant", Notes: "Enquêtes indépendantes, source haute confiance"},
+	{Handle: "humanite_fr", DisplayName: "L'Humanité", Role: "média", Camp: "gauche_sociale", Notes: "Quotidien social et politique, source haute confiance"},
+	{Handle: "bastamedia", DisplayName: "Basta!", Role: "média", Camp: "independant", Notes: "Média indépendant enquêtes sociales et écologiques"},
+	{Handle: "streetpress", DisplayName: "StreetPress", Role: "média", Camp: "independant", Notes: "Enquêtes extrême droite et violences policières"},
+	{Handle: "ldh_fr", DisplayName: "LDH", Role: "ong", Camp: "ong_syndicat", Notes: "Ligue des droits de l'Homme, observateurs manifestations"},
+	{Handle: "amnestyfrance", DisplayName: "Amnesty France", Role: "ong", Camp: "ong_syndicat", Notes: "Rapports indépendants droits humains et maintien de l'ordre"},
+	{Handle: "jlmelenchon", DisplayName: "Jean-Luc Mélenchon", Role: "leader_politique", Camp: "gauche_sociale", Notes: "Figure centrale de La France Insoumise"},
+	{Handle: "mathildepanot", DisplayName: "Mathilde Panot", Role: "députée", Camp: "gauche_sociale", Notes: "Présidente du groupe LFI à l'Assemblée"},
+	{Handle: "manonaubryfr", DisplayName: "Manon Aubry", Role: "eurodéputée", Camp: "gauche_sociale", Notes: "Eurodéputée LFI"},
+	{Handle: "mbompard", DisplayName: "Manuel Bompard", Role: "député", Camp: "gauche_sociale", Notes: "Coordinateur national LFI"},
+	{Handle: "emmanuelmacron", DisplayName: "Emmanuel Macron", Role: "président", Camp: "macronie_etat", Notes: "Exécutif"},
+	{Handle: "laurentnunez", DisplayName: "Laurent Nuñez", Role: "ministre", Camp: "macronie_etat", Notes: "Intérieur, parole officielle à recouper systématiquement"},
+	{Handle: "j_bardella", DisplayName: "Jordan Bardella", Role: "leader_politique", Camp: "extreme_droite", Notes: "Président du RN"},
+	{Handle: "mlp_officiel", DisplayName: "Marine Le Pen", Role: "députée", Camp: "extreme_droite", Notes: "Rassemblement National"},
+	{Handle: "cnews", DisplayName: "CNews", Role: "média", Camp: "extreme_droite", Notes: "Chaîne Bolloré, quarantaine factuelle (citer uniquement pour démonter)"},
+}
+
 func (c *Client) initPersonaBrainSchema() error {
 	stmts := []string{
 		`CREATE TABLE IF NOT EXISTS daemon_persona_memory (
@@ -56,12 +92,27 @@ func (c *Client) initPersonaBrainSchema() error {
 			author TEXT DEFAULT '',
 			external_id TEXT UNIQUE,
 			content TEXT NOT NULL,
+			quoted_author TEXT DEFAULT '',
+			quoted_text TEXT DEFAULT '',
+			media_urls TEXT DEFAULT '[]',
+			media_caption TEXT DEFAULT '',
 			url TEXT DEFAULT '',
 			published_at TEXT DEFAULT '',
 			created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
 			embedding BLOB
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_persona_kind_created ON daemon_persona_memory(kind, created_at DESC)`,
+		`CREATE TABLE IF NOT EXISTS daemon_actors (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			handle TEXT UNIQUE NOT NULL,
+			display_name TEXT DEFAULT '',
+			role TEXT DEFAULT '',
+			camp TEXT DEFAULT '',
+			notes TEXT DEFAULT '',
+			mention_count INTEGER NOT NULL DEFAULT 1,
+			updated_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_actors_mentions ON daemon_actors(mention_count DESC, updated_at DESC)`,
 		`CREATE TABLE IF NOT EXISTS daemon_editorial_notes (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			kind TEXT NOT NULL DEFAULT 'observation',
@@ -91,7 +142,99 @@ func (c *Client) initPersonaBrainSchema() error {
 			return err
 		}
 	}
+	// Migrations idempotentes sur bases déjà créées.
+	for _, alter := range []string{
+		`ALTER TABLE daemon_persona_memory ADD COLUMN quoted_author TEXT DEFAULT ''`,
+		`ALTER TABLE daemon_persona_memory ADD COLUMN quoted_text TEXT DEFAULT ''`,
+		`ALTER TABLE daemon_persona_memory ADD COLUMN media_urls TEXT DEFAULT '[]'`,
+		`ALTER TABLE daemon_persona_memory ADD COLUMN media_caption TEXT DEFAULT ''`,
+	} {
+		_, _ = c.db.Exec(alter) // ignore "duplicate column name"
+	}
+	// Seed initial idempotent des comptes clés.
+	for _, a := range defaultSeedActors {
+		_, _ = c.db.Exec(
+			`INSERT OR IGNORE INTO daemon_actors (handle, display_name, role, camp, notes, mention_count)
+			 VALUES (?, ?, ?, ?, ?, 1)`,
+			normalizeActorHandle(a.Handle), a.DisplayName, a.Role, a.Camp, a.Notes,
+		)
+	}
 	return nil
+}
+
+func normalizeActorHandle(h string) string {
+	return strings.ToLower(strings.TrimPrefix(strings.TrimSpace(h), "@"))
+}
+
+// UpsertActor insère ou met à jour un acteur connu en incrémentant mention_count.
+func (c *Client) UpsertActor(a Actor) error {
+	h := normalizeActorHandle(a.Handle)
+	if h == "" {
+		return nil
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	_, err := c.db.Exec(
+		`INSERT INTO daemon_actors (handle, display_name, role, camp, notes, mention_count, updated_at)
+		 VALUES (?, ?, ?, ?, ?, 1, ?)
+		 ON CONFLICT(handle) DO UPDATE SET
+			display_name = CASE WHEN excluded.display_name != '' THEN excluded.display_name ELSE daemon_actors.display_name END,
+			role = CASE WHEN excluded.role != '' THEN excluded.role ELSE daemon_actors.role END,
+			camp = CASE WHEN excluded.camp != '' THEN excluded.camp ELSE daemon_actors.camp END,
+			notes = CASE WHEN excluded.notes != '' THEN excluded.notes ELSE daemon_actors.notes END,
+			mention_count = daemon_actors.mention_count + 1,
+			updated_at = excluded.updated_at`,
+		h, strings.TrimSpace(a.DisplayName), strings.TrimSpace(a.Role),
+		strings.TrimSpace(a.Camp), strings.TrimSpace(a.Notes), now,
+	)
+	return err
+}
+
+func (c *Client) ListActors(limit int) ([]Actor, error) {
+	if limit <= 0 {
+		limit = 40
+	}
+	rows, err := c.db.Query(
+		`SELECT id, handle, COALESCE(display_name,''), COALESCE(role,''), COALESCE(camp,''),
+		        COALESCE(notes,''), mention_count, COALESCE(updated_at,'')
+		 FROM daemon_actors
+		 ORDER BY mention_count DESC, updated_at DESC LIMIT ?`, limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Actor{}
+	for rows.Next() {
+		var a Actor
+		if err := rows.Scan(&a.ID, &a.Handle, &a.DisplayName, &a.Role, &a.Camp, &a.Notes, &a.MentionCount, &a.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+func (c *Client) GetActorsByHandles(handles []string) (map[string]Actor, error) {
+	out := map[string]Actor{}
+	if len(handles) == 0 {
+		return out, nil
+	}
+	for _, raw := range handles {
+		h := normalizeActorHandle(raw)
+		if h == "" {
+			continue
+		}
+		var a Actor
+		err := c.db.QueryRow(
+			`SELECT id, handle, COALESCE(display_name,''), COALESCE(role,''), COALESCE(camp,''),
+			        COALESCE(notes,''), mention_count, COALESCE(updated_at,'')
+			 FROM daemon_actors WHERE handle = ?`, h,
+		).Scan(&a.ID, &a.Handle, &a.DisplayName, &a.Role, &a.Camp, &a.Notes, &a.MentionCount, &a.UpdatedAt)
+		if err == nil {
+			out[h] = a
+		}
+	}
+	return out, nil
 }
 
 // InsertPersonaMemory insère une entrée idempotente (INSERT OR IGNORE sur external_id).
@@ -106,13 +249,17 @@ func (c *Client) InsertPersonaMemory(e PersonaMemoryEntry) (bool, error) {
 	if e.Kind == "" {
 		e.Kind = "tweet"
 	}
+	if strings.TrimSpace(e.MediaURLs) == "" {
+		e.MediaURLs = "[]"
+	}
 	res, err := c.db.Exec(
 		`INSERT OR IGNORE INTO daemon_persona_memory
-		 (source, kind, author, external_id, content, url, published_at, embedding)
-		 VALUES (?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?)`,
+		 (source, kind, author, external_id, content, quoted_author, quoted_text, media_urls, media_caption, url, published_at, embedding)
+		 VALUES (?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?)`,
 		e.Source, e.Kind, e.Author, strings.TrimSpace(e.ExternalID),
-		strings.TrimSpace(e.Content), strings.TrimSpace(e.URL),
-		strings.TrimSpace(e.PublishedAt), e.Embedding,
+		strings.TrimSpace(e.Content), strings.TrimSpace(e.QuotedAuthor), strings.TrimSpace(e.QuotedText),
+		strings.TrimSpace(e.MediaURLs), strings.TrimSpace(e.MediaCaption),
+		strings.TrimSpace(e.URL), strings.TrimSpace(e.PublishedAt), e.Embedding,
 	)
 	if err != nil {
 		return false, err
@@ -133,8 +280,9 @@ func (c *Client) ListPersonaMemory(limit int) ([]PersonaMemoryEntry, error) {
 	}
 	rows, err := c.db.Query(
 		`SELECT id, COALESCE(source,''), COALESCE(kind,''), COALESCE(author,''),
-		        COALESCE(external_id,''), COALESCE(content,''), COALESCE(url,''),
-		        COALESCE(published_at,''), COALESCE(created_at,''), embedding
+		        COALESCE(external_id,''), COALESCE(content,''), COALESCE(quoted_author,''),
+		        COALESCE(quoted_text,''), COALESCE(media_urls,'[]'), COALESCE(media_caption,''),
+		        COALESCE(url,''), COALESCE(published_at,''), COALESCE(created_at,''), embedding
 		 FROM daemon_persona_memory
 		 ORDER BY id DESC LIMIT ?`, limit,
 	)
@@ -145,7 +293,9 @@ func (c *Client) ListPersonaMemory(limit int) ([]PersonaMemoryEntry, error) {
 	out := []PersonaMemoryEntry{}
 	for rows.Next() {
 		var e PersonaMemoryEntry
-		if err := rows.Scan(&e.ID, &e.Source, &e.Kind, &e.Author, &e.ExternalID, &e.Content, &e.URL, &e.PublishedAt, &e.CreatedAt, &e.Embedding); err != nil {
+		if err := rows.Scan(&e.ID, &e.Source, &e.Kind, &e.Author, &e.ExternalID, &e.Content,
+			&e.QuotedAuthor, &e.QuotedText, &e.MediaURLs, &e.MediaCaption,
+			&e.URL, &e.PublishedAt, &e.CreatedAt, &e.Embedding); err != nil {
 			return nil, err
 		}
 		out = append(out, e)

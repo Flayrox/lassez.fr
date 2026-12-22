@@ -102,6 +102,7 @@ func New(client *store.Client, cfgPath string, resolver *config.Resolver) *Serve
 	srv.Mux.HandleFunc("POST /api/brain/run", srv.runBrainNow)
 	srv.Mux.HandleFunc("POST /api/brain/tasks", srv.createBrainTask)
 	srv.Mux.HandleFunc("DELETE /api/brain/tasks", srv.deleteBrainTask)
+	srv.Mux.HandleFunc("POST /api/brain/actors", srv.upsertBrainActor)
 	srv.Mux.HandleFunc("POST /api/persona/import", srv.importPersona)
 	return srv
 }

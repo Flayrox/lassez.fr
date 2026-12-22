@@ -18,6 +18,7 @@ func (srv *Server) getBrainOverview(w http.ResponseWriter, r *http.Request) {
 	profile, _ := srv.Client.GetLatestPersonaProfile()
 	personaCount, _ := srv.Client.CountPersonaMemory()
 	recentPersona, _ := srv.Client.ListPersonaMemory(12)
+	actors, _ := srv.Client.ListActors(30)
 
 	radarFeeds := []string{}
 	personaHandle := "xnaowb"
@@ -44,7 +45,25 @@ func (srv *Server) getBrainOverview(w http.ResponseWriter, r *http.Request) {
 		"radarFeeds":     radarFeeds,
 		"notes":          notes,
 		"watchTasks":     tasks,
+		"actors":         actors,
 	})
+}
+
+func (srv *Server) upsertBrainActor(w http.ResponseWriter, r *http.Request) {
+	var a store.Actor
+	if err := json.NewDecoder(r.Body).Decode(&a); err != nil {
+		writeJSON(w, 400, map[string]any{"error": "body JSON invalide"})
+		return
+	}
+	if strings.TrimSpace(a.Handle) == "" {
+		writeJSON(w, 400, map[string]any{"error": "handle requis"})
+		return
+	}
+	if err := srv.Client.UpsertActor(a); err != nil {
+		writeJSON(w, 500, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
 func (srv *Server) runBrainNow(w http.ResponseWriter, r *http.Request) {

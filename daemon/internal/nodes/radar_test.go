@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/Flayrox/lassez.fr/daemon/internal/store"
@@ -59,5 +60,19 @@ func TestIsTrustedLocalRSSHubURL(t *testing.T) {
 	}
 	if isTrustedLocalRSSHubURL("http://127.0.0.1:1200.evil.com/x") {
 		t.Fatalf("expected prefix spoofing URL rejected")
+	}
+}
+
+func TestParseRSSHubTweetHTMLQuoteAndMedia(t *testing.T) {
+	raw := `Regardez bien le cadrage photo ce matin.<br><img src="https://pbs.twimg.com/media/AbCd123.jpg" /><img src="https://abs.twimg.com/emoji/v2/svg/1f525.svg" /><video poster="https://pbs.twimg.com/ext_tw_video_thumb/999/img/frame.jpg"></video><div class="rsshub-quote">@LeParisien : Première une sans photo énervée de Mélenchon depuis des mois.</div>`
+	mainText, qAuthor, qText, media := parseRSSHubTweetHTML(raw)
+	if !strings.Contains(mainText, "cadrage photo") || strings.Contains(mainText, "Première une") {
+		t.Fatalf("main text not cleanly separated from quote: %q", mainText)
+	}
+	if qAuthor != "leparisien" || !strings.Contains(qText, "Première une") {
+		t.Fatalf("unexpected quote parse: author=%q text=%q", qAuthor, qText)
+	}
+	if len(media) != 2 {
+		t.Fatalf("expected 2 media URLs (emoji filtered out), got %v", media)
 	}
 }

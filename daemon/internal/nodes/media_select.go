@@ -323,7 +323,7 @@ func parseMediaChoiceJSON(raw string, count int) (int, string, error) {
 
 // SelectBestMedia sélectionne une vraie photo (ou clip .mp4 du radar @AlertesInfos/@ImpactMediaFR)
 // via 1 seul appel multimodal gemini-3.5-flash-lite. Retourne une MediaSelection vide si rien n'est propre.
-func SelectBestMedia(ctx context.Context, keyPool []NamedAPIKey, headline, body string, queries []string, articleURL string, radarMediaURLs []string, resolver *config.Resolver) *MediaSelection {
+func SelectBestMedia(ctx context.Context, keyPool []NamedAPIKey, headline, body string, queries []string, articleURL string, radarMediaURLs []string, visualMemoryBlock string, resolver *config.Resolver) *MediaSelection {
 	client := &http.Client{
 		Timeout:       mediaSelectHTTPTimeout,
 		Transport:     newSSRFTransport(),
@@ -368,18 +368,22 @@ func SelectBestMedia(ctx context.Context, keyPool []NamedAPIKey, headline, body 
 		return &MediaSelection{URL: validURLs[0], Candidates: validURLs}
 	}
 
+	memSection := ""
+	if strings.TrimSpace(visualMemoryBlock) != "" {
+		memSection = "\n\n" + strings.TrimSpace(visualMemoryBlock)
+	}
 	parts := []any{
 		map[string]any{
 			"text": fmt.Sprintf(
-				"Tu es le directeur photo d'un média d'actualité français engagé (style visuel @AlertesInfos / @ImpactMediaFR). "+
+				"Tu es le directeur photo de L'Assez, calé sur les codes visuels réellement observés sur @AlertesInfos et @ImpactMediaFR. "+
 					"Choisis LA meilleure image (index 0 à %d) pour illustrer ce post.\n"+
-					"Règles :\n"+
-					"- Sujet politique / déclaration / affaire : portrait net et expressif de la personne visée.\n"+
-					"- Sujet terrain / police / manif / drame : vraie photo de scène ou du lieu réel.\n"+
-					"- REJETTE (best_index = -1) si toutes ont un gros bandeau texte d'un autre média, un watermark, un logo, sont floues ou hors-sujet.\n"+
+					"Charte visuelle :\n"+
+					"- Sujet politique / dirigeant / patron / annonce d'une figure (ex. Marine Le Pen, Mélenchon, Macron, Elon Musk sur X) : portrait serré, net et expressif de la personne (jamais une capture d'écran d'interface ou un logo seul).\n"+
+					"- Sujet vie quotidienne / infrastructure / terrain (ex. aéroport, hôpital, SNCF, manif, drame) : vraie photo d'ambiance réelle du lieu ou de la foule (sans texte incrusté).\n"+
+					"- REJETTE (best_index = -1) si toutes ont un watermark, un logo seul, un bandeau texte d'un autre média, une capture UI terne, sont floues ou hors-sujet.%s\n"+
 					"Réponds UNIQUEMENT en JSON : {\"best_index\": <int>, \"reason\": \"<1 phrase>\"}.\n\n"+
 					"Titre : %s\nTexte : %s",
-				len(thumbs)-1, strings.TrimSpace(headline), truncateRunes(body, 280),
+				len(thumbs)-1, memSection, strings.TrimSpace(headline), truncateRunes(body, 280),
 			),
 		},
 	}

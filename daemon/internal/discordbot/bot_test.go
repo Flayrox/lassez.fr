@@ -1,6 +1,7 @@
 package discordbot
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -10,10 +11,14 @@ import (
 	"github.com/Flayrox/lassez.fr/daemon/internal/store"
 )
 
-func TestParseCustomID(t *testing.T) {
+func TestParseCustomIDAndModalID(t *testing.T) {
 	act, sid, ok := parseCustomID("img_next:349")
 	if !ok || act != "img_next" || sid != "349" {
 		t.Fatalf("unexpected parse: %q %q %v", act, sid, ok)
+	}
+	act, sid, ok = parseCustomID("note_open:351")
+	if !ok || act != "note_open" || sid != "351" {
+		t.Fatalf("unexpected note_open parse: %q %q %v", act, sid, ok)
 	}
 	if _, _, ok := parseCustomID("unknown:1"); ok {
 		t.Fatalf("unknown prefix must fail")
@@ -21,9 +26,16 @@ func TestParseCustomID(t *testing.T) {
 	if _, _, ok := parseCustomID("img_ok:"); ok {
 		t.Fatalf("empty id must fail")
 	}
+	msid, ok := parseModalID("note_submit:351")
+	if !ok || msid != "351" {
+		t.Fatalf("unexpected modal parse: %q %v", msid, ok)
+	}
+	if _, ok := parseModalID("other:351"); ok {
+		t.Fatalf("unexpected modal prefix must fail")
+	}
 }
 
-func TestHandleButtonActions(t *testing.T) {
+func TestHandleButtonActionsAndModalSubmit(t *testing.T) {
 	tmpDir, err := os.MkdirTemp("", "discordbot_test_*")
 	if err != nil {
 		t.Fatal(err)
@@ -77,6 +89,21 @@ func TestHandleButtonActions(t *testing.T) {
 	updated, err := client.GetSignal(sid)
 	if err != nil || updated.ImageURL != "" {
 		t.Fatalf("expected empty image_url after drop, got %q err=%v", updated.ImageURL, err)
+	}
+
+	// modal feedback submit
+	cid, err := handleFeedbackModalSubmit(context.Background(), client, nil, string(sid), "Éviter le titre hostile", "Nouveau titre propre")
+	if err != nil || cid <= 0 {
+		t.Fatalf("handleFeedbackModalSubmit failed: id=%d err=%v", cid, err)
+	}
+	updated2, err := client.GetSignal(sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d map[string]any
+	_ = json.Unmarshal(updated2.FinalDraft, &d)
+	if d["headline"] != "Nouveau titre propre" {
+		t.Fatalf("expected headline updated via modal, got %v", d["headline"])
 	}
 }
 

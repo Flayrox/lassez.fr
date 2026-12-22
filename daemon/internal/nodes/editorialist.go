@@ -439,9 +439,15 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 				articleURL = strings.TrimSpace(raw.Articles[0].URL)
 			}
 			var radarMediaURLs []string
+			var visualPositives []string
 			if mediaItems, mErr := client.ListPersonaMemory(30); mErr == nil {
 				sigText := strings.ToLower(draft.Headline + " " + raw.ClusterTitle)
 				for _, pm := range mediaItems {
+					// Apprentissage visuel : derniers visuels validés sur Discord.
+					if pm.Source == "discord_bot" && pm.Kind == "positive" && len(visualPositives) < 3 {
+						visualPositives = append(visualPositives, truncateRunes(pm.Content, 160))
+						continue
+					}
 					auth := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(pm.Author), "@"))
 					// Exclut explicitement xnaowb pour les médias/illustrations.
 					if auth != "alertesinfos" && auth != "impactmediafr" {
@@ -459,10 +465,28 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 					}
 				}
 			}
+			var visualNegatives []string
+			for _, ec := range corrections {
+				if strings.Contains(strings.ToLower(ec.Reason), "image") && len(visualNegatives) < 3 {
+					visualNegatives = append(visualNegatives, truncateRunes(ec.BeforeHeadline+" : "+ec.Reason, 160))
+				}
+			}
+			visualMemoryBlock := ""
+			if len(visualPositives) > 0 || len(visualNegatives) > 0 {
+				var vb strings.Builder
+				vb.WriteString("Retours récents de la rédaction sur les visuels :")
+				for _, p := range visualPositives {
+					vb.WriteString("\n- Validé : " + p)
+				}
+				for _, n := range visualNegatives {
+					vb.WriteString("\n- Rejeté : " + n)
+				}
+				visualMemoryBlock = vb.String()
+			}
 			var selectedImageURL string
 			var imageCandidates []string
 			selCtx, selCancel := context.WithTimeout(context.Background(), 35*time.Second)
-			if sel := SelectBestMedia(selCtx, keyPool, draft.Headline, draft.Body, draft.ImageSearchQueries, articleURL, radarMediaURLs, resolver); sel != nil {
+			if sel := SelectBestMedia(selCtx, keyPool, draft.Headline, draft.Body, draft.ImageSearchQueries, articleURL, radarMediaURLs, visualMemoryBlock, resolver); sel != nil {
 				selectedImageURL = sel.URL
 				imageCandidates = sel.Candidates
 				if selectedImageURL != "" {

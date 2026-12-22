@@ -63,6 +63,7 @@ func buildImageFeedbackComponents(signalID string) []map[string]any {
 				{"type": 2, "style": 3, "label": "Top", "emoji": map[string]any{"name": "✅"}, "custom_id": "img_ok:" + sid},
 				{"type": 2, "style": 2, "label": "Autre image", "emoji": map[string]any{"name": "🔄"}, "custom_id": "img_next:" + sid},
 				{"type": 2, "style": 4, "label": "Retirer l'image", "emoji": map[string]any{"name": "❌"}, "custom_id": "img_drop:" + sid},
+				{"type": 2, "style": 1, "label": "Retour / Corriger", "emoji": map[string]any{"name": "📝"}, "custom_id": "note_open:" + sid},
 			},
 		},
 	}

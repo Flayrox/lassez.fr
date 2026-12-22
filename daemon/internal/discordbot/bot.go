@@ -6,25 +6,36 @@ import (
 	"fmt"
 	"log"
 	"strings"
+	"time"
 
 	"github.com/bwmarrin/discordgo"
 
 	"github.com/Flayrox/lassez.fr/daemon/internal/config"
+	"github.com/Flayrox/lassez.fr/daemon/internal/nodes"
 	"github.com/Flayrox/lassez.fr/daemon/internal/store"
 )
 
-// parseCustomID décode les identifiants de boutons Discord ("img_ok:349").
+// parseCustomID décode les identifiants de boutons Discord ("img_ok:349", "note_open:349").
 func parseCustomID(raw string) (action, signalID string, ok bool) {
 	parts := strings.SplitN(strings.TrimSpace(raw), ":", 2)
 	if len(parts) != 2 || parts[1] == "" {
 		return "", "", false
 	}
 	switch parts[0] {
-	case "img_ok", "img_next", "img_drop":
+	case "img_ok", "img_next", "img_drop", "note_open":
 		return parts[0], parts[1], true
 	default:
 		return "", "", false
 	}
+}
+
+// parseModalID décode l'identifiant d'une modale Discord ("note_submit:349").
+func parseModalID(raw string) (signalID string, ok bool) {
+	parts := strings.SplitN(strings.TrimSpace(raw), ":", 2)
+	if len(parts) != 2 || parts[0] != "note_submit" || parts[1] == "" {
+		return "", false
+	}
+	return parts[1], true
 }
 
 type buttonResult struct {
@@ -133,14 +144,89 @@ func handleButtonAction(client *store.Client, action, signalID string) (buttonRe
 	return buttonResult{}, fmt.Errorf("action inconnue: %s", action)
 }
 
+// handleFeedbackModalSubmit enregistre un retour rédactionnel libre (et un nouveau titre optionnel)
+// dans daemon_editorial_corrections avec embedding non bloquant.
+func handleFeedbackModalSubmit(ctx context.Context, client *store.Client, resolver *config.Resolver, signalID, reason, afterHeadline string) (int64, error) {
+	reason = strings.TrimSpace(reason)
+	afterHeadline = strings.TrimSpace(afterHeadline)
+	if reason == "" && afterHeadline == "" {
+		return 0, fmt.Errorf("retour vide")
+	}
+	sig, err := client.GetSignal(store.ID(signalID))
+	if err != nil || sig == nil {
+		return 0, fmt.Errorf("signal %s introuvable", signalID)
+	}
+	draftMap := map[string]any{}
+	if len(sig.FinalDraft) > 0 {
+		_ = json.Unmarshal(sig.FinalDraft, &draftMap)
+	}
+	beforeHeadline, beforeBody := "", ""
+	if h, ok := draftMap["headline"].(string); ok {
+		beforeHeadline = strings.TrimSpace(h)
+	}
+	if b, ok := draftMap["body"].(string); ok {
+		beforeBody = strings.TrimSpace(b)
+	}
+	finalHeadline := beforeHeadline
+	if afterHeadline != "" {
+		finalHeadline = afterHeadline
+		draftMap["headline"] = afterHeadline
+		draftBytes, _ := json.Marshal(draftMap)
+		if err := client.UpdateSignal(store.ID(signalID), map[string]any{
+			"final_draft": string(draftBytes),
+		}); err != nil {
+			return 0, err
+		}
+	}
+
+	var embBlob []byte
+	if resolver != nil {
+		if keyPool := nodes.GeminiAPIKeyPool(resolver, "editor"); len(keyPool) > 0 {
+			embedText := strings.TrimSpace(beforeHeadline + "\n" + finalHeadline + "\n" + reason)
+			if embedText != "" {
+				embCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+				if vec, embErr := nodes.ComputeEmbeddingPool(embCtx, keyPool, embedText); embErr == nil && len(vec) > 0 {
+					embBlob = nodes.EncodeFloat32(vec)
+				}
+				cancel()
+			}
+		}
+	}
+
+	return client.InsertEditorialCorrection(store.EditorialCorrection{
+		SignalID:       sig.ID.Number(),
+		BeforeHeadline: beforeHeadline,
+		AfterHeadline:  finalHeadline,
+		BeforeBody:     beforeBody,
+		AfterBody:      beforeBody,
+		Reason:         reason,
+		Embedding:      embBlob,
+	})
+}
+
+func extractModalField(data discordgo.ModalSubmitInteractionData, customID string) string {
+	for _, comp := range data.Components {
+		row, ok := comp.(*discordgo.ActionsRow)
+		if !ok {
+			continue
+		}
+		for _, inner := range row.Components {
+			if ti, ok := inner.(*discordgo.TextInput); ok && ti.CustomID == customID {
+				return strings.TrimSpace(ti.Value)
+			}
+		}
+	}
+	return ""
+}
+
 func mustJSONString(v any) string {
 	b, _ := json.Marshal(v)
 	return string(b)
 }
 
 // Start ouvre la connexion Gateway Discord et écoute les clics sur les boutons
-// de modération visuelle jusqu'à l'annulation de ctx.
-func Start(ctx context.Context, token string, client *store.Client, _ *config.Resolver) error {
+// et la modale « Retour / Corriger » jusqu'à l'annulation de ctx.
+func Start(ctx context.Context, token string, client *store.Client, resolver *config.Resolver) error {
 	tok := strings.TrimSpace(token)
 	if tok == "" {
 		return nil
@@ -156,46 +242,111 @@ func Start(ctx context.Context, token string, client *store.Client, _ *config.Re
 	})
 
 	dg.AddHandler(func(s *discordgo.Session, i *discordgo.InteractionCreate) {
-		if i.Type != discordgo.InteractionMessageComponent {
-			return
-		}
-		action, signalID, ok := parseCustomID(i.MessageComponentData().CustomID)
-		if !ok {
-			return
-		}
-		res, err := handleButtonAction(client, action, signalID)
-		if err != nil {
+		switch i.Type {
+		case discordgo.InteractionMessageComponent:
+			action, signalID, ok := parseCustomID(i.MessageComponentData().CustomID)
+			if !ok {
+				return
+			}
+			if action == "note_open" {
+				if err := s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
+					Type: discordgo.InteractionResponseModal,
+					Data: &discordgo.InteractionResponseData{
+						CustomID: "note_submit:" + signalID,
+						Title:    "Retour / Corriger le signal #" + signalID,
+						Components: []discordgo.MessageComponent{
+							discordgo.ActionsRow{
+								Components: []discordgo.MessageComponent{
+									discordgo.TextInput{
+										CustomID:    "reason",
+										Label:       "Ton retour (ton, angle, image, erreur à éviter)",
+										Style:       discordgo.TextInputParagraph,
+										Placeholder: "Ex : cadrage trop neutre / image hors-sujet / ne pas reprendre le titre hostile",
+										Required:    true,
+										MaxLength:   600,
+									},
+								},
+							},
+							discordgo.ActionsRow{
+								Components: []discordgo.MessageComponent{
+									discordgo.TextInput{
+										CustomID:    "after_headline",
+										Label:       "Nouveau titre (optionnel)",
+										Style:       discordgo.TextInputShort,
+										Placeholder: "Laisse vide si tu ne changes pas le titre",
+										Required:    false,
+										MaxLength:   220,
+									},
+								},
+							},
+						},
+					},
+				}); err != nil {
+					log.Printf("[DiscordBot] ⚠️ Ouverture modale: %v", err)
+				}
+				return
+			}
+
+			res, err := handleButtonAction(client, action, signalID)
+			if err != nil {
+				_ = s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
+					Type: discordgo.InteractionResponseChannelMessageWithSource,
+					Data: &discordgo.InteractionResponseData{
+						Content: "Erreur : " + err.Error(),
+						Flags:   discordgo.MessageFlagsEphemeral,
+					},
+				})
+				return
+			}
+
+			embeds := i.Message.Embeds
+			if len(embeds) > 0 {
+				em := *embeds[0]
+				if res.RemoveImage {
+					em.Image = nil
+				} else if res.NewImageURL != "" && !strings.HasSuffix(strings.ToLower(strings.Split(res.NewImageURL, "?")[0]), ".mp4") {
+					em.Image = &discordgo.MessageEmbedImage{URL: res.NewImageURL}
+				}
+				em.Footer = &discordgo.MessageEmbedFooter{Text: res.FooterText}
+				embeds = []*discordgo.MessageEmbed{&em}
+			}
+
+			data := &discordgo.InteractionResponseData{Embeds: embeds}
+			if res.KeepButtons {
+				data.Components = i.Message.Components
+			}
+			if err := s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
+				Type: discordgo.InteractionResponseUpdateMessage,
+				Data: data,
+			}); err != nil {
+				log.Printf("[DiscordBot] ⚠️ InteractionRespond: %v", err)
+			}
+
+		case discordgo.InteractionModalSubmit:
+			mData := i.ModalSubmitData()
+			signalID, ok := parseModalID(mData.CustomID)
+			if !ok {
+				return
+			}
+			reason := extractModalField(mData, "reason")
+			afterHeadline := extractModalField(mData, "after_headline")
+			if _, err := handleFeedbackModalSubmit(ctx, client, resolver, signalID, reason, afterHeadline); err != nil {
+				_ = s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
+					Type: discordgo.InteractionResponseChannelMessageWithSource,
+					Data: &discordgo.InteractionResponseData{
+						Content: "Erreur : " + err.Error(),
+						Flags:   discordgo.MessageFlagsEphemeral,
+					},
+				})
+				return
+			}
 			_ = s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 				Type: discordgo.InteractionResponseChannelMessageWithSource,
 				Data: &discordgo.InteractionResponseData{
-					Content: "Erreur : " + err.Error(),
+					Content: "✅ Retour enregistré dans la mémoire du bot.",
 					Flags:   discordgo.MessageFlagsEphemeral,
 				},
 			})
-			return
-		}
-
-		embeds := i.Message.Embeds
-		if len(embeds) > 0 {
-			em := *embeds[0]
-			if res.RemoveImage {
-				em.Image = nil
-			} else if res.NewImageURL != "" && !strings.HasSuffix(strings.ToLower(strings.Split(res.NewImageURL, "?")[0]), ".mp4") {
-				em.Image = &discordgo.MessageEmbedImage{URL: res.NewImageURL}
-			}
-			em.Footer = &discordgo.MessageEmbedFooter{Text: res.FooterText}
-			embeds = []*discordgo.MessageEmbed{&em}
-		}
-
-		data := &discordgo.InteractionResponseData{Embeds: embeds}
-		if res.KeepButtons {
-			data.Components = i.Message.Components
-		}
-		if err := s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
-			Type: discordgo.InteractionResponseUpdateMessage,
-			Data: data,
-		}); err != nil {
-			log.Printf("[DiscordBot] ⚠️ InteractionRespond: %v", err)
 		}
 	})
 

@@ -59,7 +59,7 @@ func TestDiscordBotPublishWithImageAndButtons(t *testing.T) {
 		t.Fatalf("expected 1 component row, got %v", gotBody["components"])
 	}
 	rowBytes, _ := json.Marshal(comps[0])
-	for _, want := range []string{"img_ok:349", "img_next:349", "img_drop:349"} {
+	for _, want := range []string{"img_ok:349", "img_next:349", "img_drop:349", "note_open:349"} {
 		if !strings.Contains(string(rowBytes), want) {
 			t.Fatalf("missing button %q in %s", want, string(rowBytes))
 		}

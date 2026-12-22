@@ -129,8 +129,8 @@ type gnewsRSS struct {
 // EnrichWithWebResearch interroge en priorité Bing News RSS (vraies URLs éditeurs
 // directes → lecture intégrale gratuite des articles sans paywall), puis bascule
 // sur Google News RSS si Bing ne renvoie aucun résultat.
-func EnrichWithWebResearch(ctx context.Context, keyPool []NamedAPIKey, clusterTitle, sourceMaterial string, resolver *config.Resolver) string {
-	queries := generateWebSearchQueries(ctx, keyPool, clusterTitle, sourceMaterial, resolver)
+func EnrichWithWebResearch(ctx context.Context, _ []NamedAPIKey, clusterTitle, _ string, _ *config.Resolver) string {
+	queries := fallbackSearchQueries(clusterTitle)
 	if len(queries) == 0 {
 		return ""
 	}
@@ -146,100 +146,6 @@ func EnrichWithWebResearch(ctx context.Context, keyPool []NamedAPIKey, clusterTi
 	return fetchAndFormatGoogleNewsWithClient(ctx, client, googleNewsRSSBase, queries)
 }
 
-func hasProtestOrPoliceKeywords(text string) bool {
-	low := strings.ToLower(text)
-	for _, kw := range []string{"manifestation", "manif", "interpellation", "préfecture", "prefecture", "police", "crs", "grève", "greve", "cortège", "cortege", "violences policières", "violences policieres"} {
-		if strings.Contains(low, kw) {
-			return true
-		}
-	}
-	return false
-}
-
-func hasAttackOrThreatKeywords(text string) bool {
-	low := strings.ToLower(text)
-	for _, kw := range []string{"attentat", "attaque", "terrorisme", "complot", "menace", "cible", "siège", "siege", "agression", "assassinat", "meurtre"} {
-		if strings.Contains(low, kw) {
-			return true
-		}
-	}
-	return false
-}
-
-func generateWebSearchQueries(ctx context.Context, keyPool []NamedAPIKey, clusterTitle, sourceMaterial string, resolver *config.Resolver) []string {
-	fallback := fallbackSearchQueries(clusterTitle)
-	if len(keyPool) == 0 {
-		return fallback
-	}
-
-	extraGuidelines := ""
-	extraNum := 3
-	headSample := clusterTitle + " " + truncateRunes(sourceMaterial, 400)
-	if hasProtestOrPoliceKeywords(headSample) {
-		extraGuidelines += fmt.Sprintf("\n%d. OBLIGATOIRE (sujet mobilisation/police) : ajoute une requête dédiée aux comptages et rapports indépendants (syndicats organisateurs LDH Amnesty comptage).", extraNum)
-		extraNum++
-	}
-	if hasAttackOrThreatKeywords(headSample) {
-		extraGuidelines += fmt.Sprintf("\n%d. OBLIGATOIRE (sujet attentat/menace/attaque) : ajoute une requête dédiée au profil idéologique ou politique des suspects (extrême droite ultradroite néonazi profil suspects) et aux anciens projets d'attentat ou menaces visant la même cible.", extraNum)
-	}
-
-	user := fmt.Sprintf(
-		"Génère 2 à 3 requêtes courtes en français (4 à 8 mots chacune) pour rechercher sur l'actualité :\n"+
-			"1. Les réactions officielles (ministre, gouvernement, police, parti concerné) et d'autres sources médias sur le fait du jour.\n"+
-			"2. Uniquement des précédents de MÊME NATURE visant la même cible ou le même dossier (ex : anciens projets d'attentat ou menaces contre le même parti) — jamais des polémiques génériques sans rapport sur un ministre.%s\n\n"+
-			"Sujet : %s\nExtrait : %s\n\n"+
-			"Réponds UNIQUEMENT par un tableau JSON de 2 ou 3 chaînes, sans commentaire.",
-		extraGuidelines, strings.TrimSpace(clusterTitle), truncateRunes(sourceMaterial, 700),
-	)
-
-	maxTries := len(keyPool)
-	if maxTries > 3 {
-		maxTries = 3
-	}
-	for i := 0; i < maxTries; i++ {
-		if ctx.Err() != nil {
-			break
-		}
-		key, ok := ReserveModelSlot(keyPool, "gemini-3.5-flash-lite")
-		if !ok {
-			break
-		}
-		callCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-		globalQuota.limiterForKey(key.Index, "gemini-3.5-flash-lite").Wait()
-		raw, err := callGemini(callCtx, geminiParams{
-			apiKey:            key.Key,
-			model:             "gemini-3.5-flash-lite",
-			system:            "Tu es un documentaliste de presse française. Tu produis uniquement des requêtes de recherche concises et factuelles.",
-			user:              user,
-			temperature:       0.2,
-			topP:              0.8,
-			maxTokens:         256,
-			thinkingBudget:    0,
-			search:            false,
-			noInlineFallbacks: true,
-			responseSchema: map[string]any{
-				"type":  "ARRAY",
-				"items": map[string]any{"type": "STRING"},
-			},
-			vertex: VertexAIConfig(resolver),
-		})
-		cancel()
-		if err != nil {
-			if isDailyQuotaError(err) || isTransientQuotaOrUnavailableError(err) {
-				globalQuota.recordSlotFailure(key.Index, "gemini-3.5-flash-lite", err)
-			} else {
-				globalQuota.releaseKey(key.Index, "gemini-3.5-flash-lite")
-			}
-			continue
-		}
-		parsed := parseQueryListJSON(raw)
-		if len(parsed) > 0 {
-			return parsed
-		}
-	}
-	return fallback
-}
-
 func fallbackSearchQueries(clusterTitle string) []string {
 	clean := cleanSearchQuery(clusterTitle)
 	if clean == "" {
@@ -249,17 +155,10 @@ func fallbackSearchQueries(clusterTitle string) []string {
 	if len(words) > 9 {
 		clean = strings.Join(words[:9], " ")
 	}
-	out := []string{
+	return []string{
 		clean,
 		clean + " précédent",
 	}
-	if hasProtestOrPoliceKeywords(clusterTitle) {
-		out = append(out, clean+" syndicats organisateurs LDH Amnesty comptage")
-	}
-	if hasAttackOrThreatKeywords(clusterTitle) && len(out) < 3 {
-		out = append(out, clean+" extrême droite ultradroite profil suspects")
-	}
-	return out
 }
 
 func cleanSearchQuery(s string) string {

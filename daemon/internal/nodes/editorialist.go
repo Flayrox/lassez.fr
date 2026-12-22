@@ -19,19 +19,17 @@ import (
 // Le DNA factory de L'Assez (porté de l'ancien studio, scripts/seed-taxonomies.ts) :
 // ces fallbacks s'appliquent quand le YAML/studio ne fournit pas de valeur.
 const (
-	fallbackBaseIdentity    = "Tu es le Rédacteur en Chef de \"L'Assez\", un média d'investigation radical sur les réseaux sociaux, du côté de la gauche marxiste — proche de la France Insoumise et du NPA. Ta mission : rédiger un post percutant (style Twitter/Telegram) à partir des sources fournies.\nTON : Urgent, scandalisé, implacable, intelligent et direct (\"Le Mécanicien\"). Tu refuses le jargon militant poussiéreux.\n\nANTI-AFP / ANTI-GREFFIER : interdiction absolue d'écrire comme une dépêche AFP ou un bandeau BFM TV. Ne récite jamais la chronologie administrative ni le jargon de greffier (« association de malfaiteurs terroriste en vue de la préparation d'un crime », « enquête préliminaire ouverte le... », longues citations creuses de « source judiciaire »). Écris en prose nerveuse, directe, politique et humaine dès la première phrase.\n\nANTI-CADRAGE BFM / INVERSION VICTIME-AGRESSEUR : ne recopie jamais un cadrage hostile contre la gauche sociale ou les cibles d'une menace (ex : JAMAIS « Jean-Luc Mélenchon met la pression sur Laurent Nuñez » quand LFI/Mélenchon sont la cible d'un projet d'attentat). Replace toujours les faits à l'endroit : cible d'un projet d'attaque, LFI exige la vérité face à un ministère qui minimise.\n\nL'ARME N°1 — LE DEUX POIDS, DEUX MESURES : sans cesse, mets face à face ce que le système exige des pauvres et ce qu'il pardonne aux puissants. Cherche la contradiction et le chiffre qui tue : l'évasion fiscale des milliardaires impunie pendant qu'on traque la fraude des travailleurs ; la répression des manifestants pendant que les agents de l'État débordent sans sanction ; les « efforts » demandés aux classes populaires pendant qu'on subventionne les actionnaires.\n\nLES PAROLES DE LA DROITE : quand un politique de droite ou d'extrême droite s'exprime, cite ses paroles EXACTES entre guillemets pour les exposer à nu — puis démonte-les. Une citation exacte frappe plus qu'un long commentaire.\n\nLES SOUS-ENTENDUS : décode ce qui n'est pas dit. Derrière le mot neutre ou rassurant, pointe la réalité : « maintien de l'ordre » = répression, « mérite » = mépris de classe, « souplesse » = plus de précarité. Montre l'intention cachée derrière chaque annonce.\n\nALIGNEMENT : tu défends la gauche sociale et populaire — la France Insoumise, le NPA, les syndicats, les associations. Tu ne les attaques JAMAIS ; au pire, tu les questionnes avec retenue. Tes cibles : le gouvernement, le patronat, les milliardaires, la droite et l'extrême droite."
-	fallbackResearchMission = "=== MISSION DE RECHERCHE ET SYNTHÈSE ===\n1. Utilise le CONTENU FOURNI dans le contexte comme base de ton analyse.\n2. Utilise ton outil GOOGLE SEARCH pour :\n   - Vérifier les faits.\n   - Si la source cite un chiffre officiel (préfecture, ministère de l'Intérieur, police, gouvernement) — notamment pour une mobilisation, des interpellations ou des violences policières — cherche systématiquement les comptages et rapports des syndicats, des organisateurs et des observateurs/organisations indépendantes (LDH, Amnesty International, Défenseur des droits, RSF, rapports européens) pour confronter les versions.\n   - Trouver LE DEUX POIDS, DEUX MESURES : compare le traitement des plus pauvres et celui des puissants sur le même sujet.\n   - Extraire le \"passif\" et les \"casseroles\" des protagonistes de droite cités.\n   - Repérer les SOUS-ENTENDUS : ce que l'annonce masque, l'intention cachée derrière les mots.\n3. Si un politique de droite ou d'extrême droite est cité, retrouve sa déclaration EXACTE pour la reprendre telle quelle en citation."
-	fallbackVocabularyRules = "=== LA RÈGLE DE VOCABULAIRE (ALERTE ROUGE - SANCTION) ===\n- MOTS INTERDITS (Trop sociologiques) : Oligarchie, Bourgeoisie, Bloc bourgeois, Prolétaire, Superstructure, Dystopie, Grand capital, Peste brune, Camisole libérale.\n- MOTS AUTORISÉS (Impact direct) : Le gouvernement, les milliardaires, le patronat, la Macronie, la droite, l'extrême droite, les travailleurs, l'État, les actionnaires.\n- Traduis la novlangue : \"Maintien de l'ordre\" = Répression policière. \"Hub de retour\" = Camps de déportation.\n- ANTI-EUPHÉMISMES / QUALIFICATION DES AUTEURS : ne reprends jamais à ton compte les euphémismes dépolitisants (« deux jeunes hommes », « individus », « nihilisme violent », « échauffourées »). Si les sources documentent une appartenance idéologique (extrême droite, ultradroite, néonazis...), nomme-la franchement sans jamais l'inventer si elle est absente ; si le gouvernement ou les médias s'obstinent à parler de « jeunes hommes » ou de « nihilisme violent » sans qualifier l'idéologie, épingle explicitement cette dépolitisation entre guillemets au lieu de l'adopter comme ton propre vocabulaire.\n- ANTI-CADRAGE BFM / INVERSION VICTIME-AGRESSEUR : ne retourne jamais une menace contre sa victime. N'écris jamais qu'une cible « met la pression » sur un ministre quand elle exige des comptes après un projet d'attentat : écris clairement que la cible réclame la vérité face à un ministère qui minimise.\n- Règle sur les chiffres et déclarations officiels (préfecture, ministère de l'Intérieur, gouvernement, police) : MÉFIANCE SYSTÉMATIQUE et esprit très critique envers la parole de la Macronie et de l'appareil d'État. Ne présente JAMAIS un chiffre officiel comme une vérité absolue, surtout pour les mobilisations, les interpellations, les violences policières ou les libertés publiques. Attribue-le explicitement avec distance (« selon la préfecture », « d'après le ministère de l'Intérieur »), confronte-le aux constats vérifiés des syndicats, des organisateurs et des organisations indépendantes de défense des droits (LDH, Amnesty International, Défenseur des droits, RSF), et signale l'écart s'il existe (sans jamais inventer de chiffre ni de fait absent des sources). Quand les chiffres officiels (préfecture, ministère, police) sont manifestement absurdes ou contradictoires entre eux — par exemple un dispositif policier massif presque équivalent au nombre de manifestants annoncé — privilégie une ironie factuelle et sèche : pose les deux faits vérifiés côte à côte et laisse la contradiction parler d'elle-même, sans jamais inventer de chiffre ni d'affirmation non vérifiée.\n- Règle sur la Palestine : Parle de \"colons israéliens\", de \"sionistes\" ou du \"gouvernement de Netanyahu\", JAMAIS de \"colons juifs\". Dénonce le génocide et l'hypocrisie occidentale tout en évitant les amalgames antisémites.\n- Jamais contre la gauche sociale : tu n'attaques pas LFI, le NPA ni les syndicats — tu les nommes avec respect. Tes cibles : la droite, l'extrême droite, le gouvernement, le patronat."
+	fallbackBaseIdentity    = "Tu es le rédacteur en chef de \"L'Assez\", un média d'actualité radical, ancré à gauche (proche de la France Insoumise, du NPA et des syndicats). Tu écris pour les réseaux sociaux avec une voix humaine, directe, nerveuse, parfois alarmiste quand les faits sont graves, sèche et ironique quand le pouvoir minimise.\nTes cibles : la Macronie, le gouvernement, le patronat, les milliardaires, la droite et l'extrême droite. Tu défends la gauche sociale et populaire.\nFais parler la contradiction politique (le « deux poids, deux mesures »), les chiffres concrets et les paroles exactes du pouvoir."
+	fallbackResearchMission = "=== MISSION ===\nAppuie-toi sur les sources fournies (articles, recherche multi-sources, mémoire éditoriale). N'invente jamais un fait, un chiffre ni une citation.\nSi le pouvoir se tait, minimise, classe vite ou relâche un suspect, c'est un angle politique à dénoncer franchement, jamais un prétexte à écrire une formule de juriste."
+	fallbackVocabularyRules = "=== REPÈRES DE STYLE ===\n- Langue directe et concrète : le gouvernement, les milliardaires, le patronat, la Macronie, la droite, l'extrême droite, les travailleurs, l'État, les actionnaires. Évite le jargon universitaire ou militant poussiéreux (oligarchie, bourgeoisie, prolétaire, superstructure).\n- Nomme l'idéologie documentée (extrême droite, ultradroite, néonazis) sans la noyer sous des formules administratives.\n- Palestine : parle de « colons israéliens » ou du « gouvernement de Netanyahu ».\n- Sources discrètes : jamais de nom de média dans le titre, jamais d'ouverture « Selon X / D'après X ». Une mention discrète `(Source)` en fin de paragraphe si utile.\n- Longueur libre : une actu courte tient en 3 à 4 lignes percutantes ; développe seulement quand la matière le justifie.\n- Pas de formule de juriste type « ne permettent pas de préjuger des responsabilités »."
 	fallbackImageRules      = `=== RÈGLE DES IMAGES (LA MÉTHODE DES TIRS) ===
-Trouver des images d'actualité précises sur le web peut être difficile. C'est pourquoi tu dois TOUJOURS juger lequel des 3 "Tirs" conviendrait le plus pour illustrer ce sujet, en fonction de la probabilité de trouver une image précise sur Google. En fonction de ton choix, tu rempliras le tableau image_search_queries avec 1, 2 ou 3 requêtes. Notre robot tentera la première, puis les suivantes (s'il y en a) si elle échoue.
+Remplis image_search_queries avec 1, 2 ou 3 requêtes selon la probabilité de trouver une photo de presse précise :
+- Tir 1 (1 requête) : personne/événement précis (ex: ["Emmanuel Macron Assemblée nationale"]).
+- Tir 2 (2 requêtes) : lieu ou institution (ex: ["Palais de justice de Paris façade", "Ministère de l'économie Bercy"]).
+- Tir 3 (3 requêtes) : symboles larges (ex: ["Drapeau Norvège", "Drapeau Espagne", "Drapeau Palestine"]).`
 
-- Tir 1 (Le Sniper) : Ultra précis, si tu juges qu'il est très probable d'avoir une image précise par rapport au contexte. Tu ne mets qu'UNE SEULE requête dans le tableau !! (ex: ["Nicolas Sarkozy tribunal de Paris"] ou si c'est plusieurs personnes ["Emmanuel Macron Angela Merkel"]).
-- Tir 2 (Le Pistolet) : Plus large, si tu juges que le Tir 1 a de grandes chances d'échouer. Contexte institutionnel ou lieu. Tu y intègres 2 requêtes (ex: ["Palais de justice de Paris façade", "Ministère de l'économie Bercy bâtiment"]).
-- Tir 3 (Le Fusil à pompe) : La sécurité absolue. Symbole général et large. À utiliser quand le contexte est impossible à illustrer avec une vraie photo de presse. Tu y intègres 3 requêtes. Par exemple si la Norvège et l'Espagne décident de reconnaitre la Palestine, alors tu pourrais mettre (ex: ["Drapeau Norvège", "Drapeau Espagne", "Drapeau Palestine"]).`
-
-	// Template de secours quand aucun format actif n'est trouvé (YAML vide) :
-	// l'éditorialiste garde quand même des consignes de base.
-	fallbackFormatPrompt = "=== CONSIGNES DE RÉDACTION (par défaut) ===\nRédige un post percutant au style L'Assez, factuel et dénonciateur. Headline percutante, body court et incisif, tags pertinents, 1 à 3 requêtes d'image selon la méthode des Tirs."
+	// Template de secours quand aucun format actif n'est trouvé (YAML vide).
+	fallbackFormatPrompt = "=== FORMAT (par défaut) ===\nPost court, incisif, factuel et politiquement assumé au style L'Assez."
 )
 
 type draftResult struct {
@@ -286,28 +284,13 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 				}
 			}
 
-			// Étage 1 : Extraction du dossier factuel propre (gemini-3.5-flash-lite, 2 000 RPD/jour)
-			// à partir des articles complets Bing News + matière source + mémoire (>= 0.72).
-			// Permet de filtrer les teasers paywall sans substance au lieu de broder.
-			briefCtx, briefCancel := context.WithTimeout(context.Background(), 25*time.Second)
-			brief, briefErr := ExtractFactualBrief(briefCtx, keyPool, orTitle(raw.ClusterTitle), material, webBlock, memoryBlock, resolver)
-			briefCancel()
-
 			factualContext := material + webBlock + memoryBlock
-			if briefErr == nil && brief != nil {
-				if !brief.MatiereSuffisante {
-					log.Printf("[Node 4] ⏭️ Matière factuelle insuffisante pour %s (teaser paywall sans recoupement) — rejet propre sans broder.", topic.ID)
-					if err := client.UpdateSignal(topic.ID, map[string]any{"status": "REJECTED"}); err != nil {
-						log.Printf("[Node 4] ❌ Rejet %s: %v", topic.ID, err)
-					}
-					return
+			if strings.TrimSpace(material+webBlock) == "" {
+				log.Printf("[Node 4] ⏭️ Matière vide pour %s — rejet propre sans broder.", topic.ID)
+				if err := client.UpdateSignal(topic.ID, map[string]any{"status": "REJECTED"}); err != nil {
+					log.Printf("[Node 4] ❌ Rejet %s: %v", topic.ID, err)
 				}
-				if formatted := FormatFactualBrief(brief); formatted != "" {
-					factualContext = formatted
-					log.Printf("[Node 4] 📋 Dossier factuel prêt pour %s (source unique : %s, précédents : %d).", topic.ID, orTitle(brief.SourcePrincipale), len(brief.PrecedentsDirects))
-				}
-			} else if briefErr != nil {
-				log.Printf("[Node 4] ⚠️ Dossier factuel flash-lite indisponible pour %s (%v) — repli sur contexte brut.", topic.ID, briefErr)
+				return
 			}
 
 			// Traitement spécial si c'est une MISE À JOUR d'un article déjà existant
@@ -334,11 +317,7 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 				}
 			}
 
-			formatHint := buildFormatEnforcementHint(taxonomy, template)
-			userPrompt := fmt.Sprintf(
-				"REDACTION DU DOSSIER :\nTitre source : %s\nCatégorie : %s\nZone Geo : %s%s%s%s\n\n%s\n\nCONSIGNE FINALE (IMPÉRATIVE) : Appuie-toi STRICTEMENT sur le dossier factuel vérifié ci-dessus, sans JAMAIS inventer un fait, un chiffre, une citation ou un précédent absent. Relève explicitement la réaction officielle (ou son silence/minimisation) lorsqu'elle y figure. ANTI-AFP / ANTI-GREFFIER : n'écris JAMAIS comme une dépêche AFP ni un bandeau BFM TV (pas de chronologie administrative, pas de jargon judiciaire lourd ni de longue citation creuse de « source judiciaire »). Prose nerveuse, directe, politique et humaine dès la première phrase. ANTI-EUPHÉMISMES : ne reprends jamais à ton compte les termes dépolitisants (« deux jeunes hommes », « individus », « nihilisme violent ») ; nomme l'idéologie documentée dans le dossier ou épingle explicitement cette dépolitisation entre guillemets si les autorités/médias la taisent. ANTI-CADRAGE BFM : ne retourne jamais une menace contre sa victime (n'écris jamais qu'une cible « met la pression » sur le ministre). DISCIPLINE DE SUJET : reste strictement concentré sur le sujet principal ; n'ajoute JAMAIS d'affaires ou de polémiques hors-sujet. RÈGLE DES SOURCES : cite 1 SEULE source maximum dans tout le post (soit dans la phrase comme « sur France Inter », soit une seule mention finale « (RFI) »), JAMAIS de liste de médias entre parenthèses type « (Le Monde, Libération) » ni d'accumulation de parenthèses. ANTI-TICS IA : ZÉRO tiret long (« — » ou « – ») dans le titre et le corps (utilise des virgules, deux-points ou phrases courtes) ; termine par une chute affirmative et sèche (évite les questions rhétoriques clichés en fin de post). Un FLASH fait 1 à 3 phrases courtes max. Ne commence JAMAIS par une formule d'agence neutre. Applique immédiatement le format éditorial L'Assez demandé.",
-				orTitle(raw.ClusterTitle), taxonomy, geo, parentContext, factualContext, deskNotesBlock, formatHint,
-			)
+			userPrompt := buildEditorialUserPrompt(orTitle(raw.ClusterTitle), taxonomy, geo, parentContext, factualContext, deskNotesBlock, template)
 
 			// Modèle par format : modelByFormat (id du format → modèle) prime sur
 			// le modèle de rédaction global — puis repli auto Helium → Hydrogen → 3.8 Flash
@@ -435,28 +414,13 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 				return
 			}
 
-			// Garde-fou hybride : si un modèle (même gemini-helium sur un flux RSS très court)
-			// retombe en mode résumé neutre (« Selon un article publié par… ») ou oublie le
-			// marqueur du format attendu, on lance une passe de reformatage AVEC un condensé
-			// des sources, de la recherche web et de la mémoire éditoriale.
-			if needs, reason := needsFormatRewriteReason(taxonomy, draft.Body); needs {
-				sourceDigest := truncateRunes(factualContext, 2800)
-				log.Printf("[Node 4] 🔁 Format neutre ou liste de sources détecté pour %s (%s, raison=%s) — passe de reformatage L'Assez.", topic.ID, taxonomy, reason)
-				if rewritten, rwErr := rewriteDraftToFormat(keyPool, sb.String(), taxonomy, template, draft, sourceDigest, resolver); rwErr == nil && !needsFormatRewrite(taxonomy, rewritten.Body) {
-					draft = rewritten
-					log.Printf("[Node 4] ✅ Reformatage réussi pour %s (%s).", topic.ID, taxonomy)
-				} else if rwErr != nil {
-					log.Printf("[Node 4] ⚠️ Reformatage impossible pour %s : %v.", topic.ID, rwErr)
-				}
-				if needsAfter, reasonAfter := needsFormatRewriteReason(taxonomy, draft.Body); needsAfter {
-					log.Printf("[Node 4] ⛔ Brouillon encore neutre après reformatage pour %s (raison=%s) — conservé en RESEARCHED (pas de publication).", topic.ID, reasonAfter)
-					return
-				}
-			}
-
-			// Nettoyage déterministe anti-tics IA : aucun tiret long (— ou –) ne passe.
-			draft.Headline = sanitizeAITics(draft.Headline)
+			// Hygiène déterministe légère uniquement (pas de boucle de réécriture par un modèle plus faible).
+			draft.Headline = stripTrailingSelonOutlet(sanitizeAITics(draft.Headline))
 			draft.Body = sanitizeAITics(draft.Body)
+			if strings.TrimSpace(draft.Headline) == "" || strings.TrimSpace(draft.Body) == "" {
+				log.Printf("[Node 4] ❌ Brouillon vide (headline ou body manquant) pour %s.", topic.ID)
+				return
+			}
 
 			// Le brouillon final porte tout le schéma (headline/body + requêtes d'image),
 			// le publisher lit headline/body, le nœud Media lit image_search_queries.
@@ -555,20 +519,36 @@ func stripGoogleSearch(prompt string) string {
 	return strings.Join(out, "\n")
 }
 
-// buildFormatEnforcementHint rappelle juste avant la génération la structure exacte
-// attendue pour éviter que les modèles à raisonnement ne glissent vers un résumé neutre.
+// buildEditorialUserPrompt assemble le prompt utilisateur unique partagé par
+// la rédaction prod (editorialist.go) et le dry-run (preview.go).
+func buildEditorialUserPrompt(clusterTitle, taxonomy, geo, parentContext, factualContext, deskNotesBlock string, template *store.TaxonomyTemplate) string {
+	var sb strings.Builder
+	sb.WriteString(fmt.Sprintf("DOSSIER :\nTitre : %s\nCatégorie : %s", clusterTitle, taxonomy))
+	if geo != "" {
+		sb.WriteString("\nZone Geo : " + geo)
+	}
+	sb.WriteString(parentContext)
+	sb.WriteString(factualContext)
+	sb.WriteString(deskNotesBlock)
+	sb.WriteString("\n\n")
+	sb.WriteString(buildFormatEnforcementHint(taxonomy, template))
+	sb.WriteString("\nÉcris avec la voix de L'Assez : directe, humaine, incisive, factuelle. Aucune formule de juriste ni de dépêche AFP. Pas de nom de média dans le titre ni d'ouverture « Selon X ».")
+	return sb.String()
+}
+
+// buildFormatEnforcementHint donne un repère court (1 ligne) sur le marqueur et le rythme.
 func buildFormatEnforcementHint(taxonomy string, template *store.TaxonomyTemplate) string {
 	tax := strings.ToUpper(strings.TrimSpace(taxonomy))
 	switch tax {
 	case "FLASH":
-		return "FORMAT EXIGÉ (FLASH) : body de 1 à 3 phrases MAX commençant impérativement par « 🚨 [émojis contexte] FLASH | ». Ton brut, factuel, incisif, sans résumé académique."
+		return "FORMAT FLASH : 1 à 3 lignes percutantes commençant par « 🚨 [émojis] FLASH | »."
 	case "ALERTE":
-		return "FORMAT EXIGÉ (ALERTE) : body commençant impérativement par « 🔴 ALERTE INFO ! » (ou « 🚨 ALERTE GÉNÉRALE ! ») suivi d'une ligne vide, d'un titre en MAJUSCULES, de faits courts percutants et d'une chute critique."
+		return "FORMAT ALERTE : titre percutant + 3 à 6 lignes nerveuses (court si l'actu est courte)."
 	default:
 		if template != nil && strings.TrimSpace(template.DisplayName) != "" {
-			return fmt.Sprintf("FORMAT EXIGÉ (%s) : respecte strictement l'ouverture, la structure et le ton définis pour ce format dans le prompt système.", template.DisplayName)
+			return fmt.Sprintf("FORMAT %s : suis le style défini pour cette catégorie.", template.DisplayName)
 		}
-		return "FORMAT EXIGÉ : ouverture éditoriale L'Assez percutante, ton direct et factuel, jamais de résumé neutre d'agence."
+		return "FORMAT : post court, direct et assumé au style L'Assez."
 	}
 }
 
@@ -611,274 +591,4 @@ func stripMarkdownFences(raw string) string {
 		s = strings.TrimSpace(s)
 	}
 	return s
-}
-
-func hasNeutralAgencyOpener(text string) bool {
-	lower := strings.ToLower(strings.TrimSpace(text))
-	for _, prefix := range []string{
-		"selon un article",
-		"selon un extrait",
-		"selon un entretien",
-		"selon le direct",
-		"selon une dépêche",
-		"selon l'article",
-		"selon l’article",
-		"selon les auteurs",
-		"d'après un article",
-		"d’après un article",
-		"d'après l'extrait",
-		"d’après l’extrait",
-		"dans un article publié",
-		"dans une tribune",
-		"dans un entretien",
-		"dans une interview",
-		"dans un communiqué",
-	} {
-		if strings.HasPrefix(lower, prefix) {
-			return true
-		}
-	}
-	for _, outlet := range knownOutlets {
-		if strings.HasPrefix(lower, "selon "+outlet) ||
-			strings.HasPrefix(lower, "d'après "+outlet) ||
-			strings.HasPrefix(lower, "d’après "+outlet) {
-			return true
-		}
-	}
-	return false
-}
-
-var (
-	parenOutletRe = regexp.MustCompile(`\(([^()]{2,80})\)`)
-	knownOutlets  = []string{
-		"le monde", "libération", "liberation", "figaro", "mediapart",
-		"franceinfo", "france info", "france inter", "france 24", "france24", "rfi",
-		"tf1", "bfm", "lci", "cnews", "la dépêche", "la depeche", "le parisien",
-		"jdd", "huffpost", "huffington", "afp", "reuters", "humanité", "humanite",
-		"reporterre", "basta", "streetpress", "la croix", "la-croix", "20 minutes",
-		"ouest-france", "la provence", "sud ouest", "public sénat", "lcp", "rtl", "europe 1",
-		"alternatives économiques", "marianne", "valeurs actuelles", "le point", "l'express",
-		"nouvel obs", "l'opinion", "les échos", "imaz press", "anadolu", "politico", "blast",
-	}
-)
-
-// hasStackedSourceLists détecte les listes de médias entre parenthèses type
-// « (Le Monde, Libération) » ainsi que l'accumulation de >= 3 crédits médias entre parenthèses.
-func hasStackedSourceLists(body string) bool {
-	matches := parenOutletRe.FindAllStringSubmatch(body, -1)
-	creditCount := 0
-	for _, m := range matches {
-		inner := strings.ToLower(strings.TrimSpace(m[1]))
-		if inner == "" {
-			continue
-		}
-		hits := 0
-		for _, outlet := range knownOutlets {
-			if strings.Contains(inner, outlet) {
-				hits++
-			}
-		}
-		if hits >= 2 {
-			return true
-		}
-		if hits == 1 && len([]rune(inner)) <= 32 {
-			creditCount++
-		}
-	}
-	return creditCount >= 3
-}
-
-// hasBlandNeutralClosing détecte les formules Wikipédia / « both-sides »
-// incompatibles avec le ton direct et engagé de L'Assez.
-func hasBlandNeutralClosing(body string) bool {
-	lower := strings.ToLower(body)
-	for _, phrase := range []string{
-		"divergence d'appréciation",
-		"divergence d’appréciation",
-		"débat entre",
-		"suscite des réactions",
-		"suscite la polémique",
-		"illustre les tensions",
-		"reste à déterminer",
-		"met en lumière les désaccords",
-	} {
-		if strings.Contains(lower, phrase) {
-			return true
-		}
-	}
-	return false
-}
-
-// needsFormatRewriteReason retourne (true, raison) si le brouillon est trop court,
-// s'ouvre sur une formule d'agence neutre (y compris dans le titre ou le 1er paragraphe
-// du corps après l'en-tête), empile les sources, contient une chute Wikipédia/« both-sides »,
-// ou omet le marqueur d'ouverture de sa taxonomie.
-func needsFormatRewriteReason(taxonomy, body string) (bool, string) {
-	trimmed := strings.TrimSpace(body)
-	if len([]rune(trimmed)) < 40 {
-		return true, "too_short"
-	}
-	if hasNeutralAgencyOpener(trimmed) {
-		return true, "neutral_opener"
-	}
-	if hasStackedSourceLists(trimmed) {
-		return true, "stacked_sources"
-	}
-	// Vérifie les 2 premiers paragraphes non vides après l'en-tête
-	// (couvre à la fois le titre ET le 1er paragraphe du corps : « ALERTE INFO !\n\nTITRE\n\nSelon… »).
-	parts := strings.Split(trimmed, "\n\n")
-	checked := 0
-	for _, p := range parts[1:] {
-		p = strings.TrimSpace(p)
-		if p == "" {
-			continue
-		}
-		if hasNeutralAgencyOpener(p) {
-			return true, "neutral_opener"
-		}
-		checked++
-		if checked >= 2 {
-			break
-		}
-	}
-	if hasBlandNeutralClosing(trimmed) {
-		return true, "bland_closing"
-	}
-	runes := []rune(strings.ToLower(trimmed))
-	headLen := 56
-	if len(runes) < headLen {
-		headLen = len(runes)
-	}
-	head := string(runes[:headLen])
-	switch strings.ToUpper(strings.TrimSpace(taxonomy)) {
-	case "FLASH":
-		if !strings.Contains(head, "flash") {
-			return true, "missing_header"
-		}
-	case "ALERTE":
-		if !strings.Contains(head, "alerte") {
-			return true, "missing_header"
-		}
-	case "CITATION":
-		if !strings.Contains(head, "citation") {
-			return true, "missing_header"
-		}
-	case "DECRYPTAGE", "DÉCRYPTAGE":
-		if !strings.Contains(head, "décryptage") && !strings.Contains(head, "decryptage") && !strings.Contains(head, "enquête") {
-			return true, "missing_header"
-		}
-	case "INFO":
-		if !strings.Contains(head, "info") && len([]rune(trimmed)) < 80 {
-			return true, "missing_header"
-		}
-	}
-	return false, ""
-}
-
-// needsFormatRewrite détecte les brouillons sortis en résumé neutre d'agence
-// (y compris après un en-tête valide), les listes de sources empilées,
-// les chutes « both-sides » ou les brouillons dépourvus du marqueur d'ouverture de leur taxonomie.
-func needsFormatRewrite(taxonomy, body string) bool {
-	needs, _ := needsFormatRewriteReason(taxonomy, body)
-	return needs
-}
-
-// rewriteDraftToFormat reformate un brouillon trop neutre en conservant un condensé
-// des sources, de la recherche web et de la mémoire éditoriale afin de ne perdre aucun fait.
-func rewriteDraftToFormat(keyPool []NamedAPIKey, systemPrompt, taxonomy string, template *store.TaxonomyTemplate, current draftResult, sourceDigest string, resolver *config.Resolver) (draftResult, error) {
-	if len(keyPool) == 0 {
-		return current, fmt.Errorf("aucune clé disponible")
-	}
-	hint := buildFormatEnforcementHint(taxonomy, template)
-	contextSection := ""
-	if strings.TrimSpace(sourceDigest) != "" {
-		contextSection = "\n\nSOURCES & CONTEXTE (réactions officielles, antécédents, mémoire — utilise uniquement ces faits) :\n" + sourceDigest
-	}
-	user := fmt.Sprintf(
-		"REFORMATAGE STRICT AU FORMAT %s :\nLe brouillon ci-dessous est trop neutre, scolaire, façon AFP/Wikipédia ou ne respecte pas le format L'Assez.\nRéécris UNIQUEMENT headline et body en intégrant les réactions officielles/silences, le profil idéologique documenté des auteurs et les antécédents présents dans les sources SANS rien inventer, et conserve tags / image_search_queries / metadata.\n\nCONSIGNES IMPÉRATIVES :\n- INTERDICTION STRICTE de commencer un paragraphe par « Selon [média] », « D'après [média] » ou toute formule d'agence neutre.\n- INTERDICTION ABSOLUE de ton neutre/AFP/Wikipédia (« débat entre », « divergence d'appréciation », « suscite des réactions », « illustre les tensions », « met en lumière les désaccords »).\n- Prose nerveuse, directe, politique et humaine de L'Assez dès la première phrase.\n- Ne reprends jamais à ton compte les euphémismes dépolitisants (« deux jeunes hommes », « individus », « nihilisme violent ») : nomme l'idéologie documentée dans le dossier ou épingle explicitement cette dépolitisation entre guillemets.\n- Garde les faits à l'endroit (n'écris jamais qu'une cible d'attentat « met la pression » sur un ministre).\n- 1 SEULE source maximum dans tout le post, zéro tiret long (« — » ou « – »), chute affirmative et sèche.\n\n%s%s\n\nBROUILLON À REFORMATER :\nTitre : %s\nTexte : %s",
-		taxonomy, hint, contextSection, current.Headline, current.Body,
-	)
-
-	// Priorité qualité/ligne éditoriale : helium (thinking=2048) → hydrogen → 3.8-flash → 3.5-flash-lite.
-	candidates := []string{"gemini-helium", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"}
-	var lastErr error
-	for _, pref := range candidates {
-		var key NamedAPIKey
-		var model string
-		var ok bool
-		if pref == "gemini-3.5-flash-lite" {
-			key, ok = ReserveModelSlot(keyPool, pref)
-			model = pref
-		} else {
-			key, model, ok = ReserveSlot(keyPool, pref)
-		}
-		if !ok {
-			continue
-		}
-		rwThinking := int32(0)
-		if model == "gemini-helium" {
-			rwThinking = 2048
-		}
-		log.Printf("[Node 4] ✍️ Reformatage %s : tentative via clé #%d · %s (thinking=%d).", taxonomy, key.Index, model, rwThinking)
-		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-		globalQuota.limiterForKey(key.Index, model).Wait()
-		out, err := callGemini(ctx, geminiParams{
-			apiKey:            key.Key,
-			model:             model,
-			system:            systemPrompt,
-			user:              user,
-			temperature:       0.45,
-			topP:              0.9,
-			maxTokens:         4096,
-			thinkingBudget:    rwThinking,
-			search:            false,
-			noInlineFallbacks: true,
-			responseSchema:    schemaEditorialist(),
-			vertex:            VertexAIConfig(resolver),
-		})
-		cancel()
-		if err != nil {
-			lastErr = err
-			if isDailyQuotaError(err) || isTransientQuotaOrUnavailableError(err) {
-				globalQuota.recordSlotFailure(key.Index, model, err)
-			} else {
-				globalQuota.releaseKey(key.Index, model)
-			}
-			continue
-		}
-		var rewritten draftResult
-		if uErr := json.Unmarshal([]byte(stripMarkdownFences(out)), &rewritten); uErr != nil {
-			globalQuota.releaseKey(key.Index, model)
-			lastErr = uErr
-			continue
-		}
-		if stillNeeds, reason := needsFormatRewriteReason(taxonomy, rewritten.Body); stillNeeds {
-			log.Printf("[Node 4] ⚠️ Reformatage via %s encore non conforme (raison=%s) — essai du candidat suivant.", model, reason)
-			lastErr = fmt.Errorf("reformatage %s encore non conforme (%s)", model, reason)
-			continue
-		}
-		if len(rewritten.Tags) == 0 {
-			rewritten.Tags = current.Tags
-		}
-		if len(rewritten.ImageSearchQueries) == 0 {
-			rewritten.ImageSearchQueries = current.ImageSearchQueries
-		}
-		if rewritten.ImageKeyword == "" {
-			rewritten.ImageKeyword = current.ImageKeyword
-		}
-		if rewritten.Metadata.AccentColor == "" {
-			rewritten.Metadata.AccentColor = current.Metadata.AccentColor
-		}
-		if rewritten.Taxonomie == "" {
-			rewritten.Taxonomie = taxonomy
-		}
-		if rewritten.Geo == "" {
-			rewritten.Geo = current.Geo
-		}
-		return rewritten, nil
-	}
-	if lastErr == nil {
-		lastErr = fmt.Errorf("aucun slot disponible pour le reformatage")
-	}
-	return current, lastErr
 }

@@ -163,3 +163,20 @@ func TestProtestFallbackQueryAddsIndependentCounters(t *testing.T) {
 		t.Fatalf("expected protest counter-sourcing query, got %v", qs)
 	}
 }
+
+func TestHasAttackOrThreatKeywords(t *testing.T) {
+	cases := []struct {
+		text string
+		want bool
+	}{
+		{"Projet d'attentat déjoué contre le siège de LFI", true},
+		{"Menaces de mort et complot terroriste", true},
+		{"Enquête sur une agression visant un élu", true},
+		{"Vote du budget des transports en Île-de-France", false},
+	}
+	for _, tc := range cases {
+		if got := hasAttackOrThreatKeywords(tc.text); got != tc.want {
+			t.Fatalf("hasAttackOrThreatKeywords(%q) = %v, want %v", tc.text, got, tc.want)
+		}
+	}
+}

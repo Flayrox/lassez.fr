@@ -156,15 +156,29 @@ func hasProtestOrPoliceKeywords(text string) bool {
 	return false
 }
 
+func hasAttackOrThreatKeywords(text string) bool {
+	low := strings.ToLower(text)
+	for _, kw := range []string{"attentat", "attaque", "terrorisme", "complot", "menace", "cible", "siège", "siege", "agression", "assassinat", "meurtre"} {
+		if strings.Contains(low, kw) {
+			return true
+		}
+	}
+	return false
+}
+
 func generateWebSearchQueries(ctx context.Context, keyPool []NamedAPIKey, clusterTitle, sourceMaterial string, resolver *config.Resolver) []string {
 	fallback := fallbackSearchQueries(clusterTitle)
 	if len(keyPool) == 0 {
 		return fallback
 	}
 
-	protestExtra := ""
-	if hasProtestOrPoliceKeywords(clusterTitle + " " + truncateRunes(sourceMaterial, 400)) {
-		protestExtra = "\n3. OBLIGATOIRE (sujet mobilisation/police) : ajoute une requête dédiée aux comptages et rapports indépendants (syndicats organisateurs LDH Amnesty comptage)."
+	extraGuidelines := ""
+	headSample := clusterTitle + " " + truncateRunes(sourceMaterial, 400)
+	if hasProtestOrPoliceKeywords(headSample) {
+		extraGuidelines += "\n3. OBLIGATOIRE (sujet mobilisation/police) : ajoute une requête dédiée aux comptages et rapports indépendants (syndicats organisateurs LDH Amnesty comptage)."
+	}
+	if hasAttackOrThreatKeywords(headSample) {
+		extraGuidelines += "\n3. OBLIGATOIRE (sujet attentat/menace/attaque) : ajoute une requête dédiée au profil idéologique ou politique des suspects (extrême droite ultradroite néonazi profil suspects) et aux anciens projets d'attentat ou menaces visant la même cible."
 	}
 
 	user := fmt.Sprintf(
@@ -173,7 +187,7 @@ func generateWebSearchQueries(ctx context.Context, keyPool []NamedAPIKey, cluste
 			"2. Uniquement des précédents de MÊME NATURE visant la même cible ou le même dossier (ex : anciens projets d'attentat ou menaces contre le même parti) — jamais des polémiques génériques sans rapport sur un ministre.%s\n\n"+
 			"Sujet : %s\nExtrait : %s\n\n"+
 			"Réponds UNIQUEMENT par un tableau JSON de 2 ou 3 chaînes, sans commentaire.",
-		protestExtra, strings.TrimSpace(clusterTitle), truncateRunes(sourceMaterial, 700),
+		extraGuidelines, strings.TrimSpace(clusterTitle), truncateRunes(sourceMaterial, 700),
 	)
 
 	maxTries := len(keyPool)

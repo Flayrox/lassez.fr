@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -107,8 +108,8 @@ func schemaDeskBrain() map[string]any {
 					"properties": map[string]any{
 						"title":        map[string]any{"type": "STRING"},
 						"search_query": map[string]any{"type": "STRING"},
-						"taxonomy":     map[string]any{"type": "STRING"},
-						"geo":          map[string]any{"type": "STRING"},
+						"taxonomy":     map[string]any{"type": "STRING", "enum": []string{"FLASH", "ALERTE"}},
+						"geo":          map[string]any{"type": "STRING", "enum": []string{"france", "international"}},
 						"rationale":    map[string]any{"type": "STRING"},
 					},
 					"required": []string{"title", "search_query", "taxonomy", "geo", "rationale"},
@@ -274,21 +275,15 @@ func RunDeskBrain(ctx context.Context, client *store.Client, resolver *config.Re
 			if foreignCount >= 2 {
 				buzzNote += fmt.Sprintf(" [BUZZ INTERNATIONAL GDELT : repris par %d médias étrangers : %s]", foreignCount, strings.Join(foreignSamples, " | "))
 			}
-			tax := strings.ToUpper(strings.TrimSpace(lead.Taxonomy))
-			if tax == "" {
-				tax = "FLASH"
-			}
-			geo := strings.ToLower(strings.TrimSpace(lead.Geo))
-			if geo == "" {
-				geo = "france"
-			}
+			tax := normalizeDeskLeadTaxonomy(lead.Taxonomy)
+			geo := normalizeDeskLeadGeo(lead.Geo)
+			srcName := extractDeskLeadSource(lead.Title, lead.Rationale)
 			rawJSON, _ := json.Marshal(map[string]any{
 				"clusterTitle": lead.Title,
 				"articles": []map[string]any{
 					{
 						"title":       lead.Title,
-						"source_name": "Radar informel L'Assez",
-						"source_bias": "Indépendant",
+						"source_name": srcName,
 						"trust_score": 7,
 						"content":     buzzNote,
 					},
@@ -387,6 +382,36 @@ func parseDeskBrainOutput(raw string) (*DeskBrainReport, error) {
 	}
 	r.PersonaProfileUpdate = sanitizeAITics(strings.TrimSpace(r.PersonaProfileUpdate))
 	return &r, nil
+}
+
+var deskHandleRe = regexp.MustCompile(`@[A-Za-z0-9_]{2,32}`)
+
+func normalizeDeskLeadTaxonomy(raw string) string {
+	switch strings.ToUpper(strings.TrimSpace(raw)) {
+	case "ALERTE":
+		return "ALERTE"
+	default:
+		return "FLASH"
+	}
+}
+
+func normalizeDeskLeadGeo(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "international", "monde", "world", "intl", "etranger", "étranger":
+		return "international"
+	default:
+		return "france"
+	}
+}
+
+func extractDeskLeadSource(title, rationale string) string {
+	if m := deskHandleRe.FindString(rationale); m != "" {
+		return m
+	}
+	if m := deskHandleRe.FindString(title); m != "" {
+		return m
+	}
+	return ""
 }
 
 func summarizeWatchFindings(ctx context.Context, keyPool []NamedAPIKey, task store.WatchTask, webBlock string, resolver *config.Resolver) string {

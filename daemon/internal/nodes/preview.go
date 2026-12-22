@@ -60,9 +60,24 @@ func PreviewArticleDraft(ctx context.Context, resolver *config.Resolver, article
 	sys := baseIdentity + "\n" + researchMission + "\n" + vocabularyRules
 	user := buildEditorialUserPrompt(article.Title, taxonomy, "", "", factualContext, "", nil)
 
+	thinkingBudget := int32(2048)
+	if resolver != nil {
+		if v := resolver.GetEffectiveParam("editor", "thinkingBudget", float64(2048)); v != nil {
+			if n := int32(toFloat64(v, 2048)); n > 0 {
+				thinkingBudget = n
+			}
+		}
+	}
+	thinkingLevel := "low"
+	if resolver != nil {
+		if v, ok := resolver.GetEffectiveParam("editor", "thinkingLevel", "low").(string); ok && strings.TrimSpace(v) != "" {
+			thinkingLevel = strings.TrimSpace(v)
+		}
+	}
+
 	var text string
 	var err error
-	for _, pref := range []string{"gemini-helium", "gemini-4-hydrogen", "gemini-3.8-flash"} {
+	for _, pref := range []string{"gemini-4-hydrogen", "gemini-helium", "gemini-3.8-flash"} {
 		k, m, ok := ReserveSlot(keyPool, pref)
 		if !ok {
 			continue
@@ -77,7 +92,8 @@ func PreviewArticleDraft(ctx context.Context, resolver *config.Resolver, article
 			temperature:       editorTemp,
 			topP:              editorTopP,
 			maxTokens:         editorTokens,
-			thinkingBudget:    8192,
+			thinkingBudget:    thinkingBudget,
+			thinkingLevel:     thinkingLevel,
 			search:            false,
 			noInlineFallbacks: true,
 			responseSchema:    schemaEditorialist(),

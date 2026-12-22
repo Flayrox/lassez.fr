@@ -13,8 +13,9 @@ import (
 
 const (
 	exactDuplicateThreshold    = 0.90
-	threadAttachThreshold      = 0.78
-	eventClusterThreshold      = 0.72
+	centroidUpdateThreshold    = 0.90
+	threadAttachThreshold      = 0.86
+	eventClusterThreshold      = 0.82
 	eventClusterWindow         = 36 * time.Hour
 	eventClusterMaxDrafts24h   = 2
 	defaultStagingWindow       = 10 * time.Minute
@@ -139,9 +140,9 @@ func PromoteStagedThreads(client *store.Client, resolver *config.Resolver, opts 
 }
 
 // ProcessIncomingArticle exécute l'entonnoir temps réel en 3 étages :
-//   - Étage 0 : Embedding nettoyé (taskType CLUSTERING) via pool 4 clés + matching thread (0.90 / 0.78)
+//   - Étage 0 : Embedding nettoyé (taskType CLUSTERING) via pool 4 clés + matching thread (0.90 / 0.86)
 //   - Étage 1 : Decision 2 (ou fallback) via pool 4 clés — création thread DIFFÉRÉE après le DROP
-//   - Étage 2 : Clustering niveau 2 (EventCluster >= 0.72 / 36h, max 2 brouillons/24h)
+//   - Étage 2 : Clustering niveau 2 (EventCluster >= 0.82 / 36h, max 2 brouillons/24h)
 //     + tampon STAGING 10 min (fast-track si score >= 82 ou >= 2 médias distincts).
 func ProcessIncomingArticle(
 	ctx context.Context,
@@ -412,7 +413,7 @@ func ProcessIncomingArticle(
 		}, nil
 	}
 
-	// ── Clustering Niveau 2 : EventCluster (>= 0.72, fenêtre 36h, max 2 brouillons/24h) ──
+	// ── Clustering Niveau 2 : EventCluster (>= 0.82, fenêtre 36h, max 2 brouillons/24h) ──
 	var eventClusterID int64
 	if hasThread && matchedThread.EventClusterID != nil && *matchedThread.EventClusterID > 0 {
 		eventClusterID = *matchedThread.EventClusterID
@@ -471,7 +472,7 @@ func ProcessIncomingArticle(
 			Summary:      truncateRunes(cleanedContent, 600),
 			PublishedAt:  pubISO,
 		}, article.SourceName+": "+article.Title)
-		if len(queryVec) > 0 {
+		if len(queryVec) > 0 && bestSim >= centroidUpdateThreshold {
 			updated := UpdateCentroidL2(DecodeFloat32(matchedThread.Embedding), queryVec, matchedThread.SourceCount)
 			_ = client.UpdateThreadEmbedding(threadID, EncodeFloat32(updated))
 		}

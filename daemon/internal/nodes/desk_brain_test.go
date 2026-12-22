@@ -30,3 +30,24 @@ func TestParseDeskBrainOutputSanitizesDashes(t *testing.T) {
 		t.Fatalf("expected long dashes stripped from profile: %q", rep.PersonaProfileUpdate)
 	}
 }
+
+func TestDeskLeadNormalizationAndSourceExtraction(t *testing.T) {
+	if got := normalizeDeskLeadTaxonomy("SOCIETE"); got != "FLASH" {
+		t.Fatalf("expected unknown taxonomy SOCIETE -> FLASH, got %q", got)
+	}
+	if got := normalizeDeskLeadTaxonomy("alerte"); got != "ALERTE" {
+		t.Fatalf("expected alerte -> ALERTE, got %q", got)
+	}
+	if got := normalizeDeskLeadGeo("fr"); got != "france" {
+		t.Fatalf("expected fr -> france, got %q", got)
+	}
+	if got := normalizeDeskLeadGeo("monde"); got != "international" {
+		t.Fatalf("expected monde -> international, got %q", got)
+	}
+	if got := extractDeskLeadSource("X retire les likes", "Relayé massivement par @AlertesInfos et @ImpactMediaFR"); got != "@AlertesInfos" {
+		t.Fatalf("expected @AlertesInfos extracted, got %q", got)
+	}
+	if got := extractDeskLeadSource("X retire les likes", "Buzz Google Trends FR"); got != "" {
+		t.Fatalf("expected empty source when no @handle present, got %q", got)
+	}
+}

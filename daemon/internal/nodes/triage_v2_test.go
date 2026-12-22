@@ -287,6 +287,18 @@ func TestThreadDetailsMergeSplitAndEventClusterCap(t *testing.T) {
 	}
 }
 
+func TestTriageThresholdsAboveNoiseFloor(t *testing.T) {
+	if threadAttachThreshold < 0.86 {
+		t.Fatalf("threadAttachThreshold=%.2f too low (noise floor ~0.68)", threadAttachThreshold)
+	}
+	if eventClusterThreshold < 0.82 {
+		t.Fatalf("eventClusterThreshold=%.2f too low (noise floor ~0.68)", eventClusterThreshold)
+	}
+	if centroidUpdateThreshold < 0.90 {
+		t.Fatalf("centroidUpdateThreshold=%.2f too low (risks centroid drift)", centroidUpdateThreshold)
+	}
+}
+
 func itoa64(v int64) string {
 	return strconv.FormatInt(v, 10)
 }

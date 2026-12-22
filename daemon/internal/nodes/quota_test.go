@@ -45,11 +45,11 @@ func TestQuotaPool4KeysHeliumHydrogenFlashOrder(t *testing.T) {
 		limiters: map[string]*geminiRateLimiter{},
 	}
 
-	// 80 premiers slots -> gemini-helium (clés 1..4 × 20)
+	// 80 premiers slots -> gemini-4-hydrogen (clés 1..4 × 20)
 	for i := 0; i < 80; i++ {
-		slot, ok := qt.pickEditorialSlot(keys, "gemini-helium")
-		if !ok || slot.Model != "gemini-helium" {
-			t.Fatalf("slot %d: attendu gemini-helium, obtenu %+v (ok=%v)", i+1, slot, ok)
+		slot, ok := qt.pickEditorialSlot(keys, "gemini-4-hydrogen")
+		if !ok || slot.Model != "gemini-4-hydrogen" {
+			t.Fatalf("slot %d: attendu gemini-4-hydrogen, obtenu %+v (ok=%v)", i+1, slot, ok)
 		}
 		wantKey := (i / 20) + 1
 		if slot.Key.Index != wantKey {
@@ -58,18 +58,18 @@ func TestQuotaPool4KeysHeliumHydrogenFlashOrder(t *testing.T) {
 		qt.consumeKey(slot.Key.Index, slot.Model)
 	}
 
-	// 80 slots suivants -> gemini-4-hydrogen
+	// 80 slots suivants -> gemini-helium
 	for i := 0; i < 80; i++ {
-		slot, ok := qt.pickEditorialSlot(keys, "gemini-helium")
-		if !ok || slot.Model != "gemini-4-hydrogen" {
-			t.Fatalf("slot %d: attendu gemini-4-hydrogen, obtenu %+v (ok=%v)", i+81, slot, ok)
+		slot, ok := qt.pickEditorialSlot(keys, "gemini-4-hydrogen")
+		if !ok || slot.Model != "gemini-helium" {
+			t.Fatalf("slot %d: attendu gemini-helium, obtenu %+v (ok=%v)", i+81, slot, ok)
 		}
 		qt.consumeKey(slot.Key.Index, slot.Model)
 	}
 
 	// 80 derniers slots -> gemini-3.8-flash
 	for i := 0; i < 80; i++ {
-		slot, ok := qt.pickEditorialSlot(keys, "gemini-helium")
+		slot, ok := qt.pickEditorialSlot(keys, "gemini-4-hydrogen")
 		if !ok || slot.Model != "gemini-3.8-flash" {
 			t.Fatalf("slot %d: attendu gemini-3.8-flash, obtenu %+v (ok=%v)", i+161, slot, ok)
 		}
@@ -77,20 +77,20 @@ func TestQuotaPool4KeysHeliumHydrogenFlashOrder(t *testing.T) {
 	}
 
 	// 241e slot -> épuisé proprement
-	if _, ok := qt.pickEditorialSlot(keys, "gemini-helium"); ok {
+	if _, ok := qt.pickEditorialSlot(keys, "gemini-4-hydrogen"); ok {
 		t.Fatalf("241e slot devrait être refusé (pool épuisé)")
 	}
 
-	// Bascule clé #1 -> clé #2 sur Helium si 429
+	// Bascule clé #1 -> clé #2 sur Hydrogen si 429
 	qt2 := &quotaTracker{
 		day:      ptDayNow(),
 		counts:   map[string]int{},
 		limiters: map[string]*geminiRateLimiter{},
 	}
-	qt2.markExhaustedKey(1, "gemini-helium")
-	slot, ok := qt2.pickEditorialSlot(keys, "gemini-helium")
-	if !ok || slot.Model != "gemini-helium" || slot.Key.Index != 2 {
-		t.Fatalf("après markExhaustedKey(1, helium), attendu clé #2 · helium, obtenu %+v", slot)
+	qt2.markExhaustedKey(1, "gemini-4-hydrogen")
+	slot, ok := qt2.pickEditorialSlot(keys, "gemini-4-hydrogen")
+	if !ok || slot.Model != "gemini-4-hydrogen" || slot.Key.Index != 2 {
+		t.Fatalf("après markExhaustedKey(1, hydrogen), attendu clé #2 · hydrogen, obtenu %+v", slot)
 	}
 }
 

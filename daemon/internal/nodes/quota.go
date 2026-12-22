@@ -32,26 +32,26 @@ type modelQuota struct {
 }
 
 // Plafonds prudents par clé API sur le palier gratuit AI Studio :
-//   - gemini-helium         : 5 RPM / 250K TPM / 20 RPD  (meilleur modèle, priorité #1)
-//   - gemini-4-hydrogen     : 5 RPM / 250K TPM / 20 RPD  (priorité #2)
+//   - gemini-4-hydrogen     : 5 RPM / 250K TPM / 20 RPD  (priorité #1 — meilleur ton & format)
+//   - gemini-helium         : 5 RPM / 250K TPM / 20 RPD  (priorité #2)
 //   - gemini-3.8-flash      : 5 RPM / 250K TPM / 20 RPD  (priorité #3)
 //   - gemini-3.5-flash-lite : 15 RPM / 250K TPM / 500 RPD (assistant / tâches annexes)
 //   - gemini-decision-2     : 200 RPM / 50K TPM / 10K RPD (triage Étage 1)
 //   - gemini-embedding-001  : 100 RPM / 30K TPM / 1K RPD  (dédup vectoriel)
 var defaultModelQuotas = map[string]modelQuota{
-	"gemini-helium":         {RPM: 4, RPD: 20},
 	"gemini-4-hydrogen":     {RPM: 4, RPD: 20},
+	"gemini-helium":         {RPM: 4, RPD: 20},
 	"gemini-3.8-flash":      {RPM: 4, RPD: 20},
 	"gemini-3.5-flash-lite": {RPM: 12, RPD: 480},
 	"gemini-decision-2":     {RPM: 180, RPD: 9500},
 	"gemini-embedding-001":  {RPM: 80, RPD: 950},
 }
 
-// editorialPoolOrder fixe la hiérarchie stricte de qualité :
-// les news les plus importantes passent d'abord sur Helium, puis Hydrogen, puis 3.8 Flash.
+// editorialPoolOrder fixe la hiérarchie stricte de qualité validée par benchmark A/B :
+// les news les plus importantes passent d'abord sur Hydrogen, puis Helium, puis 3.8 Flash.
 var editorialPoolOrder = []string{
-	"gemini-helium",
 	"gemini-4-hydrogen",
+	"gemini-helium",
 	"gemini-3.8-flash",
 }
 
@@ -104,7 +104,7 @@ type QuotaModelTotal struct {
 	Remaining int    `json:"remaining"`
 }
 
-// QuotaEditorialSummary résume la capacité de rédaction (Helium → Hydrogen → 3.8 Flash).
+// QuotaEditorialSummary résume la capacité de rédaction (Hydrogen → Helium → 3.8 Flash).
 type QuotaEditorialSummary struct {
 	Used      int `json:"used"`
 	Limit     int `json:"limit"`

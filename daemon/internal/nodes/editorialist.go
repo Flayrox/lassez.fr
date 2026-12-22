@@ -72,13 +72,13 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 	}
 
 	// Priorité stricte : les news les plus importantes (Score décroissant)
-	// passent d'abord sur gemini-helium, puis gemini-4-hydrogen, puis gemini-3.8-flash.
+	// passent d'abord sur gemini-4-hydrogen, puis gemini-helium, puis gemini-3.8-flash.
 	sort.SliceStable(topics, func(i, j int) bool {
 		return topics[i].TriageScore > topics[j].TriageScore
 	})
-	log.Printf("[Node 4] 🔑 Pool actif : %d clé(s) · capacité rédaction %d articles/jour (Helium → Hydrogen → 3.8 Flash).", len(keyPool), dailyEditorialCapacity(keyPool))
+	log.Printf("[Node 4] 🔑 Pool actif : %d clé(s) · capacité rédaction %d articles/jour (Hydrogen → Helium → 3.8 Flash).", len(keyPool), dailyEditorialCapacity(keyPool))
 
-	modelName := "gemini-helium"
+	modelName := "gemini-4-hydrogen"
 	if v := resolver.GetEffectiveParam("editor", "aiModelPro", modelName); v != nil {
 		if s, ok := v.(string); ok && s != "" {
 			modelName = s

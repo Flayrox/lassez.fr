@@ -48,9 +48,12 @@ func TestStripTrailingSelonOutlet(t *testing.T) {
 }
 
 func TestBuildEditorialUserPrompt(t *testing.T) {
-	got := buildEditorialUserPrompt("Titre test", "FLASH", "France", "", "\n\nContenu brut", "", nil)
-	if !strings.Contains(got, "Titre : Titre test") || !strings.Contains(got, "Contenu brut") {
-		t.Fatalf("missing dossier content: %q", got)
+	got := buildEditorialUserPrompt("EN DIRECT – Projet test, selon RTL", "FLASH", "France", "", "\n\nContenu brut", "", nil)
+	if !strings.Contains(got, "Sujet : Projet test") || !strings.Contains(got, "Contenu brut") {
+		t.Fatalf("missing or uncleaned subject: %q", got)
+	}
+	if strings.Contains(strings.ToLower(got), "en direct") || strings.Contains(strings.ToLower(got), "selon rtl") {
+		t.Fatalf("live prefix or selon outlet should be stripped from subject: %q", got)
 	}
 	if !strings.Contains(got, "FORMAT FLASH") {
 		t.Fatalf("missing format hint: %q", got)

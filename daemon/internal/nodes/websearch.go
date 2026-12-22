@@ -611,15 +611,50 @@ func formatWebSearchBlock(items []webSearchItem) string {
 			actu = append(actu, it)
 		}
 	}
+
+	// Sélectionne 1 seule source principale (priorité aux articles complets les plus fiables)
+	// pour éviter de nourrir le modèle avec une bibliographie de noms de médias à réciter.
+	primarySource := ""
+	bestScore := -1
+	pickPrimary := func(list []webSearchItem) {
+		for _, it := range list {
+			src := strings.TrimSpace(it.Source)
+			if src == "" {
+				continue
+			}
+			score := 0
+			switch classifyDomainTrust(it.Link) {
+			case "haute":
+				score = 3
+			case "moyenne":
+				score = 2
+			case "faible":
+				continue
+			default:
+				score = 1
+			}
+			if score > bestScore {
+				bestScore = score
+				primarySource = src
+			}
+		}
+	}
+	pickPrimary(fullTexts)
+	if primarySource == "" {
+		pickPrimary(actu)
+	}
+	if primarySource == "" {
+		pickPrimary(prev)
+	}
+
 	var sb strings.Builder
-	sb.WriteString("\n\n=== RECHERCHE WEB MULTI-SOURCES & ANTÉCÉDENTS ===\n")
+	sb.WriteString("\n\n=== NOTES DE CONTEXTE & RECUPERATION ===\n")
 	for _, it := range fullTexts {
 		datePart := it.PubDate
 		if datePart == "" {
 			datePart = "récent"
 		}
-		trust := classifyDomainTrust(it.Link)
-		sb.WriteString(fmt.Sprintf("\n=== ARTICLE COMPLET RÉCUPÉRÉ (%s | %s | confiance=%s) ===\nTitre : %s\n%s\n", it.Source, datePart, trust, it.Title, it.FullText))
+		sb.WriteString(fmt.Sprintf("\n--- Article (%s) ---\n%s\n%s\n", datePart, it.Title, it.FullText))
 	}
 	writeGroup := func(label string, list []webSearchItem) {
 		if len(list) == 0 {
@@ -631,15 +666,17 @@ func formatWebSearchBlock(items []webSearchItem) string {
 			if datePart == "" {
 				datePart = "récent"
 			}
-			trust := classifyDomainTrust(it.Link)
 			if it.Snippet != "" {
-				sb.WriteString(fmt.Sprintf("- [%s | %s | confiance=%s] %s — %s\n", datePart, it.Source, trust, it.Title, it.Snippet))
+				sb.WriteString(fmt.Sprintf("- [%s] %s : %s\n", datePart, it.Title, it.Snippet))
 			} else {
-				sb.WriteString(fmt.Sprintf("- [%s | %s | confiance=%s] %s\n", datePart, it.Source, trust, it.Title))
+				sb.WriteString(fmt.Sprintf("- [%s] %s\n", datePart, it.Title))
 			}
 		}
 	}
-	writeGroup("Actualité & réactions officielles :", actu)
-	writeGroup("Antécédents & contexte historique :", prev)
+	writeGroup("Faits et réactions :", actu)
+	writeGroup("Antécédents liés :", prev)
+	if primarySource != "" {
+		sb.WriteString("\nSource principale (1 seule mention discrète en fin de paragraphe si utile) : " + primarySource + "\n")
+	}
 	return sb.String()
 }

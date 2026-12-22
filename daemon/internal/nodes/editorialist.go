@@ -519,11 +519,20 @@ func stripGoogleSearch(prompt string) string {
 	return strings.Join(out, "\n")
 }
 
+var livePrefixRe = regexp.MustCompile(`(?i)^\s*(en\s+direct|direct|live)\s*[-–—:]\s*`)
+
+func cleanEditorialSubject(s string) string {
+	s = strings.ReplaceAll(strings.TrimSpace(s), "\u00a0", " ")
+	s = livePrefixRe.ReplaceAllString(s, "")
+	return strings.TrimSpace(stripTrailingSelonOutlet(s))
+}
+
 // buildEditorialUserPrompt assemble le prompt utilisateur unique partagé par
 // la rédaction prod (editorialist.go) et le dry-run (preview.go).
 func buildEditorialUserPrompt(clusterTitle, taxonomy, geo, parentContext, factualContext, deskNotesBlock string, template *store.TaxonomyTemplate) string {
 	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("DOSSIER :\nTitre : %s\nCatégorie : %s", clusterTitle, taxonomy))
+	subject := cleanEditorialSubject(clusterTitle)
+	sb.WriteString(fmt.Sprintf("DOSSIER :\nSujet : %s\nCatégorie : %s", subject, taxonomy))
 	if geo != "" {
 		sb.WriteString("\nZone Geo : " + geo)
 	}

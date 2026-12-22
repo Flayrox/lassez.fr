@@ -94,17 +94,23 @@ func TestDedupeAndFormatWebSearch(t *testing.T) {
 	defer srv.Close()
 
 	block := fetchAndFormatGoogleNewsWithClient(context.Background(), srv.Client(), srv.URL, []string{"sujet LFI", "sujet LFI précédent"})
-	if !strings.Contains(block, "=== RECHERCHE WEB MULTI-SOURCES & ANTÉCÉDENTS ===") {
+	if !strings.Contains(block, "=== NOTES DE CONTEXTE & RECUPERATION ===") {
 		t.Fatalf("missing header in block: %s", block)
 	}
-	if !strings.Contains(block, "Actualité & réactions officielles :") || !strings.Contains(block, "Antécédents & contexte historique :") {
+	if !strings.Contains(block, "Faits et réactions :") || !strings.Contains(block, "Antécédents liés :") {
 		t.Fatalf("missing grouped sections: %s", block)
 	}
 	if strings.Count(block, "Même sujet repris") != 1 {
 		t.Fatalf("expected deduplication across media suffixes, got:\n%s", block)
 	}
-	if !strings.Contains(block, "2024-03-14 | Mediapart") {
+	if !strings.Contains(block, "[2024-03-14] En 2024, un précédent projet déjà révélé") {
 		t.Fatalf("missing precedent item: %s", block)
+	}
+	if strings.Contains(block, "confiance=") {
+		t.Fatalf("inline trust metadata clutter should be removed: %s", block)
+	}
+	if !strings.Contains(block, "Source principale") {
+		t.Fatalf("missing single primary source line: %s", block)
 	}
 }
 

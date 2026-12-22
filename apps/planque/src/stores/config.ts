@@ -264,7 +264,8 @@ export const useConfigStore = defineStore('config', () => {
     mastodonMode: 'DIRECT' as 'DIRECT' | 'SCHEDULED',
     delaiMini: 1,
     delaiMaxi: 2,
-    auto: false,               // auto_pilot_enabled = false sur le VPS
+    auto: false,               // enableAutoPublish (Phase B : envoi file QUEUED)
+    autoApprove: true,          // enableAutoApprove (Phase A : validation DRAFTED → QUEUED)
     quietHoursEnabled: true,   // pause nocturne automatique (heure de Paris)
     quietHoursStart: 0,        // 00h00
     quietHoursEnd: 8,          // 08h00
@@ -566,6 +567,7 @@ export const useConfigStore = defineStore('config', () => {
         minDelayMinutes: partage.value.delaiMini,
         maxDelayMinutes: partage.value.delaiMaxi,
         enableAutoPublish: partage.value.auto,
+        enableAutoApprove: partage.value.autoApprove,
         quietHoursEnabled: partage.value.quietHoursEnabled,
         quietHoursStart: partage.value.quietHoursStart,
         quietHoursEnd: partage.value.quietHoursEnd,
@@ -615,34 +617,45 @@ export const useConfigStore = defineStore('config', () => {
     const ing = isObj(y.ingestion) ? y.ingestion : {}
     const src = isObj(ing.sources) ? ing.sources : {}
 
-    // Sources — on préfère sourcesMeta (biais/confiance/images) quand elle existe,
-    // sinon on reconstruit depuis la liste d'URLs ingestion.sources.rss.
+    // Sources — union de sourcesMeta et ingestion.sources.rss afin qu'une source
+    // désactivée (active: false) reste visible dans La Planque après rechargement.
     const metaByUrl = new Map<string, any>()
     if (Array.isArray(y.sourcesMeta)) {
       for (const m of y.sourcesMeta) if (m && typeof m.url === 'string') metaByUrl.set(m.url, m)
     }
-    const list: SourceItem[] = []
+    const orderedUrls: string[] = []
+    const seenUrls = new Set<string>()
     if (Array.isArray(src.rss)) {
       for (const u of src.rss) {
-        if (typeof u !== 'string' || !u.trim()) continue
-        const prev = sources.value.list.find(s => s.url === u)
-        const meta = metaByUrl.get(u) ?? {}
-        // La config du daemon fait foi sur fiabilité/biais/images/actif : le
-        // localStorage (éventuellement périmé) ne doit JAMAIS les écraser.
-        // Seul l'id est conservé pour rester stable côté studio.
-        list.push({
-          id: prev?.id ?? uid(),
-          url: u,
-          trust: meta.trust === 'high' || meta.trust === 'medium' || meta.trust === 'low'
-            ? meta.trust
-            : (prev?.trust ?? detectTrust(u)),
-          bias: typeof meta.bias === 'string' && BIAS_VALUES.includes(meta.bias)
-            ? meta.bias
-            : (prev?.bias ?? 'Indépendant'),
-          allowImages: meta.allowImages !== undefined ? meta.allowImages : (prev?.allowImages ?? true),
-          active: meta.active !== undefined ? meta.active : (prev?.active ?? true),
-        })
+        if (typeof u === 'string' && u.trim() && !seenUrls.has(u)) {
+          seenUrls.add(u)
+          orderedUrls.push(u)
+        }
       }
+    }
+    for (const u of metaByUrl.keys()) {
+      if (u.trim() && !seenUrls.has(u)) {
+        seenUrls.add(u)
+        orderedUrls.push(u)
+      }
+    }
+    const list: SourceItem[] = []
+    for (const u of orderedUrls) {
+      const prev = sources.value.list.find(s => s.url === u)
+      const meta = metaByUrl.get(u) ?? {}
+      const inActiveRss = Array.isArray(src.rss) && src.rss.includes(u)
+      list.push({
+        id: prev?.id ?? uid(),
+        url: u,
+        trust: meta.trust === 'high' || meta.trust === 'medium' || meta.trust === 'low'
+          ? meta.trust
+          : (prev?.trust ?? detectTrust(u)),
+        bias: typeof meta.bias === 'string' && BIAS_VALUES.includes(meta.bias)
+          ? meta.bias
+          : (prev?.bias ?? 'Indépendant'),
+        allowImages: meta.allowImages !== undefined ? meta.allowImages : (prev?.allowImages ?? true),
+        active: meta.active !== undefined ? Boolean(meta.active) : inActiveRss,
+      })
     }
     if (list.length > 0) sources.value.list = list
     sources.value.lookbackHours = numOr(ing.timeWindowHours, sources.value.lookbackHours)
@@ -726,6 +739,7 @@ export const useConfigStore = defineStore('config', () => {
       delaiMini: numOr(pub.minDelayMinutes, partage.value.delaiMini),
       delaiMaxi: numOr(pub.maxDelayMinutes, partage.value.delaiMaxi),
       auto: boolOr(pub.enableAutoPublish, partage.value.auto),
+      autoApprove: boolOr(pub.enableAutoApprove, partage.value.autoApprove),
       quietHoursEnabled: boolOr(pub.quietHoursEnabled, partage.value.quietHoursEnabled),
       quietHoursStart: numOr(pub.quietHoursStart, partage.value.quietHoursStart),
       quietHoursEnd: numOr(pub.quietHoursEnd, partage.value.quietHoursEnd),

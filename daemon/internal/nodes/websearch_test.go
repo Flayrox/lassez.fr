@@ -51,7 +51,7 @@ func TestDedupeAndFormatWebSearch(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	block := fetchAndFormatGoogleNews(context.Background(), srv.URL, []string{"sujet LFI", "sujet LFI précédent"})
+	block := fetchAndFormatGoogleNewsWithClient(context.Background(), srv.Client(), srv.URL, []string{"sujet LFI", "sujet LFI précédent"})
 	if !strings.Contains(block, "=== RECHERCHE WEB MULTI-SOURCES & ANTÉCÉDENTS (Google News) ===") {
 		t.Fatalf("missing header in block: %s", block)
 	}
@@ -83,5 +83,14 @@ func TestParseQueryListJSON(t *testing.T) {
 	got := parseQueryListJSON("[\"projet attentat LFI Nuñez\", \"attentat LFI précédent 2024\"]")
 	if len(got) != 2 || got[0] != "projet attentat LFI Nuñez" {
 		t.Fatalf("unexpected parsed queries: %v", got)
+	}
+}
+
+func TestClassifySearchAngle(t *testing.T) {
+	if got := classifySearchAngle("réaction ministre intérieur Nuñez LFI", 1, 3); got != "actu" {
+		t.Fatalf("reaction query must stay 'actu', got %q", got)
+	}
+	if got := classifySearchAngle("projet attentat LFI précédent 2024", 2, 3); got != "precedent" {
+		t.Fatalf("precedent query must be 'precedent', got %q", got)
 	}
 }

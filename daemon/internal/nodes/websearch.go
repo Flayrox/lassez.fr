@@ -34,6 +34,7 @@ type webSearchItem struct {
 	Angle   string // "actu" | "precedent"
 	Query   string
 	Title   string
+	Link    string
 	Source  string
 	PubDate string
 	Snippet string
@@ -43,6 +44,7 @@ type gnewsRSS struct {
 	Channel struct {
 		Items []struct {
 			Title       string `xml:"title"`
+			Link        string `xml:"link"`
 			PubDate     string `xml:"pubDate"`
 			Description string `xml:"description"`
 			Source      string `xml:"source"`
@@ -111,6 +113,8 @@ func generateWebSearchQueries(ctx context.Context, keyPool []NamedAPIKey, cluste
 		if err != nil {
 			if isDailyQuotaError(err) || isTransientQuotaOrUnavailableError(err) {
 				globalQuota.recordSlotFailure(key.Index, "gemini-3.5-flash-lite", err)
+			} else {
+				globalQuota.releaseKey(key.Index, "gemini-3.5-flash-lite")
 			}
 			continue
 		}
@@ -191,25 +195,36 @@ func extractJSONStrings(s string) []string {
 	return out
 }
 
+func classifySearchAngle(query string, idx, total int) string {
+	ql := strings.ToLower(query)
+	for _, kw := range []string{"précédent", "precedent", "ancien", "historique", "histoire", "déjà", "deja", "passé", "passe", "affaires", "antécédent", "antecedent"} {
+		if strings.Contains(ql, kw) {
+			return "precedent"
+		}
+	}
+	if total >= 2 && idx == total-1 && strings.Contains(ql, "202") {
+		return "precedent"
+	}
+	return "actu"
+}
+
 func fetchAndFormatGoogleNews(ctx context.Context, baseURL string, queries []string) string {
+	client := &http.Client{
+		Timeout:       webSearchReqTimeout,
+		Transport:     newSSRFTransport(),
+		CheckRedirect: ssrfCheckRedirect,
+	}
+	return fetchAndFormatGoogleNewsWithClient(ctx, client, baseURL, queries)
+}
+
+func fetchAndFormatGoogleNewsWithClient(ctx context.Context, client *http.Client, baseURL string, queries []string) string {
 	if len(queries) == 0 {
 		return ""
 	}
-	client := &http.Client{Timeout: webSearchReqTimeout}
 	results := make([][]webSearchItem, len(queries))
 	var wg sync.WaitGroup
 	for i, q := range queries {
-		angle := "actu"
-		if i > 0 {
-			ql := strings.ToLower(q)
-			if strings.Contains(ql, "précédent") || strings.Contains(ql, "precedent") ||
-				strings.Contains(ql, "ancien") || strings.Contains(ql, "histoire") ||
-				strings.Contains(ql, "déjà") || strings.Contains(ql, "deja") ||
-				strings.Contains(ql, "passé") || strings.Contains(ql, "passe") ||
-				strings.Contains(ql, "affaires") || i >= 1 {
-				angle = "precedent"
-			}
-		}
+		angle := classifySearchAngle(q, i, len(queries))
 		wg.Add(1)
 		go func(idx int, query, ang string) {
 			defer wg.Done()
@@ -224,7 +239,32 @@ func fetchAndFormatGoogleNews(ctx context.Context, baseURL string, queries []str
 	wg.Wait()
 
 	merged := dedupeWebSearchItems(results, maxWebSearchItems)
+	enrichItemsWithFullText(ctx, merged, 2)
 	return formatWebSearchBlock(merged)
+}
+
+func enrichItemsWithFullText(ctx context.Context, items []webSearchItem, maxFetch int) {
+	fetched := 0
+	for i := range items {
+		if fetched >= maxFetch || ctx.Err() != nil {
+			break
+		}
+		link := strings.TrimSpace(items[i].Link)
+		if link == "" || !strings.HasPrefix(link, "http") {
+			continue
+		}
+		if len([]rune(items[i].Snippet)) >= 300 {
+			continue
+		}
+		fCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+		full, err := fetchFullContent(fCtx, link)
+		cancel()
+		if err != nil || len([]rune(full)) < 300 {
+			continue
+		}
+		items[i].Snippet = truncateRunes(full, 800)
+		fetched++
+	}
 }
 
 func fetchGoogleNewsRSS(ctx context.Context, client *http.Client, baseURL, query, angle string) ([]webSearchItem, error) {
@@ -276,9 +316,10 @@ func parseGoogleNewsRSS(xmlBytes []byte, query, angle string) ([]webSearchItem, 
 			Angle:   angle,
 			Query:   query,
 			Title:   title,
+			Link:    strings.TrimSpace(it.Link),
 			Source:  src,
 			PubDate: dateStr,
-			Snippet: truncateRunes(snippet, 220),
+			Snippet: truncateRunes(snippet, 260),
 		})
 	}
 	return out, nil

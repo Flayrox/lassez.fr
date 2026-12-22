@@ -98,6 +98,7 @@ type geminiParams struct {
 	topP              float32
 	maxTokens         int32
 	thinkingBudget    int32          // thinking tokens (raisonnement) — 0 = pas de raisonnement
+	thinkingLevel     string         // override explicite Gemini 4 ("low" | "medium" | "high" | "xhigh")
 	search            bool           // grounding Google Search (recherche web réelle)
 	noInlineFallbacks bool           // ne pas couper google_search ni changer de modèle sur place (le pool gère la rotation)
 	responseSchema    map[string]any // sortie JSON structurée (nil = texte libre)
@@ -148,12 +149,16 @@ func buildGeminiBody(p geminiParams, prov geminiProvider) map[string]any {
 		"maxOutputTokens": maxTokens,
 		"candidateCount":  1,
 	}
-	if p.thinkingBudget > 0 {
+	if p.thinkingBudget > 0 || strings.TrimSpace(p.thinkingLevel) != "" {
 		if isGemini4Model(p.model) {
-			gc["thinkingConfig"] = map[string]any{
-				"thinkingLevel": thinkingLevelFromBudget(p.model, p.thinkingBudget),
+			lvl := strings.ToLower(strings.TrimSpace(p.thinkingLevel))
+			if lvl != "low" && lvl != "medium" && lvl != "high" && lvl != "xhigh" {
+				lvl = thinkingLevelFromBudget(p.model, p.thinkingBudget)
 			}
-		} else {
+			gc["thinkingConfig"] = map[string]any{
+				"thinkingLevel": lvl,
+			}
+		} else if p.thinkingBudget > 0 {
 			// reasoning de la réponse (thinkingConfig.thinkingBudget = nombre de
 			// tokens de réflexion). 0 = réponse directe. Les deux fournisseurs
 			// acceptent le même champ camelCase.

@@ -236,12 +236,17 @@ func EvaluateArticleWithPool(ctx context.Context, keys []NamedAPIKey, model, inp
 				break
 			}
 			tried[k.Index] = true
+			globalQuota.limiterForKey(k.Index, trimmed).Wait()
 			resp, err := CallGeminiDecision2(ctx, k.Key, trimmed, input, questions)
 			if err == nil {
 				return parseDecisionResponse(resp, trimmed), nil
 			}
 			lastErr = err
-			globalQuota.recordSlotFailure(k.Index, trimmed, err)
+			if isDailyQuotaError(err) || isTransientQuotaOrUnavailableError(err) {
+				globalQuota.recordSlotFailure(k.Index, trimmed, err)
+			} else {
+				globalQuota.releaseKey(k.Index, trimmed)
+			}
 		}
 		// Repli automatique sur gemini-3.5-flash-lite sur le pool.
 		fbModel := "gemini-3.5-flash-lite"
@@ -252,12 +257,17 @@ func EvaluateArticleWithPool(ctx context.Context, keys []NamedAPIKey, model, inp
 				break
 			}
 			triedFB[k.Index] = true
+			globalQuota.limiterForKey(k.Index, fbModel).Wait()
 			dec, err := callTriageJSONWithModel(ctx, k.Key, fbModel, input, taxonomies, hasThread, inCooldown, true)
 			if err == nil {
 				return dec, nil
 			}
 			lastErr = err
-			globalQuota.recordSlotFailure(k.Index, fbModel, err)
+			if isDailyQuotaError(err) || isTransientQuotaOrUnavailableError(err) {
+				globalQuota.recordSlotFailure(k.Index, fbModel, err)
+			} else {
+				globalQuota.releaseKey(k.Index, fbModel)
+			}
 		}
 		if lastErr == nil {
 			lastErr = fmt.Errorf("toutes les clés du pool sont épuisées ou en cooldown pour %s", trimmed)
@@ -272,12 +282,17 @@ func EvaluateArticleWithPool(ctx context.Context, keys []NamedAPIKey, model, inp
 			break
 		}
 		tried[k.Index] = true
+		globalQuota.limiterForKey(k.Index, trimmed).Wait()
 		dec, err := callTriageJSONWithModel(ctx, k.Key, trimmed, input, taxonomies, hasThread, inCooldown, false)
 		if err == nil {
 			return dec, nil
 		}
 		lastErr = err
-		globalQuota.recordSlotFailure(k.Index, trimmed, err)
+		if isDailyQuotaError(err) || isTransientQuotaOrUnavailableError(err) {
+			globalQuota.recordSlotFailure(k.Index, trimmed, err)
+		} else {
+			globalQuota.releaseKey(k.Index, trimmed)
+		}
 	}
 	if lastErr == nil {
 		lastErr = fmt.Errorf("toutes les clés du pool sont épuisées ou en cooldown pour %s", trimmed)

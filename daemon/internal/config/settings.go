@@ -118,6 +118,7 @@ func flatten(d map[string]any) map[string]any {
 	set("editor.maxConcurrentTasks", f("editorial", "maxConcurrentTasks"))
 	// Raisonnement (thinking) de la rédaction — élevé par défaut dans le code.
 	set("editor.thinkingBudget", f("editorial", "thinkingBudget"))
+	set("editor.thinkingLevel", s("editorial", "thinkingLevel"))
 	set("aiModelPro", orString(s("editorial", "aiModelPro"), "gemini-3.8-flash"))
 	set("baseIdentityPrompt", s("editorial", "baseIdentity"))
 	set("researchMissionPrompt", s("editorial", "researchMission"))

@@ -135,6 +135,10 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 			thinkingBudget = n
 		}
 	}
+	thinkingLevel := ""
+	if v, ok := resolver.GetEffectiveParam("editor", "thinkingLevel", "").(string); ok {
+		thinkingLevel = strings.TrimSpace(v)
+	}
 
 	// La rédaction écrit DRAFTED (rédigé + validé, prêt pour le média) : le
 	// raisonnement (thinking + Google Search) fait office de vérification — un
@@ -222,9 +226,33 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 				geo = "Global"
 			}
 
-			// MATIÈRE PREMIÈRE : extraits RSS de tous les articles + contenu
-			// complet des meilleures sources (fetch direct). Avant ceci, le
-			// modèle ne recevait que le titre du cluster.
+			// MATIÈRE PREMIÈRE : hydrate aussi les autres articles corroborés du même
+			// story_thread afin de disposer de sources non-paywall si l'article principal
+			// est bloqué (403 Libération, teaser 223 car. Le Monde).
+			if topic.ThreadID != nil && *topic.ThreadID > 0 {
+				if threadArts, tErr := client.GetThreadArticles(*topic.ThreadID); tErr == nil && len(threadArts) > 0 {
+					seenURLs := map[string]bool{}
+					for _, a := range raw.Articles {
+						if u := strings.TrimSpace(a.URL); u != "" {
+							seenURLs[u] = true
+						}
+					}
+					for _, ta := range threadArts {
+						u := strings.TrimSpace(ta.URL)
+						if u == "" || seenURLs[u] {
+							continue
+						}
+						seenURLs[u] = true
+						raw.Articles = append(raw.Articles, IngestedArticle{
+							URL:        u,
+							Title:      ta.Title,
+							SourceName: ta.SourceDomain,
+							Content:    ta.Summary,
+							TrustScore: 5,
+						})
+					}
+				}
+			}
 			material := buildSourceMaterial(raw.Articles)
 
 			// Recherche web multi-sources gratuite (Google News RSS) : réactions
@@ -310,6 +338,7 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 					topP:              editorTopP,
 					maxTokens:         editorTokens,
 					thinkingBudget:    thinkingBudget,
+					thinkingLevel:     thinkingLevel,
 					search:            searchWeb,
 					noInlineFallbacks: true,
 					responseSchema:    schemaEditorialist(),
@@ -320,6 +349,7 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 					// Free Tier Google AI Studio = 0 quota grounding : on retente aussitôt sans Google Search
 					// avant de mettre la clé en cooldown afin de ne jamais bloquer la rédaction.
 					log.Printf("[Node 4] ⚠️ Clé #%d · %s grounding 429 — repli immédiat sans Google Search.", slot.Key.Index, slot.Model)
+					globalQuota.limiterForKey(slot.Key.Index, slot.Model).Wait()
 					retryCtx, retryCancel := context.WithTimeout(context.Background(), 240*time.Second)
 					text, err = callGemini(retryCtx, geminiParams{
 						apiKey:            slot.Key.Key,
@@ -330,6 +360,7 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 						topP:              editorTopP,
 						maxTokens:         editorTokens,
 						thinkingBudget:    thinkingBudget,
+						thinkingLevel:     thinkingLevel,
 						search:            false,
 						noInlineFallbacks: true,
 						responseSchema:    schemaEditorialist(),
@@ -337,8 +368,11 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 					})
 					retryCancel()
 				}
-				if err == nil {
+				if err == nil && strings.TrimSpace(text) != "" {
 					break
+				}
+				if err == nil {
+					err = fmt.Errorf("réponse vide du modèle %s", slot.Model)
 				}
 				if isDailyQuotaError(err) || isTransientQuotaOrUnavailableError(err) {
 					globalQuota.recordSlotFailure(slot.Key.Index, slot.Model, err)
@@ -349,8 +383,9 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 					}
 					continue
 				}
-				log.Printf("[Node 4] ❌ Erreur rédaction %s (clé #%d · %s): %v", topic.ID, slot.Key.Index, slot.Model, err)
-				return
+				globalQuota.releaseKey(slot.Key.Index, slot.Model)
+				log.Printf("[Node 4] ↪️ Erreur rédaction %s (clé #%d · %s): %v — rotation slot suivant (RPD libéré).", topic.ID, slot.Key.Index, slot.Model, err)
+				continue
 			}
 			if err != nil {
 				log.Printf("[Node 4] ❌ Tous les slots ont échoué pour %s: %v", topic.ID, err)
@@ -358,18 +393,20 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 			}
 
 			var draft draftResult
-			if err := json.Unmarshal([]byte(text), &draft); err != nil {
+			cleanJSON := stripMarkdownFences(text)
+			if err := json.Unmarshal([]byte(cleanJSON), &draft); err != nil {
 				log.Printf("[Node 4] ❌ JSON invalide pour %s: %v", topic.ID, err)
 				return
 			}
 
 			// Garde-fou hybride : si un modèle (même gemini-helium sur un flux RSS très court)
 			// retombe en mode résumé neutre (« Selon un article publié par… ») ou oublie le
-			// marqueur du format attendu, on lance une passe légère de reformatage sans perdre
-			// aucun fait déjà établi.
+			// marqueur du format attendu, on lance une passe de reformatage AVEC un condensé
+			// des sources, de la recherche web et de la mémoire éditoriale.
 			if needsFormatRewrite(taxonomy, draft.Body) {
+				sourceDigest := truncateRunes(material+webBlock+memoryBlock, 2400)
 				log.Printf("[Node 4] 🔁 Format neutre détecté pour %s (%s) — passe de reformatage L'Assez.", topic.ID, taxonomy)
-				if rewritten, rwErr := rewriteDraftToFormat(keyPool, sb.String(), taxonomy, template, draft, resolver); rwErr == nil && !needsFormatRewrite(taxonomy, rewritten.Body) {
+				if rewritten, rwErr := rewriteDraftToFormat(keyPool, sb.String(), taxonomy, template, draft, sourceDigest, resolver); rwErr == nil && !needsFormatRewrite(taxonomy, rewritten.Body) {
 					draft = rewritten
 					log.Printf("[Node 4] ✅ Reformatage réussi pour %s (%s).", topic.ID, taxonomy)
 				} else if rwErr != nil {
@@ -495,14 +532,22 @@ func buildFormatEnforcementHint(taxonomy string, template *store.TaxonomyTemplat
 	}
 }
 
-// needsFormatRewrite détecte les brouillons sortis en résumé neutre d'agence
-// ou dépourvus du marqueur d'ouverture de leur taxonomie.
-func needsFormatRewrite(taxonomy, body string) bool {
-	trimmed := strings.TrimSpace(body)
-	if trimmed == "" {
-		return true
+func stripMarkdownFences(raw string) string {
+	s := strings.TrimSpace(raw)
+	if strings.HasPrefix(s, "```") {
+		if idx := strings.IndexByte(s, '\n'); idx >= 0 {
+			s = s[idx+1:]
+		}
+		if end := strings.LastIndex(s, "```"); end >= 0 {
+			s = s[:end]
+		}
+		s = strings.TrimSpace(s)
 	}
-	lower := strings.ToLower(trimmed)
+	return s
+}
+
+func hasNeutralAgencyOpener(text string) bool {
+	lower := strings.ToLower(strings.TrimSpace(text))
 	for _, prefix := range []string{
 		"selon un article",
 		"selon un extrait",
@@ -510,6 +555,7 @@ func needsFormatRewrite(taxonomy, body string) bool {
 		"selon le direct",
 		"selon une dépêche",
 		"selon l'article",
+		"selon l’article",
 		"selon les auteurs",
 		"d'après un article",
 		"d’après un article",
@@ -525,34 +571,71 @@ func needsFormatRewrite(taxonomy, body string) bool {
 			return true
 		}
 	}
-	head := lower
-	if len(head) > 48 {
-		head = head[:48]
+	return false
+}
+
+// needsFormatRewrite détecte les brouillons sortis en résumé neutre d'agence
+// (y compris après un en-tête valide) ou dépourvus du marqueur d'ouverture de leur taxonomie.
+func needsFormatRewrite(taxonomy, body string) bool {
+	trimmed := strings.TrimSpace(body)
+	if len([]rune(trimmed)) < 40 {
+		return true
 	}
+	if hasNeutralAgencyOpener(trimmed) {
+		return true
+	}
+	// Vérifie aussi le premier paragraphe après l'en-tête (évite « ALERTE INFO !\n\nSelon un article… »).
+	parts := strings.Split(trimmed, "\n\n")
+	for _, p := range parts[1:] {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		if hasNeutralAgencyOpener(p) {
+			return true
+		}
+		break
+	}
+	runes := []rune(strings.ToLower(trimmed))
+	headLen := 56
+	if len(runes) < headLen {
+		headLen = len(runes)
+	}
+	head := string(runes[:headLen])
 	switch strings.ToUpper(strings.TrimSpace(taxonomy)) {
 	case "FLASH":
 		return !strings.Contains(head, "flash")
 	case "ALERTE":
 		return !strings.Contains(head, "alerte")
+	case "CITATION":
+		return !strings.Contains(head, "citation")
+	case "DECRYPTAGE", "DÉCRYPTAGE":
+		return !strings.Contains(head, "décryptage") && !strings.Contains(head, "decryptage") && !strings.Contains(head, "enquête")
+	case "INFO":
+		return !strings.Contains(head, "info") && len([]rune(trimmed)) < 80
 	default:
 		return false
 	}
 }
 
-// rewriteDraftToFormat reformate un brouillon trop neutre en utilisant uniquement les faits
-// déjà établis (sans grounding Google Search, rapide et compatible tous modèles).
-func rewriteDraftToFormat(keyPool []NamedAPIKey, systemPrompt, taxonomy string, template *store.TaxonomyTemplate, current draftResult, resolver *config.Resolver) (draftResult, error) {
+// rewriteDraftToFormat reformate un brouillon trop neutre en conservant un condensé
+// des sources, de la recherche web et de la mémoire éditoriale afin de ne perdre aucun fait.
+func rewriteDraftToFormat(keyPool []NamedAPIKey, systemPrompt, taxonomy string, template *store.TaxonomyTemplate, current draftResult, sourceDigest string, resolver *config.Resolver) (draftResult, error) {
 	if len(keyPool) == 0 {
 		return current, fmt.Errorf("aucune clé disponible")
 	}
 	hint := buildFormatEnforcementHint(taxonomy, template)
+	contextSection := ""
+	if strings.TrimSpace(sourceDigest) != "" {
+		contextSection = "\n\nSOURCES & CONTEXTE (réactions officielles, antécédents, mémoire — utilise uniquement ces faits) :\n" + sourceDigest
+	}
 	user := fmt.Sprintf(
-		"REFORMATAGE STRICT AU FORMAT %s :\nLe brouillon ci-dessous contient les faits vérifiés, mais son style est trop neutre ou ne respecte pas le format.\nRéécris UNIQUEMENT headline et body (garde les mêmes faits, chiffres et citations SANS rien inventer) et conserve tags / image_search_queries / metadata.\n\n%s\n\nBROUILLON À REFORMATER :\nTitre : %s\nTexte : %s",
-		taxonomy, hint, current.Headline, current.Body,
+		"REFORMATAGE STRICT AU FORMAT %s :\nLe brouillon ci-dessous est trop neutre, incomplet ou ne respecte pas le format L'Assez.\nRéécris UNIQUEMENT headline et body en intégrant les réactions officielles/silences et antécédents présents dans les sources SANS rien inventer, et conserve tags / image_search_queries / metadata.\n\n%s%s\n\nBROUILLON À REFORMATER :\nTitre : %s\nTexte : %s",
+		taxonomy, hint, contextSection, current.Headline, current.Body,
 	)
 
-	// Rotation multi-slots (max 4 essais) : flash-lite (500 RPD/clé) → hydrogen → 3.8-flash.
-	candidates := []string{"gemini-3.5-flash-lite", "gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-3.8-flash"}
+	// Priorité qualité/résilience : hydrogen → 3.8-flash → 3.5-flash-lite (évite de retomber dans du neutre).
+	candidates := []string{"gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"}
 	var lastErr error
 	for _, pref := range candidates {
 		var key NamedAPIKey
@@ -567,7 +650,7 @@ func rewriteDraftToFormat(keyPool []NamedAPIKey, systemPrompt, taxonomy string, 
 		if !ok {
 			continue
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		globalQuota.limiterForKey(key.Index, model).Wait()
 		out, err := callGemini(ctx, geminiParams{
 			apiKey:            key.Key,
@@ -588,11 +671,14 @@ func rewriteDraftToFormat(keyPool []NamedAPIKey, systemPrompt, taxonomy string, 
 			lastErr = err
 			if isDailyQuotaError(err) || isTransientQuotaOrUnavailableError(err) {
 				globalQuota.recordSlotFailure(key.Index, model, err)
+			} else {
+				globalQuota.releaseKey(key.Index, model)
 			}
 			continue
 		}
 		var rewritten draftResult
-		if uErr := json.Unmarshal([]byte(out), &rewritten); uErr != nil {
+		if uErr := json.Unmarshal([]byte(stripMarkdownFences(out)), &rewritten); uErr != nil {
+			globalQuota.releaseKey(key.Index, model)
 			lastErr = uErr
 			continue
 		}

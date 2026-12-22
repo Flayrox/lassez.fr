@@ -55,3 +55,58 @@ func TestNeedsFormatRewrite(t *testing.T) {
 		})
 	}
 }
+
+func TestNeedsFormatRewriteExtended(t *testing.T) {
+	cases := []struct {
+		name     string
+		taxonomy string
+		body     string
+		want     bool
+	}{
+		{
+			name:     "neutral opener after valid alerte header blocked",
+			taxonomy: "ALERTE",
+			body:     "🔴 ALERTE INFO !\n\nSelon un article publié par Le Monde, la situation inquiète les observateurs.",
+			want:     true,
+		},
+		{
+			name:     "decryptage missing header blocked",
+			taxonomy: "DECRYPTAGE",
+			body:     "Les géants pétroliers déclarent des pertes en France tout en touchant des subventions.",
+			want:     true,
+		},
+		{
+			name:     "decryptage valid accepted",
+			taxonomy: "DECRYPTAGE",
+			body:     "🔎 DÉCRYPTAGE\n\nTotalEnergies multiplie ses bénéfices par quatre pendant l'inflation.",
+			want:     false,
+		},
+		{
+			name:     "citation missing marker blocked",
+			taxonomy: "CITATION",
+			body:     "Jordan Bardella a déclaré hier sur CNews que les jeunes rentraient trop tard sur le marché du travail.",
+			want:     true,
+		},
+		{
+			name:     "citation valid accepted",
+			taxonomy: "CITATION",
+			body:     "⚡️🇫🇷 CITATION - « Les jeunes rentrent trop tard sur le marché du travail », Jordan Bardella.",
+			want:     false,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := needsFormatRewrite(tc.taxonomy, tc.body); got != tc.want {
+				t.Fatalf("needsFormatRewrite(%q, %q) = %v, want %v", tc.taxonomy, tc.body, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestStripMarkdownFences(t *testing.T) {
+	in := "```json\n{\"headline\":\"ok\",\"body\":\"test\"}\n```"
+	want := `{"headline":"ok","body":"test"}`
+	if got := stripMarkdownFences(in); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}

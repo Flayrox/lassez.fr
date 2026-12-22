@@ -186,8 +186,8 @@ func fetchFullContent(ctx context.Context, pageURL string) (string, error) {
 	if len(text) < minContentChars {
 		return "", fmt.Errorf("contenu trop court (%d caractères)", len(text))
 	}
-	if len(text) > maxContentChars {
-		text = text[:maxContentChars]
+	if len([]rune(text)) > maxContentChars {
+		text = truncateRunes(text, maxContentChars)
 	}
 	return text, nil
 }
@@ -213,8 +213,8 @@ func buildSourceMaterial(articles []IngestedArticle) string {
 		sb.WriteString(fmt.Sprintf("--- Article %d : %s (%s)\n", i+1, orTitle(a.Title), orSource(a.SourceName)))
 		sb.WriteString(fmt.Sprintf("Biais de la source : %s | Confiance : %d/10\n", orBias(a.SourceBias), a.TrustScore))
 		snip := strings.TrimSpace(a.Content)
-		if len(snip) > snippetLimit {
-			snip = snip[:snippetLimit] + "…"
+		if len([]rune(snip)) > snippetLimit {
+			snip = truncateRunes(snip, snippetLimit) + "…"
 		}
 		if snip != "" {
 			sb.WriteString("Extrait RSS : " + snip + "\n")

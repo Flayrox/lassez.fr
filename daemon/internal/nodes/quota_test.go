@@ -212,3 +212,34 @@ func TestGeminiAPIKeyFallsBackToPool(t *testing.T) {
 		t.Fatalf("attendu fallback pool-key-alpha, obtenu %q", got)
 	}
 }
+
+func TestModelWide503BackoffSkipsToNextModel(t *testing.T) {
+	q := &quotaTracker{
+		counts:         map[string]int{},
+		cooldowns:      map[string]time.Time{},
+		model503Hits:   map[string][]time.Time{},
+		modelCooldowns: map[string]time.Time{},
+		limiters:       map[string]*geminiRateLimiter{},
+	}
+	keys := []NamedAPIKey{
+		{Index: 1, Key: "k1"},
+		{Index: 2, Key: "k2"},
+		{Index: 3, Key: "k3"},
+		{Index: 4, Key: "k4"},
+	}
+	err503 := errors.New("gemini 503: This model is currently experiencing high demand")
+
+	// Simule 2 échecs 503 sur clés #1 et #2 de gemini-helium -> backoff global.
+	q.consumeLocked(1, "gemini-helium")
+	q.recordSlotFailure(1, "gemini-helium", err503)
+	q.consumeLocked(2, "gemini-helium")
+	q.recordSlotFailure(2, "gemini-helium", err503)
+
+	slot, ok := q.reserveEditorialSlot(keys, "gemini-helium")
+	if !ok {
+		t.Fatalf("expected fallback slot on gemini-4-hydrogen")
+	}
+	if slot.Model != "gemini-4-hydrogen" {
+		t.Fatalf("expected model-wide backoff to skip gemini-helium -> gemini-4-hydrogen, got %s (key #%d)", slot.Model, slot.Key.Index)
+	}
+}

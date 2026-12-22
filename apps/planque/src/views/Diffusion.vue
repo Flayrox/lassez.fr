@@ -43,8 +43,19 @@
       <div class="divide-y divide-border/70 border-y border-border/70 text-xs">
         <div class="flex items-center justify-between gap-4 py-3">
           <div>
-            <p class="font-medium text-foreground">Publication automatique</p>
-            <p class="text-[11px] text-muted-foreground">Envoie directement les sujets validés sur les canaux actifs</p>
+            <p class="font-medium text-foreground">Auto-validation des brouillons</p>
+            <p class="text-[11px] text-muted-foreground">Passe automatiquement les brouillons rédigés en file de publication sans relecture manuelle</p>
+          </div>
+          <Switch
+            :model-value="store.partage.autoApprove"
+            @update:model-value="(v: boolean) => { store.partage.autoApprove = v; store.markDirty() }"
+          />
+        </div>
+
+        <div class="flex items-center justify-between gap-4 py-3">
+          <div>
+            <p class="font-medium text-foreground">Publication automatique de la file</p>
+            <p class="text-[11px] text-muted-foreground">Envoie automatiquement les sujets validés sur les canaux actifs</p>
           </div>
           <Switch
             :model-value="store.partage.auto"

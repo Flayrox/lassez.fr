@@ -60,19 +60,28 @@ type quotaSlot struct {
 	Model string
 }
 
+const (
+	model503Window   = 30 * time.Second
+	model503Cooldown = 60 * time.Second
+)
+
 type quotaTracker struct {
-	mu        sync.Mutex
-	day       string
-	counts    map[string]int       // "keyIdx:model" -> nb d'appels du jour (Pacific Time)
-	cooldowns map[string]time.Time // "keyIdx:model" -> fin du cooldown transitoire (RPM 429 / 503)
-	limiters  map[string]*geminiRateLimiter
-	store     QuotaStore
+	mu             sync.Mutex
+	day            string
+	counts         map[string]int         // "keyIdx:model" -> nb d'appels du jour (Pacific Time)
+	cooldowns      map[string]time.Time   // "keyIdx:model" -> fin du cooldown transitoire (RPM 429 / 503)
+	model503Hits   map[string][]time.Time // model -> horodatages récents de 503
+	modelCooldowns map[string]time.Time   // model -> backoff global temporaire si >=2 clés en 503
+	limiters       map[string]*geminiRateLimiter
+	store          QuotaStore
 }
 
 var globalQuota = &quotaTracker{
-	counts:    map[string]int{},
-	cooldowns: map[string]time.Time{},
-	limiters:  map[string]*geminiRateLimiter{},
+	counts:         map[string]int{},
+	cooldowns:      map[string]time.Time{},
+	model503Hits:   map[string][]time.Time{},
+	modelCooldowns: map[string]time.Time{},
+	limiters:       map[string]*geminiRateLimiter{},
 }
 
 // QuotaSlotStatus décrit l'état instantané d'un couple (clé #i, modèle).
@@ -166,6 +175,52 @@ func (q *quotaTracker) resetIfNewDayLocked() {
 	}
 	if q.cooldowns == nil {
 		q.cooldowns = map[string]time.Time{}
+	}
+	if q.model503Hits == nil {
+		q.model503Hits = map[string][]time.Time{}
+	}
+	if q.modelCooldowns == nil {
+		q.modelCooldowns = map[string]time.Time{}
+	}
+}
+
+func (q *quotaTracker) isModelInCooldownLocked(model string, now time.Time) bool {
+	m := strings.ToLower(strings.TrimSpace(model))
+	until, ok := q.modelCooldowns[m]
+	if !ok {
+		return false
+	}
+	if !until.After(now) {
+		delete(q.modelCooldowns, m)
+		return false
+	}
+	return true
+}
+
+func (q *quotaTracker) recordModel503(model string, now time.Time) {
+	m := strings.ToLower(strings.TrimSpace(model))
+	if m == "" {
+		return
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.model503Hits == nil {
+		q.model503Hits = map[string][]time.Time{}
+	}
+	if q.modelCooldowns == nil {
+		q.modelCooldowns = map[string]time.Time{}
+	}
+	cutoff := now.Add(-model503Window)
+	kept := make([]time.Time, 0, len(q.model503Hits[m])+1)
+	for _, ts := range q.model503Hits[m] {
+		if ts.After(cutoff) {
+			kept = append(kept, ts)
+		}
+	}
+	kept = append(kept, now)
+	q.model503Hits[m] = kept
+	if len(kept) >= 2 {
+		q.modelCooldowns[m] = now.Add(model503Cooldown)
 	}
 }
 
@@ -295,6 +350,9 @@ func (q *quotaTracker) recordSlotFailure(keyIndex int, model string, err error) 
 	if isTransientQuotaOrUnavailableError(err) {
 		q.releaseKey(keyIndex, model)
 		q.markCooldownKey(keyIndex, model, transientSlotCooldown)
+		if strings.Contains(strings.ToLower(err.Error()), "503") || strings.Contains(strings.ToLower(err.Error()), "unavailable") {
+			q.recordModel503(model, time.Now())
+		}
 	}
 }
 
@@ -326,6 +384,9 @@ func (q *quotaTracker) pickEditorialSlot(keys []NamedAPIKey, preferred string) (
 	defer q.mu.Unlock()
 	now := time.Now()
 	for _, m := range editorialModelsFor(preferred) {
+		if q.isModelInCooldownLocked(m, now) {
+			continue
+		}
 		for _, k := range keys {
 			if q.remainingLocked(k.Index, m) > 0 {
 				if inCD, _ := q.isInCooldownLocked(k.Index, m, now); !inCD {
@@ -347,6 +408,9 @@ func (q *quotaTracker) reserveEditorialSlot(keys []NamedAPIKey, preferred string
 	defer q.mu.Unlock()
 	now := time.Now()
 	for _, m := range editorialModelsFor(preferred) {
+		if q.isModelInCooldownLocked(m, now) {
+			continue
+		}
 		for _, k := range keys {
 			if q.remainingLocked(k.Index, m) > 0 {
 				if inCD, _ := q.isInCooldownLocked(k.Index, m, now); !inCD {

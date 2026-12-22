@@ -337,7 +337,7 @@ function toggleWatch() {
 function toggleAutoPublish() {
   store.partage.auto = !store.partage.auto
   store.markDirty()
-  toast.success(store.partage.auto ? 'Publication automatique activée' : 'Validation manuelle activée')
+  toast.success(store.partage.auto ? 'Publication automatique de la file activée' : 'Publication automatique de la file en pause')
 }
 
 function syncFromRoute(path: string) {

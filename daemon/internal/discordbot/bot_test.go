@@ -287,3 +287,51 @@ func TestMediaBankAttachmentAndChannelHelpers(t *testing.T) {
 		t.Fatalf("unrelated thread must not be managed")
 	}
 }
+
+func TestInferSubjectFromContextAndAttachCandidate(t *testing.T) {
+	if got := inferSubjectFromContext("Images better", "", "🏛️ BUDGET : MANUEL BOMPARD DÉNONCE"); got != "Manuel Bompard" {
+		t.Fatalf("expected Manuel Bompard from parent headline, got %q", got)
+	}
+	if got := inferSubjectFromContext("Meeting Mélenchon", "", "Autre titre"); got != "Jean-Luc Mélenchon" {
+		t.Fatalf("expected Jean-Luc Mélenchon from thread name, got %q", got)
+	}
+	if got := inferSubjectFromContext("Thread", "Gabriel Attal salle vide", "Manuel Bompard"); got != "Gabriel Attal" {
+		t.Fatalf("expected Gabriel Attal from explicit message, got %q", got)
+	}
+
+	dir := t.TempDir()
+	client, err := store.NewLocal(filepath.Join(dir, "test.db"), func() (map[string]any, error) {
+		return map[string]any{}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+
+	draft, _ := json.Marshal(map[string]any{
+		"headline":         "Bompard",
+		"image_candidates": []string{"https://old.example/1.jpg"},
+	})
+	id, err := client.InsertChildSignal(&store.Signal{
+		RawData:    []byte(`{"clusterTitle":"Bompard"}`),
+		FinalDraft: draft,
+		Tags:       []byte(`[]`),
+		Status:     "PUBLISHED",
+		Taxonomy:   "FLASH",
+		Geo:        "france",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := jsonInt(id)
+	if err := appendImageCandidateToSignal(client, sid, "https://lassez.fr/media-bank/bompard-new.jpg"); err != nil {
+		t.Fatal(err)
+	}
+	updated, _ := client.GetSignal(store.ID(sid))
+	var d map[string]any
+	_ = json.Unmarshal(updated.FinalDraft, &d)
+	cands, _ := d["image_candidates"].([]any)
+	if len(cands) != 2 || cands[0] != "https://lassez.fr/media-bank/bompard-new.jpg" {
+		t.Fatalf("expected new local bank image prepended, got %v", cands)
+	}
+}

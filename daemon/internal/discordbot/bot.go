@@ -75,6 +75,60 @@ func isManagedBankChannel(cfg Config, channelID string, isThread bool, parentID 
 		(cfg.DeskChannelID != "" && parentID == cfg.DeskChannelID)
 }
 
+// inferSubjectFromContext choisit le meilleur sujet pour ranger une image :
+// message explicite > personnalité connue dans le thread > personnalité connue dans le titre parent.
+func inferSubjectFromContext(threadName, messageText, parentHeadline string) string {
+	msgClean := strings.TrimSpace(firstURLRe.ReplaceAllString(messageText, ""))
+	if fig := nodes.ExtractKnownFigure(msgClean); fig != "" {
+		return fig
+	}
+	if msgClean != "" && len([]rune(msgClean)) <= 64 {
+		return msgClean
+	}
+	if fig := nodes.ExtractKnownFigure(threadName); fig != "" {
+		return fig
+	}
+	if fig := nodes.ExtractKnownFigure(parentHeadline); fig != "" {
+		return fig
+	}
+	if strings.TrimSpace(threadName) != "" {
+		return strings.TrimSpace(threadName)
+	}
+	return strings.TrimSpace(parentHeadline)
+}
+
+// appendImageCandidateToSignal ajoute la nouvelle image locale en tête de image_candidates
+// du signal parent afin qu'elle soit aussitôt utilisable via le bouton 🔄 Autre image.
+func appendImageCandidateToSignal(client *store.Client, signalID, newURL string) error {
+	if client == nil || strings.TrimSpace(signalID) == "" || strings.TrimSpace(newURL) == "" {
+		return nil
+	}
+	sig, err := client.GetSignal(store.ID(signalID))
+	if err != nil || sig == nil {
+		return err
+	}
+	draftMap := map[string]any{}
+	if len(sig.FinalDraft) > 0 {
+		_ = json.Unmarshal(sig.FinalDraft, &draftMap)
+	}
+	updated := []string{strings.TrimSpace(newURL)}
+	if rawCands, ok := draftMap["image_candidates"].([]any); ok {
+		for _, v := range rawCands {
+			if s, ok := v.(string); ok {
+				s = strings.TrimSpace(s)
+				if s != "" && s != updated[0] {
+					updated = append(updated, s)
+				}
+			}
+		}
+	}
+	draftMap["image_candidates"] = updated
+	b, _ := json.Marshal(draftMap)
+	return client.UpdateSignal(store.ID(signalID), map[string]any{
+		"final_draft": string(b),
+	})
+}
+
 var firstURLRe = regexp.MustCompile(`https?://[^\s<>]+`)
 
 // extractFirstURL extrait la première URL http(s) d'un message Discord.
@@ -792,21 +846,23 @@ func registerHandlers(dg *discordgo.Session, ctx context.Context, cfg Config, cl
 		// 0. Banque d'images locale via #banque-images ou tout Thread ouvert sous #banque-images / #fil-actu / #desk-contexte
 		isThread, parentID, chName := resolveChannelMeta(s, m.ChannelID)
 		if len(imgURLs) > 0 && isManagedBankChannel(cfg, m.ChannelID, isThread, parentID) {
-			subject := ""
-			note := text
-			if isThread && chName != "" && cfg.MediaBankChannelID != "" && parentID == cfg.MediaBankChannelID {
-				subject = chName
-			} else if text != "" {
-				noteOnly := strings.TrimSpace(firstURLRe.ReplaceAllString(text, ""))
-				subject = noteOnly
-				note = noteOnly
-			}
-			if subject == "" && isThread && chName != "" {
-				subject = chName
-			}
 			go func() {
+				parentSignalID := ""
+				parentHeadline := ""
+				if isThread && cfg.FeedChannelID != "" && parentID == cfg.FeedChannelID {
+					if starterMsg, sErr := s.ChannelMessage(parentID, m.ChannelID); sErr == nil && starterMsg != nil {
+						parentSignalID = extractSignalIDFromComponents(starterMsg.Components)
+						if len(starterMsg.Embeds) > 0 {
+							parentHeadline = strings.TrimSpace(starterMsg.Embeds[0].Title)
+						}
+					}
+				}
+				subject := inferSubjectFromContext(chName, text, parentHeadline)
+				note := strings.TrimSpace(firstURLRe.ReplaceAllString(text, ""))
+
 				saved := 0
 				camp := ""
+				var savedURLs []string
 				for _, u := range imgURLs {
 					sCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
 					item, err := nodes.SaveMediaBankImage(sCtx, client, subject, note, m.ChannelID, u)
@@ -815,13 +871,28 @@ func registerHandlers(dg *discordgo.Session, ctx context.Context, cfg Config, cl
 						saved++
 						camp = item.Camp
 						subject = item.Subject
+						savedURLs = append(savedURLs, item.PublicURL)
 					} else {
 						log.Printf("[DiscordBot] ⚠️ Banque image : %v", err)
 					}
 				}
 				if saved > 0 {
+					attached := false
+					if parentSignalID != "" {
+						for i := len(savedURLs) - 1; i >= 0; i-- {
+							if err := appendImageCandidateToSignal(client, parentSignalID, savedURLs[i]); err == nil {
+								attached = true
+							}
+						}
+					}
 					_ = s.MessageReactionAdd(m.ChannelID, m.ID, "🖼️")
-					_, _ = s.ChannelMessageSendReply(m.ChannelID, fmt.Sprintf("🖼️ %d image(s) ajoutée(s) à la banque locale pour « %s » (camp : %s).", saved, subject, camp), m.Reference())
+					reply := fmt.Sprintf("🖼️ %d image(s) ajoutée(s) à la banque locale pour « %s » (camp : %s)", saved, subject, camp)
+					if attached {
+						reply += fmt.Sprintf(" et rattachée(s) aux candidates du signal #%s (dispo via 🔄 Autre image).", parentSignalID)
+					} else {
+						reply += "."
+					}
+					_, _ = s.ChannelMessageSendReply(m.ChannelID, reply, m.Reference())
 				} else {
 					_, _ = s.ChannelMessageSendReply(m.ChannelID, "⚠️ Impossible d'enregistrer ces images (formats acceptés : JPG, PNG, WebP).", m.Reference())
 				}

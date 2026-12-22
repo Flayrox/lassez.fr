@@ -33,7 +33,48 @@ var (
 		"bardella", "rn", "rassemblement national", "netanyahou", "netanyahu",
 		"trump", "bolloré", "bollore", "cnews", "valeurs actuelles",
 	}
+
+	knownFigures = []struct {
+		canonical string
+		aliases   []string
+	}{
+		{"Manuel Bompard", []string{"manuel bompard", "bompard"}},
+		{"Jean-Luc Mélenchon", []string{"jean-luc mélenchon", "jean-luc melenchon", "mélenchon", "melenchon", "jlm"}},
+		{"Mathilde Panot", []string{"mathilde panot", "panot"}},
+		{"Clémence Guetté", []string{"clémence guetté", "clemence guette", "guetté", "guette"}},
+		{"Manon Aubry", []string{"manon aubry", "aubry"}},
+		{"Emmanuel Macron", []string{"emmanuel macron", "macron"}},
+		{"Gabriel Attal", []string{"gabriel attal", "attal"}},
+		{"Édouard Philippe", []string{"édouard philippe", "edouard philippe"}},
+		{"David Lisnard", []string{"david lisnard", "lisnard"}},
+		{"Laurent Wauquiez", []string{"laurent wauquiez", "wauquiez"}},
+		{"Marine Le Pen", []string{"marine le pen", "le pen"}},
+		{"Jordan Bardella", []string{"jordan bardella", "bardella"}},
+		{"Laurent Nuñez", []string{"laurent nuñez", "laurent nunez", "nuñez", "nunez"}},
+		{"Bruno Retailleau", []string{"bruno retailleau", "retailleau"}},
+		{"Jean-Noël Barrot", []string{"jean-noël barrot", "jean-noel barrot", "barrot"}},
+		{"Benjamin Netanyahou", []string{"benjamin netanyahou", "netanyahou", "netanyahu"}},
+		{"Donald Trump", []string{"donald trump", "trump"}},
+		{"Zohran Mamdani", []string{"zohran mamdani", "mamdani"}},
+	}
 )
+
+// ExtractKnownFigure repère la première personnalité politique connue dans un texte
+// et retourne son nom propre correctement capitalisé.
+func ExtractKnownFigure(text string) string {
+	low := strings.ToLower(strings.TrimSpace(text))
+	if low == "" {
+		return ""
+	}
+	for _, f := range knownFigures {
+		for _, alias := range f.aliases {
+			if strings.Contains(low, alias) {
+				return f.canonical
+			}
+		}
+	}
+	return ""
+}
 
 // InferMediaCamp détermine automatiquement le camp éditorial d'une personnalité ou scène.
 func InferMediaCamp(subject, text string) string {

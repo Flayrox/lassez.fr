@@ -232,7 +232,7 @@ func RunDeskBrain(ctx context.Context, client *store.Client, resolver *config.Re
 			"2. Propose 0 à 2 nouvelles tâches de veille concrètes (avec une requête courte exploitable sur Bing News) pour suivre l'évolution d'un dossier clé ou vérifier une hypothèse.\n"+
 			"3. Si le RADAR HUMAIN contient au moins 5 éléments (%d actuellement), mets à jour persona_profile_update en 3-4 phrases sèches résumant sa ligne, ses obsessions et son ton ; sinon laisse vide.\n"+
 			"4. Dans actor_updates, ajoute ou mets à jour (0 à 3) les comptes @handle politiques, militants, journalistes ou médias nouveaux/importants repérés dans les tweets cités ou le radar.\n"+
-			"5. Dans informal_leads, propose 0 ou 1 sujet MAXIMUM UNIQUEMENT s'il s'agit d'un buzz majeur de vraie politique, de luttes sociales, de violences d'État ou de géopolitique (absent de DERNIERS SIGNAUX). EXCLUSIONS STRICTES : aucun drama TikTok ou d'influenceurs, aucun people, aucun fait divers isolé.\n"+
+			"5. Dans informal_leads, propose 0 ou 1 sujet MAXIMUM UNIQUEMENT s'il s'agit d'un buzz majeur de vraie politique, de luttes sociales, de violences d'État ou de géopolitique (absent de DERNIERS SIGNAUX). EXCLUSIONS STRICTES : aucun drama TikTok ou d'influenceurs, aucun people, aucun fait divers isolé. Dans rationale, écris UNIQUEMENT des faits politiques bruts et concrets (qui dit/fait quoi et quel est l'enjeu) : JAMAIS de jargon interne ni de commentaire méta (« relayé par @... », « dans le radar humain », « reste éclipsé dans les signaux publiés »).\n"+
 			"6. Dans desk_question, pose 0 ou 1 question courte au rédacteur en chef UNIQUEMENT si un contexte précis manque (chiffre douteux de l'Intérieur, sujet chaud du radar à confirmer, angle à trancher) ; sinon laisse vide.",
 		sb.String(), personaCount,
 	)
@@ -290,9 +290,14 @@ func RunDeskBrain(ctx context.Context, client *store.Client, resolver *config.Re
 		lead := report.InformalLeads[0]
 		if strings.TrimSpace(lead.Title) != "" && strings.TrimSpace(lead.SearchQuery) != "" {
 			foreignCount, foreignSamples := FetchGDELTInternationalBuzz(ctx, lead.SearchQuery)
-			buzzNote := lead.Rationale
+			buzzNote := sanitizeDeskRationale(lead.Rationale)
+			if pressBlock := fetchAndFormatBingNewsWithClient(ctx, httpClient, bingNewsRSSBase, []string{lead.SearchQuery}); strings.TrimSpace(pressBlock) != "" {
+				buzzNote += "\n\n" + truncateRunes(strings.TrimSpace(pressBlock), 2200)
+			} else if gBlock := fetchAndFormatGoogleNewsWithClient(ctx, httpClient, googleNewsRSSBase, []string{lead.SearchQuery}); strings.TrimSpace(gBlock) != "" {
+				buzzNote += "\n\n" + truncateRunes(strings.TrimSpace(gBlock), 2200)
+			}
 			if foreignCount >= 2 {
-				buzzNote += fmt.Sprintf(" [BUZZ INTERNATIONAL GDELT : repris par %d médias étrangers : %s]", foreignCount, strings.Join(foreignSamples, " | "))
+				buzzNote += fmt.Sprintf("\n[BUZZ INTERNATIONAL GDELT : repris par %d médias étrangers : %s]", foreignCount, strings.Join(foreignSamples, " | "))
 			}
 			tax := normalizeDeskLeadTaxonomy(lead.Taxonomy)
 			geo := normalizeDeskLeadGeo(lead.Geo)
@@ -431,6 +436,15 @@ func normalizeDeskLeadGeo(raw string) string {
 	default:
 		return "france"
 	}
+}
+
+var metaRationaleLeakRe = regexp.MustCompile(`(?i)\b(relay[ée]?\s+par\s+@[a-z0-9_]+|dans\s+le\s+radar\s+humain|dans\s+les\s+signaux\s+publi[ée]s|reste\s+[ée]clips[ée]\s+dans\s+les\s+signaux[^.]*\.?)`)
+
+func sanitizeDeskRationale(raw string) string {
+	s := strings.TrimSpace(metaRationaleLeakRe.ReplaceAllString(raw, ""))
+	s = strings.TrimLeft(s, ",;:. -")
+	s = strings.Join(strings.Fields(s), " ")
+	return strings.TrimSpace(s)
 }
 
 func extractDeskLeadSource(title, rationale string) string {

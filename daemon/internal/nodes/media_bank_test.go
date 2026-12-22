@@ -27,6 +27,18 @@ func TestInferMediaCampAndMood(t *testing.T) {
 	}
 }
 
+func TestExtractKnownFigure(t *testing.T) {
+	if got := ExtractKnownFigure("🏛️ BUDGET : MANUEL BOMPARD DÉNONCE LES ALLIANCES"); got != "Manuel Bompard" {
+		t.Fatalf("expected Manuel Bompard, got %q", got)
+	}
+	if got := ExtractKnownFigure("Meeting de JLM à Marseille"); got != "Jean-Luc Mélenchon" {
+		t.Fatalf("expected Jean-Luc Mélenchon, got %q", got)
+	}
+	if got := ExtractKnownFigure("Un fait divers quelconque"); got != "" {
+		t.Fatalf("expected empty string, got %q", got)
+	}
+}
+
 func TestSearchMediaBankAndSanitizeSlug(t *testing.T) {
 	if got := sanitizeMediaSlug("Jean-Luc Mélenchon / Meeting!"); got != "jean-luc-melenchon-meeting" {
 		t.Fatalf("unexpected slug: %q", got)

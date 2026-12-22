@@ -184,7 +184,14 @@ func RunDeskBrain(ctx context.Context, client *store.Client, resolver *config.Re
 	if len(personaItems) > 0 {
 		sb.WriteString("\n=== RADAR HUMAIN (@xnaowb & COMPTES SUIVIS : tweets, citations, scènes visuelles) ===\n")
 		for _, p := range personaItems {
-			sb.WriteString(fmt.Sprintf("- [%s | @%s] %s\n", p.Kind, p.Author, truncateRunes(p.Content, 300)))
+			line := fmt.Sprintf("- [%s | @%s] %s", p.Kind, p.Author, truncateRunes(p.Content, 260))
+			if qt := strings.TrimSpace(p.QuotedText); qt != "" {
+				line += " | CITÉ : " + truncateRunes(qt, 240)
+			}
+			if mc := strings.TrimSpace(p.MediaCaption); mc != "" {
+				line += " | SCÈNE : " + truncateRunes(mc, 140)
+			}
+			sb.WriteString(line + "\n")
 		}
 	}
 	if trends := FetchGoogleTrendsFR(ctx); len(trends) > 0 {

@@ -450,7 +450,7 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 					}
 					auth := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(pm.Author), "@"))
 					// Exclut explicitement xnaowb pour les médias/illustrations.
-					if auth != "alertesinfos" && auth != "impactmediafr" {
+					if auth != "alertesinfos" && auth != "impactmediafr" && auth != "impact" {
 						continue
 					}
 					if strings.TrimSpace(pm.MediaURLs) == "" || pm.MediaURLs == "[]" {

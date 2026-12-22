@@ -1,0 +1,302 @@
+package nodes
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/Flayrox/lassez.fr/daemon/internal/config"
+	"github.com/Flayrox/lassez.fr/daemon/internal/store"
+)
+
+// DeskBrainReport synthétise un cycle réflexif complet du Cerveau de Desk.
+type DeskBrainReport struct {
+	TasksExecuted        int                  `json:"tasks_executed"`
+	Observations         []DeskObservation    `json:"observations"`
+	NewWatchTasks        []DeskNewWatchTask   `json:"new_watch_tasks"`
+	PersonaProfileUpdate string               `json:"persona_profile_update"`
+	ModelUsed            string               `json:"model_used"`
+}
+
+type DeskObservation struct {
+	Title      string  `json:"title"`
+	Content    string  `json:"content"`
+	Confidence float64 `json:"confidence"`
+}
+
+type DeskNewWatchTask struct {
+	Title       string `json:"title"`
+	SearchQuery string `json:"search_query"`
+	Rationale   string `json:"rationale"`
+	TTLHours    int    `json:"ttl_hours"`
+}
+
+func schemaDeskBrain() map[string]any {
+	return map[string]any{
+		"type": "OBJECT",
+		"properties": map[string]any{
+			"observations": map[string]any{
+				"type": "ARRAY",
+				"items": map[string]any{
+					"type": "OBJECT",
+					"properties": map[string]any{
+						"title":      map[string]any{"type": "STRING"},
+						"content":    map[string]any{"type": "STRING"},
+						"confidence": map[string]any{"type": "NUMBER"},
+					},
+					"required": []string{"title", "content", "confidence"},
+				},
+			},
+			"new_watch_tasks": map[string]any{
+				"type": "ARRAY",
+				"items": map[string]any{
+					"type": "OBJECT",
+					"properties": map[string]any{
+						"title":        map[string]any{"type": "STRING"},
+						"search_query": map[string]any{"type": "STRING"},
+						"rationale":    map[string]any{"type": "STRING"},
+						"ttl_hours":    map[string]any{"type": "INTEGER"},
+					},
+					"required": []string{"title", "search_query", "rationale", "ttl_hours"},
+				},
+			},
+			"persona_profile_update": map[string]any{
+				"type":        "STRING",
+				"description": "Synthèse concise (3-4 phrases max) de l'ADN éditorial et du style d'analyse humain observés dans le radar persona. Vide si peu d'exemples.",
+			},
+		},
+		"required": []string{"observations", "new_watch_tasks", "persona_profile_update"},
+	}
+}
+
+// RunDeskBrain exécute un cycle autonome en 2 temps :
+//  1. Exécution des tâches de veille auto-programmées actives (via Bing News RSS).
+//  2. Réflexion panoramique méta (gemini-helium) sur le paysage médiatique du jour
+//     et le radar humain (@xnaowb) pour écrire des notes de desk et programmer
+//     de nouvelles tâches de suivi.
+func RunDeskBrain(ctx context.Context, client *store.Client, resolver *config.Resolver) (*DeskBrainReport, error) {
+	if client == nil {
+		return nil, fmt.Errorf("store client nil")
+	}
+	report := &DeskBrainReport{}
+	keyPool := GeminiAPIKeyPool(resolver, "editor")
+	if len(keyPool) == 0 {
+		return report, fmt.Errorf("aucune clé Gemini disponible pour le Cerveau de Desk")
+	}
+
+	// ── Temps 1 : exécuter jusqu'à 3 tâches de veille actives ──
+	activeTasks, _ := client.ListWatchTasks("ACTIVE", 10)
+	nowStr := time.Now().UTC().Format(time.RFC3339)
+	httpClient := &http.Client{
+		Timeout:       webSearchReqTimeout,
+		Transport:     newSSRFTransport(),
+		CheckRedirect: ssrfCheckRedirect,
+	}
+	for _, t := range activeTasks {
+		if t.ExpiresAt != "" && t.ExpiresAt <= nowStr {
+			_ = client.UpdateWatchTask(t.ID, "EXPIRED", t.LastFindings)
+			continue
+		}
+		if report.TasksExecuted >= 3 {
+			continue
+		}
+		block := fetchAndFormatBingNewsWithClient(ctx, httpClient, bingNewsRSSBase, []string{t.SearchQuery})
+		if strings.TrimSpace(block) == "" {
+			block = fetchAndFormatGoogleNewsWithClient(ctx, httpClient, googleNewsRSSBase, []string{t.SearchQuery})
+		}
+		findings := summarizeWatchFindings(ctx, keyPool, t, block, resolver)
+		_ = client.UpdateWatchTask(t.ID, "", findings)
+		report.TasksExecuted++
+	}
+
+	// ── Temps 2 : réflexion panoramique méta sur les signaux + radar humain ──
+	signals, _ := client.ListSignals("", "", "", 35)
+	personaItems, _ := client.ListPersonaMemory(30)
+	existingNotes, _ := client.ListActiveEditorialNotes(5)
+	tasksNow, _ := client.ListWatchTasks("ACTIVE", 6)
+
+	var sb strings.Builder
+	sb.WriteString("=== DERNIERS SIGNAUX & SUJETS DU DESK ===\n")
+	for _, s := range signals {
+		title := strings.TrimSpace(s.SourceTitle)
+		if title != "" {
+			sb.WriteString(fmt.Sprintf("- [%s | %s] %s\n", s.Status, s.TypeOuverture, truncateRunes(title, 150)))
+		}
+	}
+	if len(personaItems) > 0 {
+		sb.WriteString("\n=== RADAR HUMAIN (@xnaowb & COMPTES SUIVIS) ===\n")
+		for _, p := range personaItems {
+			sb.WriteString(fmt.Sprintf("- [%s | %s] %s\n", p.Kind, p.Author, truncateRunes(p.Content, 200)))
+		}
+	}
+	if len(tasksNow) > 0 {
+		sb.WriteString("\n=== TÂCHES DE VEILLE DÉJÀ ACTIVES (ne pas dupliquer) ===\n")
+		for _, t := range tasksNow {
+			sb.WriteString(fmt.Sprintf("- %s (requête: %q) -> %s\n", t.Title, t.SearchQuery, truncateRunes(t.LastFindings, 140)))
+		}
+	}
+	if len(existingNotes) > 0 {
+		sb.WriteString("\n=== NOTES RÉCENTES DU DESK ===\n")
+		for _, n := range existingNotes {
+			sb.WriteString(fmt.Sprintf("- %s : %s\n", n.Title, truncateRunes(n.Content, 160)))
+		}
+	}
+
+	personaCount := len(personaItems)
+	sys := "Tu es le rédacteur en chef réflexif de L'Assez, doté de la finesse géopolitique et du sens critique médiatique d'un analyste indépendant. Tu prends de la hauteur sur l'ensemble du paysage médiatique du jour pour détecter les signaux faibles : changements de cadrage ou de ton des médias dominants, silences suspects, récits qui traversent les frontières, dynamiques virales. ZÉRO langue de bois, ZÉRO banalité, ZÉRO tiret long (— ou –)."
+	user := fmt.Sprintf(
+		"%s\n\nMISSION :\n"+
+			"1. Produis 1 à 3 observations méta vraiment perspicaces (signaux faibles, silences médiatiques, bascules de cadrage, angles stratégiques).\n"+
+			"2. Propose 0 à 2 nouvelles tâches de veille concrètes (avec une requête courte exploitable sur Bing News) pour suivre l'évolution d'un dossier clé ou vérifier une hypothèse.\n"+
+			"3. Si le RADAR HUMAIN contient au moins 5 éléments (%d actuellement), mets à jour persona_profile_update en 3-4 phrases sèches résumant sa ligne, ses obsessions et son ton ; sinon laisse vide.",
+		sb.String(), personaCount,
+	)
+
+	var out string
+	var err error
+	for _, pref := range []string{"gemini-helium", "gemini-4-hydrogen", "gemini-3.8-flash"} {
+		k, m, ok := ReserveSlot(keyPool, pref)
+		if !ok {
+			continue
+		}
+		cCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
+		globalQuota.limiterForKey(k.Index, m).Wait()
+		out, err = callGemini(cCtx, geminiParams{
+			apiKey:            k.Key,
+			model:             m,
+			system:            sys,
+			user:              user,
+			temperature:       0.5,
+			topP:              0.9,
+			maxTokens:         4096,
+			thinkingBudget:    4096,
+			search:            false,
+			noInlineFallbacks: true,
+			responseSchema:    schemaDeskBrain(),
+			vertex:            VertexAIConfig(resolver),
+		})
+		cancel()
+		if err == nil && strings.TrimSpace(out) != "" {
+			report.ModelUsed = m
+			break
+		}
+		if err != nil {
+			if isDailyQuotaError(err) || isTransientQuotaOrUnavailableError(err) {
+				globalQuota.recordSlotFailure(k.Index, m, err)
+			} else {
+				globalQuota.releaseKey(k.Index, m)
+			}
+		}
+	}
+	if err != nil || strings.TrimSpace(out) == "" {
+		return report, fmt.Errorf("réflexion Desk Brain échouée : %v", err)
+	}
+
+	parsed, parseErr := parseDeskBrainOutput(out)
+	if parseErr != nil {
+		return report, parseErr
+	}
+	report.Observations = parsed.Observations
+	report.NewWatchTasks = parsed.NewWatchTasks
+	report.PersonaProfileUpdate = parsed.PersonaProfileUpdate
+
+	expObs := time.Now().UTC().Add(36 * time.Hour).Format(time.RFC3339)
+	for _, obs := range report.Observations {
+		if strings.TrimSpace(obs.Title) == "" || strings.TrimSpace(obs.Content) == "" {
+			continue
+		}
+		_, _ = client.InsertEditorialNote(store.EditorialNote{
+			Kind:       "observation",
+			Title:      obs.Title,
+			Content:    obs.Content,
+			Confidence: obs.Confidence,
+			ExpiresAt:  expObs,
+		})
+	}
+	for _, nt := range report.NewWatchTasks {
+		if strings.TrimSpace(nt.Title) == "" || strings.TrimSpace(nt.SearchQuery) == "" {
+			continue
+		}
+		ttl := nt.TTLHours
+		if ttl <= 0 || ttl > 168 {
+			ttl = 48
+		}
+		_, _ = client.CreateWatchTask(store.WatchTask{
+			Title:       nt.Title,
+			SearchQuery: nt.SearchQuery,
+			Rationale:   nt.Rationale,
+			Status:      "ACTIVE",
+			Priority:    6,
+			ExpiresAt:   time.Now().UTC().Add(time.Duration(ttl) * time.Hour).Format(time.RFC3339),
+		})
+	}
+	if personaCount >= 5 && strings.TrimSpace(report.PersonaProfileUpdate) != "" {
+		_, _ = client.InsertEditorialNote(store.EditorialNote{
+			Kind:       "persona_profile",
+			Title:      "Profil éditorial humain (@xnaowb)",
+			Content:    report.PersonaProfileUpdate,
+			Confidence: 0.85,
+		})
+	}
+	log.Printf("[DeskBrain] 🧠 Cycle réflexif terminé (%s) : %d obs, %d nouvelle(s) tâche(s), %d tâche(s) exécutée(s).",
+		report.ModelUsed, len(report.Observations), len(report.NewWatchTasks), report.TasksExecuted)
+	return report, nil
+}
+
+func parseDeskBrainOutput(raw string) (*DeskBrainReport, error) {
+	cleaned := stripMarkdownFences(raw)
+	var r DeskBrainReport
+	if err := json.Unmarshal([]byte(cleaned), &r); err != nil {
+		return nil, err
+	}
+	for i := range r.Observations {
+		r.Observations[i].Title = sanitizeAITics(strings.TrimSpace(r.Observations[i].Title))
+		r.Observations[i].Content = sanitizeAITics(strings.TrimSpace(r.Observations[i].Content))
+	}
+	for i := range r.NewWatchTasks {
+		r.NewWatchTasks[i].Title = sanitizeAITics(strings.TrimSpace(r.NewWatchTasks[i].Title))
+		r.NewWatchTasks[i].Rationale = sanitizeAITics(strings.TrimSpace(r.NewWatchTasks[i].Rationale))
+		r.NewWatchTasks[i].SearchQuery = strings.TrimSpace(r.NewWatchTasks[i].SearchQuery)
+	}
+	r.PersonaProfileUpdate = sanitizeAITics(strings.TrimSpace(r.PersonaProfileUpdate))
+	return &r, nil
+}
+
+func summarizeWatchFindings(ctx context.Context, keyPool []NamedAPIKey, task store.WatchTask, webBlock string, resolver *config.Resolver) string {
+	if strings.TrimSpace(webBlock) == "" {
+		return "Aucun nouvel élément trouvé lors de ce passage."
+	}
+	key, ok := ReserveModelSlot(keyPool, "gemini-3.5-flash-lite")
+	if !ok {
+		return "Résultats récupérés (résumé en attente de quota flash-lite)."
+	}
+	cCtx, cancel := context.WithTimeout(ctx, 18*time.Second)
+	defer cancel()
+	globalQuota.limiterForKey(key.Index, "gemini-3.5-flash-lite").Wait()
+	out, err := callGemini(cCtx, geminiParams{
+		apiKey:            key.Key,
+		model:             "gemini-3.5-flash-lite",
+		system:            "Tu résumes en 2 phrases sèches et factuelles ce que les résultats révèlent sur la tâche de veille. Zéro tiret long.",
+		user:              fmt.Sprintf("Tâche : %s\nObjectif : %s\n%s", task.Title, task.Rationale, truncateRunes(webBlock, 4500)),
+		temperature:       0.1,
+		topP:              0.8,
+		maxTokens:         300,
+		thinkingBudget:    0,
+		search:            false,
+		noInlineFallbacks: true,
+		vertex:            VertexAIConfig(resolver),
+	})
+	if err != nil {
+		if isDailyQuotaError(err) || isTransientQuotaOrUnavailableError(err) {
+			globalQuota.recordSlotFailure(key.Index, "gemini-3.5-flash-lite", err)
+		} else {
+			globalQuota.releaseKey(key.Index, "gemini-3.5-flash-lite")
+		}
+		return "Résultats récupérés (synthèse indisponible)."
+	}
+	return sanitizeAITics(truncateRunes(strings.TrimSpace(out), 500))
+}

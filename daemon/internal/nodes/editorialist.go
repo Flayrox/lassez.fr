@@ -323,10 +323,21 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 				}
 			}
 
+			var deskNotesBlock string
+			if prof, _ := client.GetLatestPersonaProfile(); prof != nil && strings.TrimSpace(prof.Content) != "" {
+				deskNotesBlock += "\n\nPROFIL ÉDITORIAL HUMAIN (ligne & style de référence) :\n" + prof.Content
+			}
+			if activeNotes, _ := client.ListActiveEditorialNotes(2); len(activeNotes) > 0 {
+				deskNotesBlock += "\n\nREPÈRES DU DESK (à utiliser uniquement s'ils éclairent directement ce sujet) :\n"
+				for _, n := range activeNotes {
+					deskNotesBlock += fmt.Sprintf("- %s : %s\n", n.Title, truncateRunes(n.Content, 180))
+				}
+			}
+
 			formatHint := buildFormatEnforcementHint(taxonomy, template)
 			userPrompt := fmt.Sprintf(
-				"REDACTION DU DOSSIER :\nTitre source : %s\nCatégorie : %s\nZone Geo : %s%s%s\n\n%s\n\nCONSIGNE FINALE (IMPÉRATIVE) : Appuie-toi STRICTEMENT sur le dossier factuel vérifié ci-dessus, sans JAMAIS inventer un fait, un chiffre, une citation ou un précédent absent. Relève explicitement la réaction officielle (ou son silence/minimisation) lorsqu'elle y figure. DISCIPLINE DE SUJET : reste strictement concentré sur le sujet principal ; n'ajoute JAMAIS d'affaires ou de polémiques hors-sujet. RÈGLE DES SOURCES : cite 1 SEULE source maximum dans tout le post (soit dans la phrase comme « sur France Inter », soit une seule mention finale « (RFI) »), JAMAIS de liste de médias entre parenthèses type « (Le Monde, Libération) » ni d'accumulation de parenthèses. ANTI-TICS IA : ZÉRO tiret long (« — » ou « – ») dans le titre et le corps (utilise des virgules, deux-points ou phrases courtes) ; termine par une chute affirmative et sèche (évite les questions rhétoriques clichés en fin de post). Un FLASH fait 1 à 3 phrases courtes max. Ne commence JAMAIS par une formule d'agence neutre. Applique immédiatement le format éditorial L'Assez demandé.",
-				orTitle(raw.ClusterTitle), taxonomy, geo, parentContext, factualContext, formatHint,
+				"REDACTION DU DOSSIER :\nTitre source : %s\nCatégorie : %s\nZone Geo : %s%s%s%s\n\n%s\n\nCONSIGNE FINALE (IMPÉRATIVE) : Appuie-toi STRICTEMENT sur le dossier factuel vérifié ci-dessus, sans JAMAIS inventer un fait, un chiffre, une citation ou un précédent absent. Relève explicitement la réaction officielle (ou son silence/minimisation) lorsqu'elle y figure. DISCIPLINE DE SUJET : reste strictement concentré sur le sujet principal ; n'ajoute JAMAIS d'affaires ou de polémiques hors-sujet. RÈGLE DES SOURCES : cite 1 SEULE source maximum dans tout le post (soit dans la phrase comme « sur France Inter », soit une seule mention finale « (RFI) »), JAMAIS de liste de médias entre parenthèses type « (Le Monde, Libération) » ni d'accumulation de parenthèses. ANTI-TICS IA : ZÉRO tiret long (« — » ou « – ») dans le titre et le corps (utilise des virgules, deux-points ou phrases courtes) ; termine par une chute affirmative et sèche (évite les questions rhétoriques clichés en fin de post). Un FLASH fait 1 à 3 phrases courtes max. Ne commence JAMAIS par une formule d'agence neutre. Applique immédiatement le format éditorial L'Assez demandé.",
+				orTitle(raw.ClusterTitle), taxonomy, geo, parentContext, factualContext, deskNotesBlock, formatHint,
 			)
 
 			// Modèle par format : modelByFormat (id du format → modèle) prime sur

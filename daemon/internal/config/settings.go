@@ -221,6 +221,15 @@ func flatten(d map[string]any) map[string]any {
 	set("memory.enabled", get("memory", "enabled"))
 	set("memory.windowDays", f("memory", "windowDays"))
 
+	// Radar humain (@xnaowb, @AlertesInfos, @Impact...) + Cerveau de Desk réflexif
+	set("radar.enabled", get("radar", "enabled"))
+	set("radar.intervalMinutes", f("radar", "intervalMinutes"))
+	set("radar.brainIntervalMinutes", f("radar", "brainIntervalMinutes"))
+	set("radar.personaHandle", s("radar", "personaHandle"))
+	if rfeeds, ok := get("radar", "feeds").([]any); ok {
+		set("radar.feeds", rfeeds)
+	}
+
 	// Media
 	set("imageOverlayEnabled", get("media", "overlayEnabled"))
 	set("imageOverlayOpacity", f("media", "overlayOpacity"))

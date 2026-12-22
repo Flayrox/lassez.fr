@@ -1,0 +1,47 @@
+package nodes
+
+import (
+	"testing"
+
+	"github.com/Flayrox/lassez.fr/daemon/internal/store"
+)
+
+func TestParseXArchiveEntriesTweetsAndLikes(t *testing.T) {
+	tweetsJS := `window.YTD.tweets.part0 = [
+		{"tweet":{"id_str":"101","full_text":"RT @AlertesInfos Le programme de LFI repris à l'international"}},
+		{"tweet":{"id_str":"102","in_reply_to_screen_name":"LeParisien","full_text":"Première fois que la photo de Mélenchon n'est pas choisie pour le faire passer pour énervé."}}
+	]`
+	got := parseXArchiveEntries(tweetsJS, "xnaowb", "tweet")
+	if len(got) != 2 {
+		t.Fatalf("expected 2 tweets parsed, got %d", len(got))
+	}
+	if got[0].Kind != "rt" || got[1].Kind != "reply" {
+		t.Fatalf("unexpected kinds: %+v / %+v", got[0].Kind, got[1].Kind)
+	}
+
+	likeJS := `window.YTD.like.part0 = [{"like":{"tweetId":"202","fullText":"Analyse géopolitique implacable sur la souveraineté africaine.","expandedUrl":"https://x.com/i/status/202"}}]`
+	likes := parseXArchiveEntries(likeJS, "xnaowb", "like")
+	if len(likes) != 1 || likes[0].Kind != "like" || likes[0].ExternalID != "xlike:202" {
+		t.Fatalf("unexpected like parse: %+v", likes)
+	}
+}
+
+func TestParseRawPersonaText(t *testing.T) {
+	raw := "Court\nTout le monde reprend le programme de LFI après le buzz de 500k likes.\n\nUn autre exemple politique très clair sur le cadrage médiatique."
+	got := parseRawPersonaText(raw, "xnaowb", "tweet")
+	if len(got) != 2 {
+		t.Fatalf("expected 2 valid lines (ignoring short line), got %d", len(got))
+	}
+}
+
+func TestComputePersonaAffinity(t *testing.T) {
+	q := normalizeL2([]float32{1, 0, 0, 0})
+	entries := []store.PersonaMemoryEntry{
+		{Kind: "tweet", Content: "Programme LFI repris à l'étranger", Embedding: EncodeFloat32(normalizeL2([]float32{0.85, 0.527, 0, 0}))},
+		{Kind: "negative", Content: "Deux agents IA se marient", Embedding: EncodeFloat32(normalizeL2([]float32{0.3, 0.954, 0, 0}))},
+	}
+	pos, neg, snip := ComputePersonaAffinity(q, entries)
+	if pos < 0.80 || neg > 0.40 || snip == "" {
+		t.Fatalf("unexpected affinity: pos=%f neg=%f snip=%q", pos, neg, snip)
+	}
+}

@@ -272,6 +272,47 @@ func (inst *instance) run(ctx context.Context) {
 		})
 	})
 
+	// 1c. Radar humain (@xnaowb / comptes breaking) + Cerveau de Desk réflexif.
+	go safeRun("radarBrainLoop:"+inst.meta.ID, inst.log, func() {
+		lastBrain := time.Time{}
+		for {
+			radarMins := 15
+			brainMins := 120
+			if v := inst.resolver.GetEffectiveParam("radar", "intervalMinutes", float64(15)); v != nil {
+				if n, ok := v.(float64); ok && n >= 2 {
+					radarMins = int(n)
+				}
+			}
+			if v := inst.resolver.GetEffectiveParam("radar", "brainIntervalMinutes", float64(120)); v != nil {
+				if n, ok := v.(float64); ok && n >= 15 {
+					brainMins = int(n)
+				}
+			}
+			func() {
+				defer recoverAndLog("radarTick:"+inst.meta.ID, inst.log)
+				if _, err := nodes.RunRadarIngestion(ctx, inst.client, inst.resolver); err != nil {
+					inst.log.Warn("Radar", "⚠️ "+err.Error())
+				}
+				if lastBrain.IsZero() || time.Since(lastBrain) >= time.Duration(brainMins)*time.Minute {
+					lastBrain = time.Now()
+					if rep, err := nodes.RunDeskBrain(ctx, inst.client, inst.resolver); err != nil {
+						inst.log.Warn("DeskBrain", "⚠️ "+err.Error())
+					} else if rep != nil {
+						inst.log.Info("DeskBrain", fmt.Sprintf("🧠 %d obs · %d nouvelle(s) tâche(s) · %d exécutée(s)",
+							len(rep.Observations), len(rep.NewWatchTasks), rep.TasksExecuted))
+					}
+				}
+			}()
+			t := time.NewTimer(time.Duration(radarMins) * time.Minute)
+			select {
+			case <-ctx.Done():
+				t.Stop()
+				return
+			case <-t.C:
+			}
+		}
+	})
+
 	// 2. Boucle publisher (tour de contrôle) toutes les 2 minutes + heartbeat.
 	go safeRun("publisherLoop:"+inst.meta.ID, inst.log, func() {
 		for {

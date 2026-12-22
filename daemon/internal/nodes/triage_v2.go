@@ -276,6 +276,11 @@ func ProcessIncomingArticle(
 	memEntries, _ := client.GetMemoryWithEmbeddings(memWindowDays(resolver), 5000)
 	topMem := RankTopMemory(queryVec, queryText, memEntries, 5)
 
+	// Boussole humaine (@xnaowb + feedback studio) : boost si proche de ce que l'humain
+	// partage/valide, malus si proche d'un sujet déjà rejeté.
+	personaEntries, _ := client.ListPersonaMemory(300)
+	posPersonaSim, negPersonaSim, bestPersonaSnip := ComputePersonaAffinity(queryVec, personaEntries)
+
 	decisionModel := strings.TrimSpace(opts.DecisionModel)
 	if decisionModel == "" && resolver != nil {
 		if v := resolver.GetEffectiveParam("research", "aiModelFlash", defaultDecisionModel); v != nil {
@@ -326,6 +331,10 @@ func ProcessIncomingArticle(
 				m.Similarity, m.Entry.PublishedAt, m.Entry.Headline, truncateRunes(m.Entry.Body, 220))
 		}
 	}
+	if posPersonaSim >= 0.72 && bestPersonaSnip != "" {
+		fmt.Fprintf(&ctxBuf, "\nBOUSSOLE HUMAINE (@xnaowb, sim=%.2f) : sujet très proche de ce que la rédaction humaine relaie (%s).\n",
+			posPersonaSim, bestPersonaSnip)
+	}
 
 	// Taxonomies actives.
 	taxMap := map[string]string{}
@@ -356,6 +365,18 @@ func ProcessIncomingArticle(
 	}
 	if err != nil {
 		return nil, fmt.Errorf("étage 1 triage: %w", err)
+	}
+	if posPersonaSim >= 0.72 {
+		decision.Score += 10
+		if decision.Score > 100 {
+			decision.Score = 100
+		}
+	}
+	if negPersonaSim >= 0.76 && negPersonaSim > posPersonaSim {
+		decision.Score -= 12
+		if decision.Score < 0 {
+			decision.Score = 0
+		}
 	}
 
 	// ── CONTRÔLE DROP AVANT création de thread (stoppe la pollution à la source !) ──

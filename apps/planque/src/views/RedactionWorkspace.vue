@@ -126,6 +126,9 @@
         <Button variant="ghost" size="sm" @click="openDrawer('robot')">
           Robot
         </Button>
+        <Button variant="ghost" size="sm" @click="openDrawer('cerveau')">
+          Cerveau
+        </Button>
         <Button variant="outline" size="sm" class="ml-0.5" @click="openDrawer('ai')">
           <SparklesIcon class="size-3.5" />
           <span>Pilote IA</span>
@@ -193,6 +196,21 @@
       </SheetContent>
     </Sheet>
 
+    <!-- Tiroir Cerveau & Radar -->
+    <Sheet :open="activeDrawer === 'cerveau'" @update:open="(v: boolean) => { if (!v) closeDrawer() }">
+      <SheetContent side="right" class="flex w-full flex-col gap-0 p-0 sm:max-w-2xl">
+        <SheetHeader class="border-b px-5 py-3.5 pr-12">
+          <SheetTitle class="text-sm">Cerveau & Radar</SheetTitle>
+          <SheetDescription class="text-xs">
+            Boussole humaine (@xnaowb), flux radar temps réel, réflexions du desk et tâches de veille autonomes.
+          </SheetDescription>
+        </SheetHeader>
+        <div class="min-h-0 flex-1 overflow-y-auto p-5">
+          <CerveauRadar />
+        </div>
+      </SheetContent>
+    </Sheet>
+
     <!-- Tiroir Pilote IA -->
     <Sheet :open="activeDrawer === 'ai'" @update:open="(v: boolean) => { if (!v) closeDrawer() }">
       <SheetContent side="right" class="flex w-full flex-col gap-0 p-0 sm:max-w-lg">
@@ -223,13 +241,14 @@ const Dossiers = defineAsyncComponent(() => import('./Dossiers.vue'))
 const Sources = defineAsyncComponent(() => import('./Sources.vue'))
 const Diffusion = defineAsyncComponent(() => import('./Diffusion.vue'))
 const RobotSettings = defineAsyncComponent(() => import('../components/RobotSettings.vue'))
+const CerveauRadar = defineAsyncComponent(() => import('./CerveauRadar.vue'))
 const CalendarAIAssistant = defineAsyncComponent(() => import('../components/calendar/CalendarAIAssistant.vue'))
 import { useConfigStore } from '../stores/config'
 import { useSystemStore } from '../stores/system'
 import { CASCADE_MODELS, formatPTResetCountdown, isSlotCoolingDown, quotaPct } from '../lib/quotas'
 
 type MainView = 'signaux' | 'dossiers'
-type DrawerKind = 'sources' | 'diffusion' | 'robot' | 'ai' | null
+type DrawerKind = 'sources' | 'diffusion' | 'robot' | 'cerveau' | 'ai' | null
 
 const MAIN_VIEWS: { key: MainView; label: string; to: string }[] = [
   { key: 'signaux', label: 'Signaux', to: '/' },

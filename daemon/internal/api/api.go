@@ -9,6 +9,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -97,6 +98,11 @@ func New(client *store.Client, cfgPath string, resolver *config.Resolver) *Serve
 	srv.Mux.HandleFunc("POST /api/threads/merge", srv.mergeThreads)
 	srv.Mux.HandleFunc("POST /api/threads/split", srv.splitThreadSignal)
 	srv.Mux.HandleFunc("GET /api/quotas", srv.getQuotas)
+	srv.Mux.HandleFunc("GET /api/brain/overview", srv.getBrainOverview)
+	srv.Mux.HandleFunc("POST /api/brain/run", srv.runBrainNow)
+	srv.Mux.HandleFunc("POST /api/brain/tasks", srv.createBrainTask)
+	srv.Mux.HandleFunc("DELETE /api/brain/tasks", srv.deleteBrainTask)
+	srv.Mux.HandleFunc("POST /api/persona/import", srv.importPersona)
 	return srv
 }
 
@@ -593,6 +599,21 @@ func (srv *Server) patchSignals(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		err = srv.Client.UpdateManySignals(ids, updates)
+		if err == nil {
+			if st, ok := updates["status"].(string); ok && (st == "QUEUED" || st == "REJECTED") {
+				fbKind := "positive"
+				if st == "REJECTED" {
+					fbKind = "negative"
+				}
+				go func(targetIDs []store.ID, kind string) {
+					for _, tid := range targetIDs {
+						if sig, gErr := srv.Client.GetSignal(tid); gErr == nil && sig != nil {
+							nodes.RecordSignalFeedback(context.Background(), srv.Client, srv.Resolver, sig, kind)
+						}
+					}
+				}(append([]store.ID(nil), ids...), fbKind)
+			}
+		}
 	}
 	if err != nil {
 		writeJSON(w, 500, map[string]any{"error": err.Error()})

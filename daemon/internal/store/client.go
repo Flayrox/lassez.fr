@@ -350,6 +350,9 @@ func (c *Client) migrate() error {
 			return err
 		}
 	}
+	if err := c.initPersonaBrainSchema(); err != nil {
+		return err
+	}
 	// Fusion des statuts (9 → 5) : VALIDATED est absorbé par DRAFTED, APPROVED
 	// par QUEUED, IGNORED rejoint REJECTED. Idempotent (plus de lignes
 	// concernées après la première passe).

@@ -18,7 +18,7 @@ import (
 const (
 	wikiFRAPIBase       = "https://fr.wikipedia.org/w/api.php"
 	wikiFRTimeout       = 4 * time.Second
-	researchAgentMaxLen = 2600
+	researchAgentMaxLen = 2800
 )
 
 // ResearchQuery représente une requête ciblée planifiée par l'agent de recherche web.
@@ -284,7 +284,9 @@ func formatResearchAgentBlock(items []webSearchItem, wikiNotes []string) string 
 				datePart = "récent"
 			}
 			line := fmt.Sprintf("- [%s] %s", datePart, it.Title)
-			if it.Snippet != "" {
+			if strings.TrimSpace(it.FullText) != "" {
+				line += " : " + truncateRunes(multiSpaceRe.ReplaceAllString(strings.TrimSpace(it.FullText), " "), 380)
+			} else if it.Snippet != "" {
 				line += " : " + truncateRunes(it.Snippet, 180)
 			}
 			sb.WriteString(line + "\n")
@@ -343,6 +345,7 @@ func RunResearchAgent(ctx context.Context, keyPool []NamedAPIKey, clusterTitle, 
 	wg.Wait()
 
 	merged := dedupeWebSearchItems(results, 8)
+	enrichItemsWithFullText(ctx, merged, 2)
 	var cleanWiki []string
 	for _, w := range wikiNotes {
 		if strings.TrimSpace(w) != "" {

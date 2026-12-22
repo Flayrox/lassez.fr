@@ -16,16 +16,27 @@ import (
 )
 
 const (
-	visionModel         = "gemini-3.5-flash-lite"
-	visionMaxImageBytes = 4 << 20  // 4 Mo pour images
-	visionMaxVideoBytes = 12 << 20 // 12 Mo pour clips vidéo MP4
-	visionDLTimeout     = 15 * time.Second
-	visionCallTimeout   = 30 * time.Second
+	visionImageModel     = "gemini-3.5-flash-lite"
+	visionMaxImageBytes  = 4 << 20  // 4 Mo pour images
+	visionMaxVideoBytes  = 12 << 20 // 12 Mo pour clips vidéo MP4
+	visionDLTimeout      = 15 * time.Second
+	visionCallTimeout    = 30 * time.Second
+	visionVideoTimeout   = 60 * time.Second
 )
 
+// visionModelCandidates sélectionne les modèles multimodaux par type de média :
+// - Vidéos MP4 : directement les modèles multimodaux phares (Hydrogen -> Helium -> Flash Lite)
+// - Images/miniatures : Flash Lite uniquement (2 000 RPD gratuits, préserve le quota rédaction)
+func visionModelCandidates(isVideo bool) []string {
+	if isVideo {
+		return []string{"gemini-4-hydrogen", "gemini-helium", "gemini-3.5-flash-lite"}
+	}
+	return []string{visionImageModel}
+}
+
 // AnalyzeMediaURL télécharge une image (<= 4 Mo) ou un clip vidéo MP4 (<= 12 Mo)
-// en mode SSRF-safe et retourne une description factuelle de 2 phrases via
-// gemini-3.5-flash-lite (2 000 RPD gratuits sur 4 clés, sans toucher au quota rédaction).
+// en mode SSRF-safe et retourne une description factuelle de 2 à 3 phrases.
+// Les clips MP4 passent directement par gemini-4-hydrogen -> gemini-helium -> gemini-3.5-flash-lite.
 func AnalyzeMediaURL(ctx context.Context, keyPool []NamedAPIKey, mediaURL, contextText string, resolver *config.Resolver) (string, error) {
 	if len(keyPool) == 0 {
 		return "", fmt.Errorf("aucune clé Gemini disponible pour l'analyse visuelle")
@@ -110,51 +121,75 @@ func AnalyzeMediaURL(ctx context.Context, keyPool []NamedAPIKey, mediaURL, conte
 	}
 
 	var lastErr error
-	maxTries := len(keyPool)
-	if maxTries > 2 {
-		maxTries = 2
+	candidates := visionModelCandidates(isVideo)
+	callTimeout := visionCallTimeout
+	if isVideo {
+		callTimeout = visionVideoTimeout
 	}
-	for i := 0; i < maxTries; i++ {
-		key, ok := ReserveModelSlot(keyPool, visionModel)
-		if !ok {
-			return "", fmt.Errorf("aucun slot flash-lite disponible pour la vision")
-		}
-		endpoint := fmt.Sprintf("%s/models/%s:generateContent?key=%s", geminiRESTBase, url.PathEscape(visionModel), url.QueryEscape(key.Key))
-		cCtx, cCancel := context.WithTimeout(ctx, visionCallTimeout)
-		globalQuota.limiterForKey(key.Index, visionModel).Wait()
-		hReq, rErr := http.NewRequestWithContext(cCtx, http.MethodPost, endpoint, bytes.NewReader(payload))
-		if rErr != nil {
-			cCancel()
-			globalQuota.releaseKey(key.Index, visionModel)
-			lastErr = rErr
-			continue
-		}
-		hReq.Header.Set("Content-Type", "application/json")
-		hResp, doErr := geminiHTTPClient.Do(hReq)
-		cCancel()
-		if doErr != nil {
-			globalQuota.releaseKey(key.Index, visionModel)
-			lastErr = doErr
-			continue
-		}
-		respBytes, _ := io.ReadAll(io.LimitReader(hResp.Body, 256<<10))
-		_ = hResp.Body.Close()
-		if hResp.StatusCode != http.StatusOK {
-			errMsg := fmt.Errorf("vision HTTP %d: %s", hResp.StatusCode, truncateRunes(string(respBytes), 180))
-			if isDailyQuotaError(errMsg) || isTransientQuotaOrUnavailableError(errMsg) {
-				globalQuota.recordSlotFailure(key.Index, visionModel, errMsg)
-			} else {
-				globalQuota.releaseKey(key.Index, visionModel)
+	for _, pref := range candidates {
+		maxTries := 1
+		if pref == visionImageModel {
+			maxTries = len(keyPool)
+			if maxTries > 2 {
+				maxTries = 2
 			}
-			lastErr = errMsg
-			continue
 		}
-		caption := extractVisionText(respBytes)
-		if caption != "" {
-			return sanitizeAITics(caption), nil
+		for i := 0; i < maxTries; i++ {
+			var key NamedAPIKey
+			var model string
+			var ok bool
+			if pref == visionImageModel {
+				key, ok = ReserveModelSlot(keyPool, pref)
+				model = pref
+			} else {
+				key, model, ok = ReserveSlot(keyPool, pref)
+			}
+			if !ok {
+				if lastErr == nil {
+					lastErr = fmt.Errorf("aucun slot %s disponible pour la vision", pref)
+				}
+				break
+			}
+			endpoint := fmt.Sprintf("%s/models/%s:generateContent?key=%s", geminiRESTBase, url.PathEscape(model), url.QueryEscape(key.Key))
+			cCtx, cCancel := context.WithTimeout(ctx, callTimeout)
+			globalQuota.limiterForKey(key.Index, model).Wait()
+			hReq, rErr := http.NewRequestWithContext(cCtx, http.MethodPost, endpoint, bytes.NewReader(payload))
+			if rErr != nil {
+				cCancel()
+				globalQuota.releaseKey(key.Index, model)
+				lastErr = rErr
+				continue
+			}
+			hReq.Header.Set("Content-Type", "application/json")
+			hResp, doErr := geminiHTTPClient.Do(hReq)
+			cCancel()
+			if doErr != nil {
+				globalQuota.releaseKey(key.Index, model)
+				lastErr = doErr
+				continue
+			}
+			respBytes, _ := io.ReadAll(io.LimitReader(hResp.Body, 256<<10))
+			_ = hResp.Body.Close()
+			if hResp.StatusCode != http.StatusOK {
+				errMsg := fmt.Errorf("vision %s HTTP %d: %s", model, hResp.StatusCode, truncateRunes(string(respBytes), 180))
+				if isDailyQuotaError(errMsg) || isTransientQuotaOrUnavailableError(errMsg) {
+					globalQuota.recordSlotFailure(key.Index, model, errMsg)
+				} else {
+					globalQuota.releaseKey(key.Index, model)
+				}
+				lastErr = errMsg
+				continue
+			}
+			caption := extractVisionText(respBytes)
+			if caption != "" {
+				return sanitizeAITics(caption), nil
+			}
+			globalQuota.releaseKey(key.Index, model)
+			lastErr = fmt.Errorf("réponse vision %s vide", model)
 		}
-		globalQuota.releaseKey(key.Index, visionModel)
-		lastErr = fmt.Errorf("réponse vision vide")
+	}
+	if lastErr == nil {
+		lastErr = fmt.Errorf("aucun slot disponible pour l'analyse visuelle")
 	}
 	return "", lastErr
 }

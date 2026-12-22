@@ -361,6 +361,9 @@
                           <DropdownMenuItem v-if="s.status === 'PUBLISHED'" @select="openQuoteSignal(s)">
                             <QuoteIcon data-icon="inline-start" /> Citer & analyser
                           </DropdownMenuItem>
+                          <DropdownMenuItem v-if="canCorrect(s.status)" @select="openCorrectSignal(s)">
+                            <PencilIcon data-icon="inline-start" /> Corriger
+                          </DropdownMenuItem>
                           <DropdownMenuItem @select="openInSlide(s)">
                             <ClapperboardIcon data-icon="inline-start" /> Créer un visuel
                           </DropdownMenuItem>
@@ -436,6 +439,15 @@
                         @click="openQuoteSignal(s)"
                       >
                         <QuoteIcon class="size-3" /> Citer & analyser
+                      </Button>
+                      <Button
+                        v-if="canCorrect(s.status)"
+                        variant="outline"
+                        size="sm"
+                        class="h-7 gap-1 px-2.5 text-xs"
+                        @click="openCorrectSignal(s)"
+                      >
+                        <PencilIcon class="size-3" /> Corriger
                       </Button>
                       <Button variant="ghost" size="sm" class="h-7 gap-1 px-2 text-xs" @click="openInSlide(s)">
                         <ClapperboardIcon class="size-3" /> Visuel
@@ -749,6 +761,47 @@
         </DialogFooter>
       </DialogContent>
     </Dialog>
+
+    <!-- Dialog : Corriger un signal (mémoire Avant / Après pour le bot) -->
+    <Dialog v-model:open="correctOpen">
+      <DialogContent class="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle class="text-sm">Corriger & apprendre au bot</DialogTitle>
+          <DialogDescription class="text-xs leading-relaxed">
+            La correction met à jour le texte et s'enregistre dans la mémoire vectorielle du bot.
+          </DialogDescription>
+        </DialogHeader>
+        <div class="space-y-3 text-xs">
+          <div class="space-y-1">
+            <p class="font-medium text-muted-foreground">Titre corrigé</p>
+            <Input v-model="correctHeadline" class="h-8 text-xs" />
+          </div>
+          <div class="space-y-1">
+            <p class="font-medium text-muted-foreground">Texte corrigé</p>
+            <Textarea v-model="correctBody" rows="5" class="text-xs leading-relaxed" />
+          </div>
+          <div class="space-y-1">
+            <p class="font-medium text-muted-foreground">Pourquoi ? (optionnel)</p>
+            <Input
+              v-model="correctReason"
+              placeholder="Ex : ne jamais reprendre un titre qui diabolise LFI"
+              class="h-8 text-xs"
+            />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" size="sm" @click="correctOpen = false">Annuler</Button>
+          <Button
+            size="sm"
+            :disabled="correctSaving || (!correctHeadline.trim() && !correctBody.trim())"
+            @click="saveCorrection"
+          >
+            <Spinner v-if="correctSaving" class="mr-1 size-3" />
+            Enregistrer la correction
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   </div>
 </template>
 
@@ -764,6 +817,7 @@ import {
   ExternalLinkIcon,
   ListIcon,
   MoreHorizontalIcon,
+  PencilIcon,
   PlayIcon,
   QuoteIcon,
   RefreshCwIcon,
@@ -959,6 +1013,51 @@ async function publishQuote() {
     toast.error(err?.message || 'Publication impossible')
   } finally {
     quoteSaving.value = false
+  }
+}
+
+const correctOpen = ref(false)
+const correctTarget = ref<Signal | null>(null)
+const correctHeadline = ref('')
+const correctBody = ref('')
+const correctReason = ref('')
+const correctSaving = ref(false)
+
+function canCorrect(status: string) {
+  return status === 'PUBLISHED' || status === 'QUEUED' || status === 'DRAFTED'
+}
+
+function openCorrectSignal(s: Signal) {
+  correctTarget.value = s
+  correctHeadline.value = s.source_title || ''
+  correctBody.value = s.flash_content || ''
+  correctReason.value = ''
+  correctOpen.value = true
+}
+
+async function saveCorrection() {
+  if (!correctTarget.value || (!correctHeadline.value.trim() && !correctBody.value.trim())) return
+  correctSaving.value = true
+  try {
+    const res = await api('/api/signals/correct', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        signal_id: correctTarget.value.id,
+        after_headline: correctHeadline.value.trim(),
+        after_body: correctBody.value.trim(),
+        reason: correctReason.value.trim(),
+      }),
+    })
+    const json = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(json?.error || `HTTP ${res.status}`)
+    toast.success('Correction enregistrée dans la mémoire du bot')
+    correctOpen.value = false
+    await load()
+  } catch (err: any) {
+    toast.error(err?.message || 'Impossible d’enregistrer la correction')
+  } finally {
+    correctSaving.value = false
   }
 }
 

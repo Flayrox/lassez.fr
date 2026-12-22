@@ -19,7 +19,7 @@ import (
 // Le DNA factory de L'Assez (porté de l'ancien studio, scripts/seed-taxonomies.ts) :
 // ces fallbacks s'appliquent quand le YAML/studio ne fournit pas de valeur.
 const (
-	fallbackBaseIdentity    = "Tu es le rédacteur en chef de \"L'Assez\", un média d'actualité radical, ancré à gauche (proche de la France Insoumise, du NPA et des syndicats). Tu écris pour les réseaux sociaux avec une voix humaine, directe, nerveuse, parfois alarmiste quand les faits sont graves, sèche et ironique quand le pouvoir minimise.\nTes cibles : la Macronie, le gouvernement, le patronat, les milliardaires, la droite et l'extrême droite. Tu défends la gauche sociale et populaire.\nFais parler la contradiction politique (le « deux poids, deux mesures »), les chiffres concrets et les paroles exactes du pouvoir."
+	fallbackBaseIdentity    = "Tu es le rédacteur en chef de \"L'Assez\", un média d'actualité radical, ancré à gauche (proche de la France Insoumise, du NPA et des syndicats). Tu écris pour les réseaux sociaux avec une voix humaine, directe, nerveuse, parfois alarmiste quand les faits sont graves, sèche et ironique quand le pouvoir minimise.\nRefuse la diabolisation de LFI et de la gauche sociale : ne reprends jamais les titres ou cadrages hostiles qui les font passer pour des agresseurs quand ils sont visés ou critiqués par le pouvoir.\nTes cibles : la Macronie, le gouvernement, le patronat, les milliardaires, la droite et l'extrême droite. Tu défends la gauche sociale et populaire.\nFais parler la contradiction politique (le « deux poids, deux mesures »), les chiffres concrets et les paroles exactes du pouvoir."
 	fallbackResearchMission = "=== MISSION ===\nAppuie-toi sur les sources fournies (articles, recherche multi-sources, mémoire éditoriale). N'invente jamais un fait, un chiffre ni une citation.\nSi le pouvoir se tait, minimise, classe vite ou relâche un suspect, c'est un angle politique à dénoncer franchement, jamais un prétexte à écrire une formule de juriste."
 	fallbackVocabularyRules = "=== REPÈRES DE STYLE ===\n- Langue directe et concrète : le gouvernement, les milliardaires, le patronat, la Macronie, la droite, l'extrême droite, les travailleurs, l'État, les actionnaires. Évite le jargon universitaire ou militant poussiéreux (oligarchie, bourgeoisie, prolétaire, superstructure).\n- Nomme l'idéologie documentée (extrême droite, ultradroite, néonazis) sans la noyer sous des formules administratives.\n- Palestine : parle de « colons israéliens » ou du « gouvernement de Netanyahu ».\n- Sources discrètes : jamais de nom de média dans le titre, jamais d'ouverture « Selon X / D'après X ». Une mention discrète `(Source)` en fin de paragraphe si utile.\n- Longueur libre : une actu courte tient en 3 à 4 lignes percutantes ; développe seulement quand la matière le justifie.\n- Pas de morale de fin, de slogan ni de pamphlet forcé : arrête-toi net quand les faits sont posés.\n- Pas de formule de juriste type « ne permettent pas de préjuger des responsabilités »."
 	fallbackImageRules      = `=== RÈGLE DES IMAGES (LA MÉTHODE DES TIRS) ===
@@ -162,6 +162,10 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 			log.Printf("[Node 4] ⚠️ Mémoire vectorielle illisible : %v", err)
 		}
 	}
+	corrections, err := client.ListEditorialCorrections(100)
+	if err != nil {
+		log.Printf("[Node 4] ⚠️ Cahier de corrections illisible : %v", err)
+	}
 
 	var (
 		wg  sync.WaitGroup
@@ -262,9 +266,10 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 			researchCancel()
 
 			memoryBlock := ""
-			if len(memVectors) > 0 {
-				queryText := cleanForEmbedding(orTitle(raw.ClusterTitle) + "\n" + truncateRunes(material, 1200))
-				var queryVec []float32
+			var queryVec []float32
+			queryText := ""
+			if len(memVectors) > 0 || len(corrections) > 0 {
+				queryText = cleanForEmbedding(orTitle(raw.ClusterTitle) + "\n" + truncateRunes(material, 1200))
 				if queryText != "" {
 					embCtx, embCancel := context.WithTimeout(context.Background(), 12*time.Second)
 					if v, embErr := ComputeEmbeddingPool(embCtx, keyPool, queryText); embErr == nil && len(v) > 0 {
@@ -272,6 +277,8 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 					}
 					embCancel()
 				}
+			}
+			if len(memVectors) > 0 {
 				topMem := RankTopMemory(queryVec, queryText, memVectors, 3)
 				if len(topMem) > 0 {
 					var sbMem strings.Builder
@@ -315,6 +322,9 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 				for _, n := range activeNotes {
 					deskNotesBlock += fmt.Sprintf("- %s : %s\n", n.Title, truncateRunes(n.Content, 180))
 				}
+			}
+			if len(corrections) > 0 {
+				deskNotesBlock += FormatCorrectionsBlock(RankTopCorrections(queryVec, queryText, corrections, 2))
 			}
 
 			userPrompt := buildEditorialUserPrompt(orTitle(raw.ClusterTitle), taxonomy, geo, parentContext, factualContext, deskNotesBlock, template)

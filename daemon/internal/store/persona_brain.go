@@ -63,6 +63,20 @@ type WatchTask struct {
 	ExpiresAt    string `json:"expires_at"`
 }
 
+// EditorialCorrection représente une correction humaine « Avant / Après »
+// utilisée en RAG léger (Top-2 par similarité) pour que le bot apprenne de ses erreurs.
+type EditorialCorrection struct {
+	ID             int64  `json:"id"`
+	SignalID       int64  `json:"signal_id"`
+	BeforeHeadline string `json:"before_headline"`
+	AfterHeadline  string `json:"after_headline"`
+	BeforeBody     string `json:"before_body"`
+	AfterBody      string `json:"after_body"`
+	Reason         string `json:"reason"`
+	Embedding      []byte `json:"-"`
+	CreatedAt      string `json:"created_at"`
+}
+
 var defaultSeedActors = []Actor{
 	{Handle: "xnaowb", DisplayName: "Fondateur L'Assez", Role: "boussole", Camp: "gauche_sociale", Notes: "Compte personnel de référence éditoriale"},
 	{Handle: "alertesinfos", DisplayName: "AlertesInfos", Role: "breaking", Camp: "independant", Notes: "Compte breaking viral à suivre pour le rythme et la réactivité"},
@@ -136,6 +150,18 @@ func (c *Client) initPersonaBrainSchema() error {
 			expires_at TEXT DEFAULT ''
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_watch_tasks_status ON daemon_watch_tasks(status, priority DESC, id DESC)`,
+		`CREATE TABLE IF NOT EXISTS daemon_editorial_corrections (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			signal_id INTEGER NOT NULL DEFAULT 0,
+			before_headline TEXT DEFAULT '',
+			after_headline TEXT NOT NULL,
+			before_body TEXT DEFAULT '',
+			after_body TEXT DEFAULT '',
+			reason TEXT DEFAULT '',
+			embedding BLOB,
+			created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_editorial_corrections_created ON daemon_editorial_corrections(id DESC)`,
 	}
 	for _, s := range stmts {
 		if _, err := c.db.Exec(s); err != nil {
@@ -440,5 +466,65 @@ func (c *Client) UpdateWatchTask(id int64, status, findings string) error {
 
 func (c *Client) DeleteWatchTask(id int64) error {
 	_, err := c.db.Exec(`DELETE FROM daemon_watch_tasks WHERE id = ?`, id)
+	return err
+}
+
+// InsertEditorialCorrection enregistre une correction humaine « Avant / Après ».
+func (c *Client) InsertEditorialCorrection(ec EditorialCorrection) (int64, error) {
+	var emb any
+	if len(ec.Embedding) > 0 {
+		emb = ec.Embedding
+	}
+	res, err := c.db.Exec(
+		`INSERT INTO daemon_editorial_corrections
+		 (signal_id, before_headline, after_headline, before_body, after_body, reason, embedding)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		ec.SignalID,
+		strings.TrimSpace(ec.BeforeHeadline),
+		strings.TrimSpace(ec.AfterHeadline),
+		strings.TrimSpace(ec.BeforeBody),
+		strings.TrimSpace(ec.AfterBody),
+		strings.TrimSpace(ec.Reason),
+		emb,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+// ListEditorialCorrections retourne les dernières corrections humaines.
+func (c *Client) ListEditorialCorrections(limit int) ([]EditorialCorrection, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	rows, err := c.db.Query(
+		`SELECT id, signal_id, COALESCE(before_headline,''), COALESCE(after_headline,''),
+		        COALESCE(before_body,''), COALESCE(after_body,''), COALESCE(reason,''),
+		        embedding, COALESCE(created_at,'')
+		 FROM daemon_editorial_corrections
+		 ORDER BY id DESC LIMIT ?`, limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []EditorialCorrection{}
+	for rows.Next() {
+		var ec EditorialCorrection
+		if err := rows.Scan(
+			&ec.ID, &ec.SignalID, &ec.BeforeHeadline, &ec.AfterHeadline,
+			&ec.BeforeBody, &ec.AfterBody, &ec.Reason, &ec.Embedding, &ec.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		out = append(out, ec)
+	}
+	return out, rows.Err()
+}
+
+// DeleteEditorialCorrection supprime une correction du cahier.
+func (c *Client) DeleteEditorialCorrection(id int64) error {
+	_, err := c.db.Exec(`DELETE FROM daemon_editorial_corrections WHERE id = ?`, id)
 	return err
 }

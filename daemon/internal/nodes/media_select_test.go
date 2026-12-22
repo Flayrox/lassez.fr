@@ -16,6 +16,8 @@ func TestIsCleanCandidateImageURL(t *testing.T) {
 		{"https://example.com/logo/brand.png", false},
 		{"https://example.com/icon.svg", false},
 		{"https://www.instagram.com/p/abc/media.jpg", false},
+		{"https://www.valeursactuelles.com/assets/uploads/2026/01/photo.jpg", false},
+		{"https://www.cnews.fr/sites/default/files/photo.jpg", false},
 	}
 	for _, tc := range cases {
 		if got := isCleanCandidateImageURL(tc.url); got != tc.want {

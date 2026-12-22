@@ -528,3 +528,12 @@ func (c *Client) DeleteEditorialCorrection(id int64) error {
 	_, err := c.db.Exec(`DELETE FROM daemon_editorial_corrections WHERE id = ?`, id)
 	return err
 }
+
+// UpdateEditorialCorrectionEmbedding met à jour le vecteur d'une correction déjà enregistrée.
+func (c *Client) UpdateEditorialCorrectionEmbedding(id int64, emb []byte) error {
+	if len(emb) == 0 {
+		return nil
+	}
+	_, err := c.db.Exec(`UPDATE daemon_editorial_corrections SET embedding = ? WHERE id = ?`, emb, id)
+	return err
+}

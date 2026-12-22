@@ -144,8 +144,41 @@ func handleButtonAction(client *store.Client, action, signalID string) (buttonRe
 	return buttonResult{}, fmt.Errorf("action inconnue: %s", action)
 }
 
-// handleFeedbackModalSubmit enregistre un retour rédactionnel libre (et un nouveau titre optionnel)
-// dans daemon_editorial_corrections avec embedding non bloquant.
+func buildFeedbackModal(signalID string) *discordgo.InteractionResponseData {
+	return &discordgo.InteractionResponseData{
+		CustomID: "note_submit:" + signalID,
+		Title:    "Retour #" + signalID,
+		Components: []discordgo.MessageComponent{
+			discordgo.ActionsRow{
+				Components: []discordgo.MessageComponent{
+					discordgo.TextInput{
+						CustomID:    "reason",
+						Label:       "Ton retour (ton, angle, image)",
+						Style:       discordgo.TextInputParagraph,
+						Placeholder: "Ex : cadrage trop neutre / image hors-sujet / titre hostile",
+						Required:    true,
+						MaxLength:   600,
+					},
+				},
+			},
+			discordgo.ActionsRow{
+				Components: []discordgo.MessageComponent{
+					discordgo.TextInput{
+						CustomID:    "after_headline",
+						Label:       "Nouveau titre (optionnel)",
+						Style:       discordgo.TextInputShort,
+						Placeholder: "Laisse vide si tu ne changes pas le titre",
+						Required:    false,
+						MaxLength:   220,
+					},
+				},
+			},
+		},
+	}
+}
+
+// handleFeedbackModalSubmit enregistre immédiatement un retour rédactionnel libre
+// (et un nouveau titre optionnel) en SQLite sans bloquer le timeout de 3s de Discord.
 func handleFeedbackModalSubmit(ctx context.Context, client *store.Client, resolver *config.Resolver, signalID, reason, afterHeadline string) (int64, error) {
 	reason = strings.TrimSpace(reason)
 	afterHeadline = strings.TrimSpace(afterHeadline)
@@ -179,29 +212,36 @@ func handleFeedbackModalSubmit(ctx context.Context, client *store.Client, resolv
 		}
 	}
 
-	var embBlob []byte
-	if resolver != nil {
-		if keyPool := nodes.GeminiAPIKeyPool(resolver, "editor"); len(keyPool) > 0 {
-			embedText := strings.TrimSpace(beforeHeadline + "\n" + finalHeadline + "\n" + reason)
-			if embedText != "" {
-				embCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
-				if vec, embErr := nodes.ComputeEmbeddingPool(embCtx, keyPool, embedText); embErr == nil && len(vec) > 0 {
-					embBlob = nodes.EncodeFloat32(vec)
-				}
-				cancel()
-			}
-		}
-	}
-
-	return client.InsertEditorialCorrection(store.EditorialCorrection{
+	id, err := client.InsertEditorialCorrection(store.EditorialCorrection{
 		SignalID:       sig.ID.Number(),
 		BeforeHeadline: beforeHeadline,
 		AfterHeadline:  finalHeadline,
 		BeforeBody:     beforeBody,
 		AfterBody:      beforeBody,
 		Reason:         reason,
-		Embedding:      embBlob,
 	})
+	if err != nil {
+		return 0, err
+	}
+	// Embedding asynchrone pour que l'ACK Discord parte toujours en < 50 ms.
+	if resolver != nil {
+		go func(corrID int64, bh, fh, rsn string) {
+			keyPool := nodes.GeminiAPIKeyPool(resolver, "editor")
+			if len(keyPool) == 0 {
+				return
+			}
+			embedText := strings.TrimSpace(bh + "\n" + fh + "\n" + rsn)
+			if embedText == "" {
+				return
+			}
+			embCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			defer cancel()
+			if vec, embErr := nodes.ComputeEmbeddingPool(embCtx, keyPool, embedText); embErr == nil && len(vec) > 0 {
+				_ = client.UpdateEditorialCorrectionEmbedding(corrID, nodes.EncodeFloat32(vec))
+			}
+		}(id, beforeHeadline, finalHeadline, reason)
+	}
+	return id, nil
 }
 
 func extractModalField(data discordgo.ModalSubmitInteractionData, customID string) string {
@@ -251,36 +291,7 @@ func Start(ctx context.Context, token string, client *store.Client, resolver *co
 			if action == "note_open" {
 				if err := s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 					Type: discordgo.InteractionResponseModal,
-					Data: &discordgo.InteractionResponseData{
-						CustomID: "note_submit:" + signalID,
-						Title:    "Retour / Corriger le signal #" + signalID,
-						Components: []discordgo.MessageComponent{
-							discordgo.ActionsRow{
-								Components: []discordgo.MessageComponent{
-									discordgo.TextInput{
-										CustomID:    "reason",
-										Label:       "Ton retour (ton, angle, image, erreur à éviter)",
-										Style:       discordgo.TextInputParagraph,
-										Placeholder: "Ex : cadrage trop neutre / image hors-sujet / ne pas reprendre le titre hostile",
-										Required:    true,
-										MaxLength:   600,
-									},
-								},
-							},
-							discordgo.ActionsRow{
-								Components: []discordgo.MessageComponent{
-									discordgo.TextInput{
-										CustomID:    "after_headline",
-										Label:       "Nouveau titre (optionnel)",
-										Style:       discordgo.TextInputShort,
-										Placeholder: "Laisse vide si tu ne changes pas le titre",
-										Required:    false,
-										MaxLength:   220,
-									},
-								},
-							},
-						},
-					},
+					Data: buildFeedbackModal(signalID),
 				}); err != nil {
 					log.Printf("[DiscordBot] ⚠️ Ouverture modale: %v", err)
 				}

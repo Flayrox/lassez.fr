@@ -44,6 +44,12 @@ var (
 		"123rf", "dreamstime", "depositphotos", "abacapress", "sipa.com", "afpforum",
 		"stockcake", "vecteezy", "freepik",
 	}
+
+	// Domaines médias en quarantaine (extrême droite / désinformation) exclus aussi pour les photos.
+	quarantinedImageHosts = []string{
+		"valeursactuelles.com", "cnews.fr", "lejdd.fr", "bvoltaire.fr",
+		"fdesouche.com", "frontieresmedia.fr", "europe1.fr",
+	}
 )
 
 // isCleanCandidateImageURL rejette watermarks, SVG/ICO, logos évidents et domaines bannis.
@@ -63,6 +69,11 @@ func isCleanCandidateImageURL(raw string) bool {
 	host := strings.ToLower(parsed.Hostname())
 	for _, b := range bannedDomains {
 		if host == b || strings.HasSuffix(host, "."+b) {
+			return false
+		}
+	}
+	for _, q := range quarantinedImageHosts {
+		if host == q || strings.HasSuffix(host, "."+q) {
 			return false
 		}
 	}
@@ -192,9 +203,11 @@ func collectMediaCandidates(ctx context.Context, client *http.Client, queries []
 		cands = append(cands, u)
 	}
 
-	// 1. Médias directs du Radar (@AlertesInfos / @ImpactMediaFR uniquement)
+	// 1. Clips vidéo .mp4 directs du Radar uniquement (pas de photos statiques copiées de comptes Twitter).
 	for _, u := range radarMediaURLs {
-		add(u)
+		if isVideoMediaURL(u) {
+			add(u)
+		}
 	}
 
 	// 2. og:image de l'article source
@@ -206,41 +219,47 @@ func collectMediaCandidates(ctx context.Context, client *http.Client, queries []
 		}
 	}
 
-	// 3. Wikimedia Commons (portraits politiques, lieux officiels, zéro watermark)
-	for _, q := range queries {
-		if len(cands) >= mediaSelectMaxCands {
+	// 3. Bing Images (vraies photos d'actualité / presse) sur queries[0] puis queries[1]
+	for i, q := range queries {
+		if i >= 2 || len(cands) >= mediaSelectMaxCands {
 			break
 		}
 		q = strings.TrimSpace(q)
 		if q == "" {
 			continue
 		}
-		wikiURL := "https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrlimit=6&prop=imageinfo&iiprop=url|size|mime&iiurlwidth=1200&format=json&gsrsearch=" + url.QueryEscape(q)
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, wikiURL, nil)
-		if err != nil {
-			continue
-		}
-		req.Header.Set("User-Agent", "LAssezBot/2.0 (+https://lassez.fr)")
-		resp, err := client.Do(req)
-		if err != nil {
-			continue
-		}
-		data, _ := io.ReadAll(io.LimitReader(resp.Body, 512<<10))
-		_ = resp.Body.Close()
-		if resp.StatusCode == http.StatusOK {
-			for _, u := range parseWikimediaImageURLs(data, mediaSelectMaxCands-len(cands)) {
+		bingURL := "https://www.bing.com/images/search?q=" + url.QueryEscape(q) + "&form=HDRSC2&first=1"
+		if body, err := fetchSmallHTML(ctx, client, bingURL); err == nil {
+			for _, u := range parseBingImageURLs(body, mediaSelectMaxCands-len(cands)) {
 				add(u)
 			}
 		}
 	}
 
-	// 4. Bing Images en complément pour atteindre 4 candidates variées
-	if len(cands) < mediaSelectMaxCands && len(queries) > 0 {
-		q := strings.TrimSpace(queries[0])
-		if q != "" {
-			bingURL := "https://www.bing.com/images/search?q=" + url.QueryEscape(q) + "&form=HDRSC2&first=1"
-			if body, err := fetchSmallHTML(ctx, client, bingURL); err == nil {
-				for _, u := range parseBingImageURLs(body, mediaSelectMaxCands-len(cands)) {
+	// 4. Wikimedia Commons en dernier recours uniquement si moins de 2 candidates trouvées.
+	if len(cands) < 2 {
+		for _, q := range queries {
+			if len(cands) >= mediaSelectMaxCands {
+				break
+			}
+			q = strings.TrimSpace(q)
+			if q == "" {
+				continue
+			}
+			wikiURL := "https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrlimit=6&prop=imageinfo&iiprop=url|size|mime&iiurlwidth=1200&format=json&gsrsearch=" + url.QueryEscape(q)
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, wikiURL, nil)
+			if err != nil {
+				continue
+			}
+			req.Header.Set("User-Agent", "LAssezBot/2.0 (+https://lassez.fr)")
+			resp, err := client.Do(req)
+			if err != nil {
+				continue
+			}
+			data, _ := io.ReadAll(io.LimitReader(resp.Body, 512<<10))
+			_ = resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				for _, u := range parseWikimediaImageURLs(data, mediaSelectMaxCands-len(cands)) {
 					add(u)
 				}
 			}

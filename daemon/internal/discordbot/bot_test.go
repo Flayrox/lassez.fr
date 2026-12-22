@@ -7,7 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
+	"github.com/bwmarrin/discordgo"
 	"github.com/Flayrox/lassez.fr/daemon/internal/store"
 )
 
@@ -110,4 +112,25 @@ func TestHandleButtonActionsAndModalSubmit(t *testing.T) {
 func jsonInt(v int64) string {
 	b, _ := json.Marshal(v)
 	return string(b)
+}
+
+func TestBuildFeedbackModalDiscordLimits(t *testing.T) {
+	data := buildFeedbackModal("351")
+	if utf8.RuneCountInString(data.Title) < 1 || utf8.RuneCountInString(data.Title) > 45 {
+		t.Fatalf("modal title exceeds Discord 45-char limit (%d): %q", utf8.RuneCountInString(data.Title), data.Title)
+	}
+	for _, comp := range data.Components {
+		row, ok := comp.(discordgo.ActionsRow)
+		if !ok {
+			continue
+		}
+		for _, inner := range row.Components {
+			if ti, ok := inner.(discordgo.TextInput); ok {
+				n := utf8.RuneCountInString(ti.Label)
+				if n < 1 || n > 45 {
+					t.Fatalf("TextInput %q label exceeds Discord 45-char limit (%d): %q", ti.CustomID, n, ti.Label)
+				}
+			}
+		}
+	}
 }

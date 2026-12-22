@@ -25,6 +25,8 @@ type LiveFeedItem struct {
 	SourceCount int      `json:"sourceCount"`
 	PublishedAt string   `json:"publishedAt"`
 	Status      string   `json:"status"`
+	ParentID    string   `json:"parentId,omitempty"`
+	ParentTitle string   `json:"parentTitle,omitempty"`
 }
 
 func isValidPublicImageURL(raw string) bool {
@@ -145,6 +147,11 @@ func toLiveFeedItem(sig store.Signal) (LiveFeedItem, bool) {
 		sourceCount = 1
 	}
 
+	parentIDStr := ""
+	if sig.ParentSignalID != nil && *sig.ParentSignalID > 0 {
+		parentIDStr = strconv.FormatInt(*sig.ParentSignalID, 10)
+	}
+
 	return LiveFeedItem{
 		ID:          string(sig.ID),
 		Headline:    headline,
@@ -156,6 +163,7 @@ func toLiveFeedItem(sig store.Signal) (LiveFeedItem, bool) {
 		SourceCount: sourceCount,
 		PublishedAt: formatPublishedAt(sig.CreatedAt),
 		Status:      strings.ToUpper(strings.TrimSpace(sig.Status)),
+		ParentID:    parentIDStr,
 	}, true
 }
 
@@ -216,7 +224,7 @@ func (srv *Server) getLiveFeed(w http.ResponseWriter, r *http.Request) {
 		sortMode = "recent"
 	}
 	typeFilter := strings.ToUpper(strings.TrimSpace(q.Get("type")))
-	if typeFilter != "ALERTE" && typeFilter != "FLASH" {
+	if typeFilter != "ALERTE" && typeFilter != "FLASH" && typeFilter != "ANALYSE" {
 		typeFilter = ""
 	}
 	days := 14
@@ -287,11 +295,23 @@ func (srv *Server) getLiveFeed(w http.ResponseWriter, r *http.Request) {
 		return candidates[i].sig.CreatedAt > candidates[j].sig.CreatedAt
 	})
 
+	titleByID := make(map[string]string, len(candidates))
+	for _, c := range candidates {
+		titleByID[c.item.ID] = c.item.Headline
+	}
 	for _, c := range candidates {
 		if len(items) >= limit {
 			break
 		}
-		items = append(items, c.item)
+		it := c.item
+		if it.ParentID != "" {
+			if pt, ok := titleByID[it.ParentID]; ok {
+				it.ParentTitle = pt
+			} else if parentSig, pErr := srv.Client.GetSignal(store.ID(it.ParentID)); pErr == nil && parentSig != nil {
+				it.ParentTitle, _ = extractSignalHeadlineAndBody(parentSig)
+			}
+		}
+		items = append(items, it)
 	}
 
 	w.Header().Set("Cache-Control", "public, max-age=15")

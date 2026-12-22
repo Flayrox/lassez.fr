@@ -10,6 +10,8 @@ export interface LiveFeedItem {
   sourceCount: number;
   sourceName?: string;
   url?: string;
+  parentId?: string;
+  parentTitle?: string;
 }
 
 const REQUEST_TIMEOUT_MS = 2500;
@@ -174,6 +176,15 @@ function normalizeLiveItem(raw: unknown, index: number): LiveFeedItem | null {
 
   const url = isSafeHttpUrl(row.url ?? row.link ?? row.sourceUrl ?? row.source_url);
   const id = String(row.id ?? row.signal_id ?? row.slug ?? `signal-${index}`);
+  const rawParentId = row.parentId ?? row.parent_id ?? row.parent_signal_id;
+  const parentId =
+    rawParentId !== undefined && rawParentId !== null && String(rawParentId).trim() !== ''
+      ? String(rawParentId).trim()
+      : undefined;
+  const parentTitle =
+    typeof row.parentTitle === 'string' && row.parentTitle.trim()
+      ? cleanWireTitle(row.parentTitle)
+      : undefined;
 
   return {
     id,
@@ -184,12 +195,14 @@ function normalizeLiveItem(raw: unknown, index: number): LiveFeedItem | null {
     sourceCount,
     sourceName,
     url,
+    parentId,
+    parentTitle,
   };
 }
 
 export interface LiveFeedOptions {
   sort?: 'recent' | 'important';
-  type?: 'all' | 'alerte' | 'flash';
+  type?: 'all' | 'alerte' | 'flash' | 'analyse';
   days?: 7 | 14 | 30;
 }
 
@@ -201,7 +214,7 @@ export async function getLiveFeed(limit = 6, opts: LiveFeedOptions = {}): Promis
     params.set('sort', 'important');
     if (opts.days) params.set('days', String(opts.days));
   }
-  if (opts.type === 'alerte' || opts.type === 'flash') {
+  if (opts.type === 'alerte' || opts.type === 'flash' || opts.type === 'analyse') {
     params.set('type', opts.type);
   }
   const endpoint = `${baseUrl}/api/site/live-feed?${params.toString()}`;

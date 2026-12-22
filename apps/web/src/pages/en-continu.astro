@@ -10,8 +10,14 @@ const rawTri = Astro.url.searchParams.get('tri')?.toLowerCase();
 const sortMode: 'recent' | 'important' = rawTri === 'important' ? 'important' : 'recent';
 
 const rawType = Astro.url.searchParams.get('type')?.toLowerCase();
-const typeFilter: 'all' | 'alerte' | 'flash' =
-  rawType === 'alerte' ? 'alerte' : rawType === 'flash' ? 'flash' : 'all';
+const typeFilter: 'all' | 'alerte' | 'flash' | 'analyse' =
+  rawType === 'alerte'
+    ? 'alerte'
+    : rawType === 'flash'
+      ? 'flash'
+      : rawType === 'analyse'
+        ? 'analyse'
+        : 'all';
 
 const liveItems = await getLiveFeed(30, {
   sort: sortMode,
@@ -19,7 +25,7 @@ const liveItems = await getLiveFeed(30, {
   days: sortMode === 'important' ? 14 : undefined,
 });
 
-function buildWireHref(nextTri: 'recent' | 'important', nextType: 'all' | 'alerte' | 'flash'): string {
+function buildWireHref(nextTri: 'recent' | 'important', nextType: 'all' | 'alerte' | 'flash' | 'analyse'): string {
   const params = new URLSearchParams();
   if (nextTri === 'important') params.set('tri', 'important');
   if (nextType !== 'all') params.set('type', nextType);
@@ -102,6 +108,13 @@ const pageLd = {
           >
             Flash
           </a>
+          <a
+            href={buildWireHref(sortMode, 'analyse')}
+            aria-current={typeFilter === 'analyse' ? 'page' : undefined}
+            class="lassez-filter-tab"
+          >
+            Analyses
+          </a>
         </div>
       </nav>
     </header>
@@ -134,6 +147,16 @@ const pageLd = {
               </div>
 
               <div class="md:col-span-9 space-y-2">
+                {item.parentId && (
+                  <p class="text-xs text-[#45454B]">
+                    <a
+                      href={`#${item.parentId}`}
+                      class="hover:underline underline-offset-4 lassez-focus"
+                    >
+                      En réponse à : {item.parentTitle || 'la dépêche'}
+                    </a>
+                  </p>
+                )}
                 <h2 class="font-display font-bold text-xl sm:text-2xl leading-snug tracking-[-0.02em] text-[#0B0B0D]">
                   {item.title}
                 </h2>

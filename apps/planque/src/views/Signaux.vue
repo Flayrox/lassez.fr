@@ -358,6 +358,9 @@
                           <DropdownMenuItem v-if="s.status !== 'PUBLISHED'" @select="openScheduleSignal(s)">
                             <ClockIcon data-icon="inline-start" /> Programmer…
                           </DropdownMenuItem>
+                          <DropdownMenuItem v-if="s.status === 'PUBLISHED'" @select="openQuoteSignal(s)">
+                            <QuoteIcon data-icon="inline-start" /> Citer & analyser
+                          </DropdownMenuItem>
                           <DropdownMenuItem @select="openInSlide(s)">
                             <ClapperboardIcon data-icon="inline-start" /> Créer un visuel
                           </DropdownMenuItem>
@@ -424,6 +427,15 @@
                       </Button>
                       <Button v-if="canReject(s.status)" variant="outline" size="sm" class="h-7 gap-1 px-2.5 text-xs hover:text-destructive" @click="bulk([s.id], 'REJECTED')">
                         <XIcon class="size-3" /> Rejeter
+                      </Button>
+                      <Button
+                        v-if="s.status === 'PUBLISHED'"
+                        variant="outline"
+                        size="sm"
+                        class="h-7 gap-1 px-2.5 text-xs"
+                        @click="openQuoteSignal(s)"
+                      >
+                        <QuoteIcon class="size-3" /> Citer & analyser
                       </Button>
                       <Button variant="ghost" size="sm" class="h-7 gap-1 px-2 text-xs" @click="openInSlide(s)">
                         <ClapperboardIcon class="size-3" /> Visuel
@@ -680,6 +692,63 @@
         </DialogFooter>
       </DialogContent>
     </Dialog>
+
+    <!-- Dialog manuel : Citer & analyser (Quote-Analyse lié au signal parent) -->
+    <Dialog v-model:open="quoteOpen">
+      <DialogContent class="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle class="text-sm">Citer & analyser</DialogTitle>
+          <DialogDescription class="text-xs leading-relaxed">
+            {{ quoteTarget?.source_title }}
+          </DialogDescription>
+        </DialogHeader>
+        <div class="space-y-3 text-xs">
+          <div class="space-y-1.5">
+            <p class="font-medium text-muted-foreground">Angle voulu (optionnel)</p>
+            <Input
+              v-model="quoteAngle"
+              placeholder="Ex : angle Michaël Zemmour, garantie sans capital, syndrome Doliprane"
+              class="h-8 text-xs"
+            />
+          </div>
+
+          <div class="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              class="h-7 gap-1.5 px-2.5 text-xs"
+              :disabled="quoteGenerating || quoteSaving"
+              @click="generateQuote"
+            >
+              <Spinner v-if="quoteGenerating" class="size-3" />
+              {{ quoteGenerated ? 'Regénérer l’analyse' : 'Générer l’analyse' }}
+            </Button>
+          </div>
+
+          <div v-if="quoteGenerated" class="space-y-2.5 border-t border-border/60 pt-3">
+            <div class="space-y-1">
+              <p class="font-medium text-muted-foreground">Titre</p>
+              <Input v-model="quoteHeadline" class="h-8 text-xs" />
+            </div>
+            <div class="space-y-1">
+              <p class="font-medium text-muted-foreground">Analyse (modifiable avant publication)</p>
+              <Textarea v-model="quoteBody" rows="5" class="text-xs leading-relaxed" />
+            </div>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" size="sm" @click="quoteOpen = false">Annuler</Button>
+          <Button
+            size="sm"
+            :disabled="!quoteGenerated || quoteSaving || quoteGenerating || !quoteHeadline.trim() || !quoteBody.trim()"
+            @click="publishQuote"
+          >
+            <Spinner v-if="quoteSaving" class="mr-1 size-3" />
+            Publier l'analyse
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   </div>
 </template>
 
@@ -696,6 +765,7 @@ import {
   ListIcon,
   MoreHorizontalIcon,
   PlayIcon,
+  QuoteIcon,
   RefreshCwIcon,
   SearchIcon,
   Trash2Icon,
@@ -711,6 +781,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popove
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
 import { Skeleton } from '../components/ui/skeleton'
 import { Spinner } from '../components/ui/spinner'
+import { Textarea } from '../components/ui/textarea'
 import MascotLoader from '@/components/MascotLoader.vue'
 import { toast } from 'vue-sonner'
 import { useRouter } from 'vue-router'
@@ -816,6 +887,80 @@ const scheduleTargetSignal = ref<Signal | null>(null)
 const scheduleTargetPub = ref<any | null>(null)
 const scheduleDate = ref('')
 const scheduleTime = ref('08:30')
+
+const quoteOpen = ref(false)
+const quoteTarget = ref<Signal | null>(null)
+const quoteAngle = ref('')
+const quoteHeadline = ref('')
+const quoteBody = ref('')
+const quoteTags = ref<string[]>([])
+const quoteGenerated = ref(false)
+const quoteGenerating = ref(false)
+const quoteSaving = ref(false)
+
+function openQuoteSignal(s: Signal) {
+  quoteTarget.value = s
+  quoteAngle.value = ''
+  quoteHeadline.value = ''
+  quoteBody.value = ''
+  quoteTags.value = []
+  quoteGenerated.value = false
+  quoteOpen.value = true
+}
+
+async function generateQuote() {
+  if (!quoteTarget.value) return
+  quoteGenerating.value = true
+  try {
+    const res = await api('/api/signals/quote', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        parent_id: quoteTarget.value.id,
+        angle: quoteAngle.value,
+        save: false,
+      }),
+    })
+    const json = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(json?.error || `HTTP ${res.status}`)
+    quoteHeadline.value = json.headline || ''
+    quoteBody.value = json.body || ''
+    quoteTags.value = Array.isArray(json.tags) ? json.tags : []
+    quoteGenerated.value = true
+  } catch (err: any) {
+    toast.error(err?.message || 'Impossible de générer l’analyse')
+  } finally {
+    quoteGenerating.value = false
+  }
+}
+
+async function publishQuote() {
+  if (!quoteTarget.value || !quoteHeadline.value.trim() || !quoteBody.value.trim()) return
+  quoteSaving.value = true
+  try {
+    const res = await api('/api/signals/quote', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        parent_id: quoteTarget.value.id,
+        angle: quoteAngle.value,
+        save: true,
+        headline: quoteHeadline.value.trim(),
+        body: quoteBody.value.trim(),
+        tags: quoteTags.value,
+      }),
+    })
+    const json = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(json?.error || `HTTP ${res.status}`)
+    toast.success('Analyse mise en file de publication')
+    quoteOpen.value = false
+    await load()
+  } catch (err: any) {
+    toast.error(err?.message || 'Publication impossible')
+  } finally {
+    quoteSaving.value = false
+  }
+}
 
 const scheduleTargetTitle = computed(() => {
   if (scheduleTargetPub.value) return pubHeadline(scheduleTargetPub.value)

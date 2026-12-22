@@ -877,6 +877,23 @@ func (c *Client) InsertRawSignal(sig *Signal) error {
 	return err
 }
 
+// InsertChildSignal insère un signal enfant lié par parent_signal_id (ex: Quote-Analyse)
+// et retourne son ID SQLite.
+func (c *Client) InsertChildSignal(sig *Signal) (int64, error) {
+	var parentID any
+	if sig.ParentSignalID != nil && *sig.ParentSignalID > 0 {
+		parentID = *sig.ParentSignalID
+	}
+	res, err := c.db.Exec(`
+		INSERT INTO daemon_signals(raw_data, final_draft, tags, status, taxonomy, geo, image_url, parent_signal_id)
+		VALUES(?, ?, ?, ?, ?, ?, ?, ?)`,
+		string(sig.RawData), string(sig.FinalDraft), string(sig.Tags), sig.Status, sig.Taxonomy, sig.Geo, sig.ImageURL, parentID)
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
 var signalFieldCols = map[string]string{
 	"status":           "status",
 	"taxonomy":         "taxonomy",

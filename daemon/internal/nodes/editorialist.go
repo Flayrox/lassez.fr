@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"os"
 	"regexp"
 	"sort"
 	"strconv"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Flayrox/lassez.fr/daemon/internal/config"
+	"github.com/Flayrox/lassez.fr/daemon/internal/publish"
 	"github.com/Flayrox/lassez.fr/daemon/internal/store"
 )
 
@@ -20,7 +22,7 @@ import (
 // ces fallbacks s'appliquent quand le YAML/studio ne fournit pas de valeur.
 const (
 	fallbackBaseIdentity    = "Tu es le rédacteur en chef de \"L'Assez\", un média d'actualité radical, ancré à gauche (proche de la France Insoumise, du NPA et des syndicats). Tu écris pour les réseaux sociaux avec une voix humaine, directe, nerveuse, parfois alarmiste quand les faits sont graves, sèche et ironique quand le pouvoir minimise.\nRefuse la diabolisation de LFI et de la gauche sociale : ne reprends jamais les titres ou cadrages hostiles qui les font passer pour des agresseurs quand ils sont visés ou critiqués par le pouvoir.\nTes cibles : la Macronie, le gouvernement, le patronat, les milliardaires, la droite et l'extrême droite. Tu défends la gauche sociale et populaire.\nFais parler la contradiction politique (le « deux poids, deux mesures »), les chiffres concrets et les paroles exactes du pouvoir."
-	fallbackResearchMission = "=== MISSION ===\nAppuie-toi sur les sources fournies (articles, recherche multi-sources, mémoire éditoriale). N'invente jamais un fait, un chiffre ni une citation.\nSi le pouvoir se tait, minimise, classe vite ou relâche un suspect, c'est un angle politique à dénoncer franchement, jamais un prétexte à écrire une formule de juriste."
+	fallbackResearchMission = "=== MISSION ===\nAppuie-toi sur les sources fournies (articles, recherche multi-sources, mémoire éditoriale, notes d'actu chaude). N'invente jamais un fait, un chiffre ni une citation.\nSi le pouvoir se tait, minimise, classe vite ou relâche un suspect, c'est un angle politique à dénoncer franchement, jamais un prétexte à écrire une formule de juriste.\nCroise tout chiffre officiel (comptage Intérieur des manifestations, bilan, démenti) avec les précédents en mémoire et les notes chaudes : si un mensonge ou une sous-estimation se répète, relève explicitement la récurrence."
 	fallbackVocabularyRules = "=== REPÈRES DE STYLE ===\n- Langue directe et concrète : le gouvernement, les milliardaires, le patronat, la Macronie, la droite, l'extrême droite, les travailleurs, l'État, les actionnaires. Évite le jargon universitaire ou militant poussiéreux (oligarchie, bourgeoisie, prolétaire, superstructure).\n- Nomme l'idéologie documentée (extrême droite, ultradroite, néonazis) sans la noyer sous des formules administratives.\n- Palestine : parle de « colons israéliens » ou du « gouvernement de Netanyahu ».\n- Sources discrètes : jamais de nom de média dans le titre, jamais d'ouverture « Selon X / D'après X », et jamais de compte Twitter (@Impact, @AlertesInfos, etc.) comme source. Une mention discrète `(Source)` uniquement pour une enquête exclusive, une révélation ou une interview ; rien sur une actu publique reprise partout.\n- Longueur libre : une actu courte tient en 3 à 4 lignes percutantes ; développe seulement quand la matière le justifie.\n- Pas de morale de fin, de slogan ni de pamphlet forcé : arrête-toi net quand les faits sont posés.\n- Pas de formule de juriste type « ne permettent pas de préjuger des responsabilités »."
 	fallbackImageRules      = `=== RÈGLE DES IMAGES (LA MÉTHODE DES TIRS) ===
 Remplis image_search_queries avec 1, 2 ou 3 requêtes selon la probabilité de trouver une photo de presse précise :
@@ -40,6 +42,8 @@ type draftResult struct {
 	Body               string   `json:"body"`
 	ImageSearchQueries []string `json:"image_search_queries"`
 	ImageKeyword       string   `json:"imageKeyword"`
+	NeedsHumanReview   bool     `json:"needs_human_review"`
+	ReviewReason       string   `json:"review_reason"`
 	Metadata           struct {
 		AccentColor string `json:"accent_color"`
 	} `json:"metadata"`
@@ -166,6 +170,10 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 	if err != nil {
 		log.Printf("[Node 4] ⚠️ Cahier de corrections illisible : %v", err)
 	}
+	hotNotes, err := client.ListActiveHotContext(6)
+	if err != nil {
+		log.Printf("[Node 4] ⚠️ Notes d'actu chaude illisibles : %v", err)
+	}
 
 	var (
 		wg  sync.WaitGroup
@@ -180,8 +188,9 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 			defer func() { <-sem }()
 
 			raw := struct {
-				ClusterTitle string            `json:"clusterTitle"`
-				Articles     []IngestedArticle `json:"articles"`
+				ClusterTitle  string            `json:"clusterTitle"`
+				Articles      []IngestedArticle `json:"articles"`
+				RequireReview bool              `json:"require_review"`
 			}{}
 			_ = json.Unmarshal(topic.RawData, &raw)
 
@@ -322,6 +331,9 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 				for _, n := range activeNotes {
 					deskNotesBlock += fmt.Sprintf("- %s : %s\n", n.Title, truncateRunes(n.Content, 180))
 				}
+			}
+			if len(hotNotes) > 0 {
+				deskNotesBlock += FormatHotContextBlock(hotNotes)
 			}
 			if len(corrections) > 0 {
 				deskNotesBlock += FormatCorrectionsBlock(RankTopCorrections(queryVec, queryText, corrections, 2))
@@ -495,7 +507,12 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 			}
 			selCancel()
 
-			// Le brouillon final porte tout le schéma (headline/body + visuel + candidates).
+			// Le brouillon final porte tout le schéma (headline/body + visuel + candidates + review).
+			reviewReason := strings.TrimSpace(draft.ReviewReason)
+			needsReview := raw.RequireReview || draft.NeedsHumanReview
+			if needsReview && reviewReason == "" && raw.RequireReview {
+				reviewReason = "Lien transmis via #desk-contexte : validation humaine avant publication."
+			}
 			finalDraft, _ := json.Marshal(map[string]any{
 				"taxonomie": draft.Taxonomie, "geo": draft.Geo,
 				"headline": draft.Headline, "body": draft.Body,
@@ -503,6 +520,8 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 				"image_search_queries": draft.ImageSearchQueries,
 				"image_url":            selectedImageURL,
 				"image_candidates":     imageCandidates,
+				"needs_human_review":   needsReview,
+				"review_reason":        reviewReason,
 				"metadata":             draft.Metadata,
 			})
 			tagsJSON, _ := json.Marshal(draft.Tags)
@@ -524,6 +543,9 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 			}
 
 			targetStatus := "DRAFTED" // rédigé + validé — le média le prend en charge ensuite
+			if needsReview {
+				targetStatus = "REVIEW" // garde-fou : jamais auto-publié tant que la rédaction n'a pas cliqué
+			}
 			if err := client.UpdateSignal(topic.ID, map[string]any{
 				"status":      targetStatus,
 				"final_draft": string(finalDraft),
@@ -531,6 +553,15 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 				"image_url":   imageKeyword,
 			}); err != nil {
 				log.Printf("[Node 4] ❌ Update %s: %v", topic.ID, err)
+				return
+			}
+			if needsReview {
+				if botTok, deskID := strings.TrimSpace(os.Getenv("DISCORD_BOT_TOKEN")), strings.TrimSpace(os.Getenv("DISCORD_DESK_CHANNEL_ID")); botTok != "" && deskID != "" {
+					if rErr := publish.SendDiscordDeskReview(botTok, deskID, string(topic.ID), draft.Headline, draft.Body, selectedImageURL, reviewReason); rErr != nil {
+						log.Printf("[Node 4] ⚠️ Envoi review #desk-contexte %s : %v", topic.ID, rErr)
+					}
+				}
+				log.Printf("[Node 4] 🧐 Article #%s envoyé en REVIEW dans #desk-contexte : %s", topic.ID, draft.Headline)
 				return
 			}
 			// Cooldown 2h à la création du brouillon + mise à jour exacte de post_count et du méga-événement.
@@ -618,7 +649,7 @@ func buildEditorialUserPrompt(clusterTitle, taxonomy, geo, parentContext, factua
 	sb.WriteString(deskNotesBlock)
 	sb.WriteString("\n\n")
 	sb.WriteString(buildFormatEnforcementHint(taxonomy, template))
-	sb.WriteString("\nÉcris avec la voix de L'Assez : directe, humaine, incisive, factuelle. Aucune formule de juriste ni de dépêche AFP. Pas de nom de média dans le titre ni d'ouverture « Selon X ».")
+	sb.WriteString("\nÉcris avec la voix de L'Assez : directe, humaine, incisive, factuelle. Aucune formule de juriste ni de dépêche AFP. Pas de nom de média dans le titre ni d'ouverture « Selon X ». Si le sujet est tiède, peu pertinent, ambigu ou risque d'être mal interprété contre la gauche (ex : laisser croire que Mélenchon/LFI fait une bêtise), mets needs_human_review=true avec une review_reason claire en 1 phrase.")
 	return sb.String()
 }
 

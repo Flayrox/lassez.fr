@@ -189,14 +189,107 @@ func SendDiscordDeskQuestion(botToken, deskChannelID, question string) error {
 	payload := map[string]any{
 		"content": "🤔 **Question du desk :** " + Truncate(q, 1800) + "\n*(Réponds directement ici, je mémorise ta réponse.)*",
 	}
+	return postDiscordBotJSON(tok, chID, payload, "desk question")
+}
+
+// SendDiscordDeskReview poste un brouillon à valider dans #desk-contexte avec
+// les 3 boutons interactifs : Publier / Ajuster / Ignorer.
+func SendDiscordDeskReview(botToken, deskChannelID, signalID, headline, body, imageURL, reviewReason string) error {
+	tok := strings.TrimSpace(botToken)
+	chID := strings.TrimSpace(deskChannelID)
+	sid := strings.TrimSpace(signalID)
+	if tok == "" || chID == "" || sid == "" {
+		return nil
+	}
+	embed := map[string]any{
+		"title":       Truncate(strings.TrimSpace(headline), 250),
+		"description": Truncate(strings.TrimSpace(body), 3800),
+		"color":       0xF59E0B,
+		"footer":      map[string]any{"text": fmt.Sprintf("Validation requise • Signal #%s", sid)},
+		"timestamp":   time.Now().UTC().Format(time.RFC3339),
+	}
+	if reason := strings.TrimSpace(reviewReason); reason != "" {
+		embed["fields"] = []map[string]any{
+			{"name": "Pourquoi je te demande", "value": Truncate(reason, 900), "inline": false},
+		}
+	}
+	img := strings.TrimSpace(imageURL)
+	content := fmt.Sprintf("🧐 **Proposition à valider (signal #%s)**", sid)
+	if isHTTPMediaURL(img) {
+		if isVideoURL(img) {
+			content += "\n" + img
+		} else {
+			embed["image"] = map[string]any{"url": img}
+		}
+	}
+	payload := map[string]any{
+		"content": content,
+		"embeds":  []map[string]any{embed},
+		"components": []map[string]any{
+			{
+				"type": 1,
+				"components": []map[string]any{
+					{"type": 2, "style": 3, "label": "Publier", "emoji": map[string]any{"name": "✅"}, "custom_id": "desk_pub:" + sid},
+					{"type": 2, "style": 1, "label": "Ajuster", "emoji": map[string]any{"name": "✏️"}, "custom_id": "desk_edit:" + sid},
+					{"type": 2, "style": 4, "label": "Ignorer", "emoji": map[string]any{"name": "🗑️"}, "custom_id": "desk_drop:" + sid},
+				},
+			},
+		},
+	}
+	return postDiscordBotJSON(tok, chID, payload, "desk review")
+}
+
+// SendDiscordTechAlert poste une alerte de santé d'un token dans #alertes-tech
+// avec un bouton ouvrant une modale privée de mise à jour.
+func SendDiscordTechAlert(botToken, techChannelID, key, label, status, message string) error {
+	tok := strings.TrimSpace(botToken)
+	chID := strings.TrimSpace(techChannelID)
+	k := strings.TrimSpace(key)
+	if tok == "" || chID == "" || k == "" {
+		return nil
+	}
+	color := 0xDC2626
+	prefix := "🚨"
+	switch strings.ToLower(strings.TrimSpace(status)) {
+	case "ok":
+		color = 0x10B981
+		prefix = "✅"
+	case "warning":
+		color = 0xF59E0B
+		prefix = "⚠️"
+	}
+	embed := map[string]any{
+		"title":       fmt.Sprintf("%s %s (%s)", prefix, Truncate(strings.TrimSpace(label), 120), strings.ToUpper(strings.TrimSpace(status))),
+		"description": Truncate(strings.TrimSpace(message), 2000),
+		"color":       color,
+		"footer":      map[string]any{"text": "L'Assez • Alertes techniques (mise à jour privée via modale)"},
+		"timestamp":   time.Now().UTC().Format(time.RFC3339),
+	}
+	payload := map[string]any{
+		"embeds": []map[string]any{embed},
+	}
+	if !strings.EqualFold(strings.TrimSpace(status), "ok") {
+		payload["components"] = []map[string]any{
+			{
+				"type": 1,
+				"components": []map[string]any{
+					{"type": 2, "style": 1, "label": "Mettre à jour le token", "emoji": map[string]any{"name": "🔑"}, "custom_id": "token_update_open:" + k},
+				},
+			},
+		}
+	}
+	return postDiscordBotJSON(tok, chID, payload, "tech alert")
+}
+
+func postDiscordBotJSON(botToken, channelID string, payload map[string]any, label string) error {
 	reqBody, _ := json.Marshal(payload)
-	endpoint := fmt.Sprintf("%s/channels/%s/messages", strings.TrimRight(discordAPIBase, "/"), chID)
+	endpoint := fmt.Sprintf("%s/channels/%s/messages", strings.TrimRight(discordAPIBase, "/"), channelID)
 	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(reqBody))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bot "+tok)
+	req.Header.Set("Authorization", "Bot "+botToken)
 	client := &http.Client{Timeout: 15 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -204,7 +297,7 @@ func SendDiscordDeskQuestion(botToken, deskChannelID, question string) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("[DISCORD] desk question HTTP %d", resp.StatusCode)
+		return fmt.Errorf("[DISCORD] %s HTTP %d", label, resp.StatusCode)
 	}
 	return nil
 }

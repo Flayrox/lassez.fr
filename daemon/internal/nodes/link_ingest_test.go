@@ -48,3 +48,46 @@ func TestParseFXTweetJSON(t *testing.T) {
 		t.Fatalf("unexpected media/video: video=%q media=%v", video, media)
 	}
 }
+
+func TestExtractExternalURLsFromText(t *testing.T) {
+	text := "Un long entretien https://legrandcontinent.eu/fr/2026/12/21/entretien/ et aussi https://x.com/foo/status/123 et https://pbs.twimg.com/media/abc.jpg et https://t.co/xyz123."
+	urls := extractExternalURLsFromText(text)
+	if len(urls) != 2 {
+		t.Fatalf("expected 2 external URLs, got %d: %v", len(urls), urls)
+	}
+	if urls[0] != "https://legrandcontinent.eu/fr/2026/12/21/entretien/" {
+		t.Fatalf("unexpected first URL: %q", urls[0])
+	}
+	if urls[1] != "https://t.co/xyz123" {
+		t.Fatalf("unexpected second URL: %q", urls[1])
+	}
+}
+
+func TestParseLinkAnglesJSON(t *testing.T) {
+	rawSkip := `{"worth_posting": false, "skip_reason": "Rien de nouveau ni d'assez fort.", "angles": []}`
+	resSkip, err := parseLinkAnglesJSON(rawSkip)
+	if err != nil || resSkip.WorthPosting || len(resSkip.Angles) != 0 || !strings.Contains(resSkip.SkipReason, "Rien de nouveau") {
+		t.Fatalf("unexpected skip result: %+v err=%v", resSkip, err)
+	}
+
+	rawKeep := "```json\n" + `{
+		"worth_posting": true,
+		"skip_reason": "",
+		"angles": [
+			{"title": "Angle 1", "angle": "Constituante", "taxonomy": "ALERTE", "geo": "france", "summary": "Détails concrets."},
+			{"title": "Angle 2", "angle": "Salaire", "taxonomy": "INVALID", "geo": "mars", "summary": "Hausse du SMIC."},
+			{"title": "Angle 3", "angle": "Écologie", "taxonomy": "FLASH", "geo": "france", "summary": "Planification."},
+			{"title": "Angle 4", "angle": "Trop", "taxonomy": "FLASH", "geo": "france", "summary": "Ignoré."}
+		]
+	}` + "\n```"
+	resKeep, err := parseLinkAnglesJSON(rawKeep)
+	if err != nil {
+		t.Fatalf("parseLinkAnglesJSON error: %v", err)
+	}
+	if !resKeep.WorthPosting || len(resKeep.Angles) != 3 {
+		t.Fatalf("expected 3 capped angles, got %+v", resKeep)
+	}
+	if resKeep.Angles[1].Taxonomy != "FLASH" || resKeep.Angles[1].Geo != "france" {
+		t.Fatalf("expected normalized fallback taxonomy/geo, got %+v", resKeep.Angles[1])
+	}
+}

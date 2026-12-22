@@ -14,13 +14,21 @@ import (
 )
 
 func TestParseCustomIDAndModalID(t *testing.T) {
-	act, sid, ok := parseCustomID("img_next:349")
-	if !ok || act != "img_next" || sid != "349" {
-		t.Fatalf("unexpected parse: %q %q %v", act, sid, ok)
+	cases := []struct {
+		raw, wantAct, wantID string
+	}{
+		{"img_next:349", "img_next", "349"},
+		{"note_open:351", "note_open", "351"},
+		{"desk_pub:42", "desk_pub", "42"},
+		{"desk_edit:42", "desk_edit", "42"},
+		{"desk_drop:42", "desk_drop", "42"},
+		{"token_update_open:TWITTER_AUTH_TOKEN", "token_update_open", "TWITTER_AUTH_TOKEN"},
 	}
-	act, sid, ok = parseCustomID("note_open:351")
-	if !ok || act != "note_open" || sid != "351" {
-		t.Fatalf("unexpected note_open parse: %q %q %v", act, sid, ok)
+	for _, tc := range cases {
+		act, sid, ok := parseCustomID(tc.raw)
+		if !ok || act != tc.wantAct || sid != tc.wantID {
+			t.Fatalf("parseCustomID(%q) = %q %q %v", tc.raw, act, sid, ok)
+		}
 	}
 	if _, _, ok := parseCustomID("unknown:1"); ok {
 		t.Fatalf("unknown prefix must fail")
@@ -28,13 +36,49 @@ func TestParseCustomIDAndModalID(t *testing.T) {
 	if _, _, ok := parseCustomID("img_ok:"); ok {
 		t.Fatalf("empty id must fail")
 	}
-	msid, ok := parseModalID("note_submit:351")
-	if !ok || msid != "351" {
-		t.Fatalf("unexpected modal parse: %q %v", msid, ok)
+	mCases := []struct {
+		raw, wantKind, wantID string
+	}{
+		{"note_submit:351", "note_submit", "351"},
+		{"desk_edit_submit:42", "desk_edit_submit", "42"},
+		{"token_update_submit:TWITTER_AUTH_TOKEN", "token_update_submit", "TWITTER_AUTH_TOKEN"},
 	}
-	if _, ok := parseModalID("other:351"); ok {
+	for _, tc := range mCases {
+		k, id, ok := parseModalID(tc.raw)
+		if !ok || k != tc.wantKind || id != tc.wantID {
+			t.Fatalf("parseModalID(%q) = %q %q %v", tc.raw, k, id, ok)
+		}
+	}
+	if _, _, ok := parseModalID("other:351"); ok {
 		t.Fatalf("unexpected modal prefix must fail")
 	}
+}
+
+func assertModalLimits(t *testing.T, name string, data *discordgo.InteractionResponseData) {
+	t.Helper()
+	if utf8.RuneCountInString(data.Title) < 1 || utf8.RuneCountInString(data.Title) > 45 {
+		t.Fatalf("%s modal title exceeds Discord 45-char limit (%d): %q", name, utf8.RuneCountInString(data.Title), data.Title)
+	}
+	for _, comp := range data.Components {
+		row, ok := comp.(discordgo.ActionsRow)
+		if !ok {
+			continue
+		}
+		for _, inner := range row.Components {
+			if ti, ok := inner.(discordgo.TextInput); ok {
+				n := utf8.RuneCountInString(ti.Label)
+				if n < 1 || n > 45 {
+					t.Fatalf("%s TextInput %q label exceeds Discord 45-char limit (%d): %q", name, ti.CustomID, n, ti.Label)
+				}
+			}
+		}
+	}
+}
+
+func TestBuildAllModalsDiscordLimits(t *testing.T) {
+	assertModalLimits(t, "feedback", buildFeedbackModal("351"))
+	assertModalLimits(t, "desk_edit", buildDeskEditModal("351"))
+	assertModalLimits(t, "token_update", buildTokenUpdateModal("TWITTER_AUTH_TOKEN"))
 }
 
 func TestHandleButtonActionsAndModalSubmit(t *testing.T) {
@@ -71,19 +115,16 @@ func TestHandleButtonActionsAndModalSubmit(t *testing.T) {
 	}
 	sid := store.ID(jsonInt(id))
 
-	// img_ok
 	resOK, err := handleButtonAction(client, "img_ok", string(sid))
 	if err != nil || !strings.Contains(resOK.FooterText, "validé") {
 		t.Fatalf("img_ok failed: %+v err=%v", resOK, err)
 	}
 
-	// img_next
 	resNext, err := handleButtonAction(client, "img_next", string(sid))
 	if err != nil || resNext.NewImageURL != "https://img.example.com/2.jpg" {
 		t.Fatalf("img_next failed: %+v err=%v", resNext, err)
 	}
 
-	// img_drop
 	resDrop, err := handleButtonAction(client, "img_drop", string(sid))
 	if err != nil || !resDrop.RemoveImage {
 		t.Fatalf("img_drop failed: %+v err=%v", resDrop, err)
@@ -93,7 +134,6 @@ func TestHandleButtonActionsAndModalSubmit(t *testing.T) {
 		t.Fatalf("expected empty image_url after drop, got %q err=%v", updated.ImageURL, err)
 	}
 
-	// modal feedback submit
 	cid, err := handleFeedbackModalSubmit(context.Background(), client, nil, string(sid), "Éviter le titre hostile", "Nouveau titre propre")
 	if err != nil || cid <= 0 {
 		t.Fatalf("handleFeedbackModalSubmit failed: id=%d err=%v", cid, err)
@@ -109,30 +149,70 @@ func TestHandleButtonActionsAndModalSubmit(t *testing.T) {
 	}
 }
 
+func TestHandleDeskReviewActionsAndEdit(t *testing.T) {
+	tmpDir := t.TempDir()
+	client, err := store.NewLocal(filepath.Join(tmpDir, "test.db"), func() (map[string]any, error) {
+		return map[string]any{}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+
+	makeReviewSig := func() store.ID {
+		draft, _ := json.Marshal(map[string]any{"headline": "Proposition test", "body": "Corps"})
+		id, err := client.InsertChildSignal(&store.Signal{
+			RawData:    []byte(`{"clusterTitle":"Test","require_review":true,"articles":[{"title":"Test","content":"Base"}]}`),
+			FinalDraft: draft,
+			Tags:       []byte(`[]`),
+			Status:     "REVIEW",
+			Taxonomy:   "ALERTE",
+			Geo:        "france",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return store.ID(jsonInt(id))
+	}
+
+	// Publish
+	s1 := makeReviewSig()
+	if _, err := handleDeskReviewAction(context.Background(), client, nil, "desk_pub", string(s1)); err != nil {
+		t.Fatal(err)
+	}
+	got1, _ := client.GetSignal(s1)
+	if got1.Status != "QUEUED" {
+		t.Fatalf("expected QUEUED after desk_pub, got %s", got1.Status)
+	}
+
+	// Edit -> RESEARCHED + correction recorded
+	s2 := makeReviewSig()
+	if _, err := handleDeskEditModalSubmit(context.Background(), client, nil, string(s2), "Insiste sur la contradiction"); err != nil {
+		t.Fatal(err)
+	}
+	got2, _ := client.GetSignal(s2)
+	if got2.Status != "RESEARCHED" || !strings.Contains(string(got2.RawData), "contradiction") {
+		t.Fatalf("expected RESEARCHED with adjustment in raw_data, got %s %s", got2.Status, string(got2.RawData))
+	}
+
+	// Drop -> REJECTED + negative correction recorded
+	s3 := makeReviewSig()
+	if _, err := handleDeskReviewAction(context.Background(), client, nil, "desk_drop", string(s3)); err != nil {
+		t.Fatal(err)
+	}
+	got3, _ := client.GetSignal(s3)
+	if got3.Status != "REJECTED" {
+		t.Fatalf("expected REJECTED after desk_drop, got %s", got3.Status)
+	}
+	corrs, _ := client.ListEditorialCorrections(10)
+	if len(corrs) < 2 {
+		t.Fatalf("expected corrections logged for edit and drop, got %d", len(corrs))
+	}
+}
+
 func jsonInt(v int64) string {
 	b, _ := json.Marshal(v)
 	return string(b)
-}
-
-func TestBuildFeedbackModalDiscordLimits(t *testing.T) {
-	data := buildFeedbackModal("351")
-	if utf8.RuneCountInString(data.Title) < 1 || utf8.RuneCountInString(data.Title) > 45 {
-		t.Fatalf("modal title exceeds Discord 45-char limit (%d): %q", utf8.RuneCountInString(data.Title), data.Title)
-	}
-	for _, comp := range data.Components {
-		row, ok := comp.(discordgo.ActionsRow)
-		if !ok {
-			continue
-		}
-		for _, inner := range row.Components {
-			if ti, ok := inner.(discordgo.TextInput); ok {
-				n := utf8.RuneCountInString(ti.Label)
-				if n < 1 || n > 45 {
-					t.Fatalf("TextInput %q label exceeds Discord 45-char limit (%d): %q", ti.CustomID, n, ti.Label)
-				}
-			}
-		}
-	}
 }
 
 func TestExtractFirstURLAndSignalID(t *testing.T) {
@@ -157,11 +237,7 @@ func TestExtractFirstURLAndSignalID(t *testing.T) {
 }
 
 func TestSaveFreeDeskContext(t *testing.T) {
-	tmpDir, err := os.MkdirTemp("", "discordbot_ctx_*")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.RemoveAll(tmpDir)
+	tmpDir := t.TempDir()
 	client, err := store.NewLocal(filepath.Join(tmpDir, "test.db"), func() (map[string]any, error) {
 		return map[string]any{}, nil
 	})
@@ -170,12 +246,19 @@ func TestSaveFreeDeskContext(t *testing.T) {
 	}
 	defer client.Close()
 
-	id, err := saveFreeDeskContext(context.Background(), client, nil, "19 déc : 73k selon l'Intérieur alors qu'il y avait 70k policiers.")
-	if err != nil || id <= 0 {
-		t.Fatalf("saveFreeDeskContext failed: id=%d err=%v", id, err)
+	kind, _, err := saveFreeDeskContext(context.Background(), client, nil, "19 déc : 73k selon l'Intérieur alors qu'il y avait 70k policiers, mensonge récurrent.")
+	if err != nil {
+		t.Fatalf("saveFreeDeskContext failed: %v", err)
+	}
+	if kind != "both" {
+		t.Fatalf("expected kind=both for hot context + recurrence, got %q", kind)
+	}
+	notes, err := client.ListActiveHotContext(10)
+	if err != nil || len(notes) != 1 {
+		t.Fatalf("expected 1 hot_context note, got %+v err=%v", notes, err)
 	}
 	items, err := client.ListEditorialCorrections(10)
 	if err != nil || len(items) != 1 || !strings.Contains(items[0].Reason, "70k policiers") {
-		t.Fatalf("unexpected stored context: %+v err=%v", items, err)
+		t.Fatalf("unexpected stored correction: %+v err=%v", items, err)
 	}
 }

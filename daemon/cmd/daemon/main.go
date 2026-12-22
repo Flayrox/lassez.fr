@@ -274,20 +274,32 @@ func (inst *instance) run(ctx context.Context) {
 		})
 	})
 
-	// 1c. Radar humain (@xnaowb / comptes breaking) + Cerveau de Desk réflexif.
+	// 1c. Backfill des embeddings manquants (corrections), bot Discord et santé des tokens.
+	go safeRun("correctionsBackfill:"+inst.meta.ID, inst.log, func() {
+		if n, err := nodes.BackfillMissingCorrectionEmbeddings(ctx, inst.client, inst.resolver); err != nil {
+			inst.log.Warn("Corrections", "⚠️ Backfill embeddings : "+err.Error())
+		} else if n > 0 {
+			inst.log.Info("Corrections", fmt.Sprintf("🧠 %d vecteur(s) manquant(s) calculé(s).", n))
+		}
+	})
 	if tok := strings.TrimSpace(os.Getenv("DISCORD_BOT_TOKEN")); tok != "" {
 		go safeRun("discordBot:"+inst.meta.ID, inst.log, func() {
 			err := discordbot.Start(ctx, discordbot.Config{
-				Token:         tok,
-				FeedChannelID: strings.TrimSpace(os.Getenv("DISCORD_CHANNEL_ID")),
-				DeskChannelID: strings.TrimSpace(os.Getenv("DISCORD_DESK_CHANNEL_ID")),
-				Trigger:       inst.trigger,
+				Token:          tok,
+				FeedChannelID:  strings.TrimSpace(os.Getenv("DISCORD_CHANNEL_ID")),
+				DeskChannelID:  strings.TrimSpace(os.Getenv("DISCORD_DESK_CHANNEL_ID")),
+				TechChannelID:  strings.TrimSpace(os.Getenv("DISCORD_TECH_CHANNEL_ID")),
+				Trigger:        inst.trigger,
+				PublishTrigger: inst.publishTrigger,
 			}, inst.client, inst.resolver)
 			if err != nil {
 				inst.log.Warn("DiscordBot", "⚠️ "+err.Error())
 			}
 		})
 	}
+	go safeRun("tokenHealthMonitor:"+inst.meta.ID, inst.log, func() {
+		nodes.RunTokenHealthMonitor(ctx, inst.resolver)
+	})
 	go safeRun("radarBrainLoop:"+inst.meta.ID, inst.log, func() {
 		lastBrain := time.Time{}
 		for {

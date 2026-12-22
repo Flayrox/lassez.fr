@@ -18,10 +18,12 @@ import (
 
 // Config regroupe les paramètres runtime du Bot Discord interactif.
 type Config struct {
-	Token         string
-	FeedChannelID string
-	DeskChannelID string
-	Trigger       chan struct{}
+	Token          string
+	FeedChannelID  string
+	DeskChannelID  string
+	TechChannelID  string
+	Trigger        chan struct{}
+	PublishTrigger chan struct{}
 }
 
 var firstURLRe = regexp.MustCompile(`https?://[^\s<>]+`)
@@ -39,7 +41,7 @@ func extractSignalIDFromComponents(comps []discordgo.MessageComponent) string {
 		case *discordgo.ActionsRow:
 			for _, inner := range row.Components {
 				if btn, ok := inner.(*discordgo.Button); ok {
-					if _, sid, ok := parseCustomID(btn.CustomID); ok {
+					if act, sid, ok := parseCustomID(btn.CustomID); ok && act != "token_update_open" {
 						return sid
 					}
 				}
@@ -47,7 +49,7 @@ func extractSignalIDFromComponents(comps []discordgo.MessageComponent) string {
 		case discordgo.ActionsRow:
 			for _, inner := range row.Components {
 				if btn, ok := inner.(discordgo.Button); ok {
-					if _, sid, ok := parseCustomID(btn.CustomID); ok {
+					if act, sid, ok := parseCustomID(btn.CustomID); ok && act != "token_update_open" {
 						return sid
 					}
 				}
@@ -57,27 +59,34 @@ func extractSignalIDFromComponents(comps []discordgo.MessageComponent) string {
 	return ""
 }
 
-// parseCustomID décode les identifiants de boutons Discord ("img_ok:349", "note_open:349").
-func parseCustomID(raw string) (action, signalID string, ok bool) {
+// parseCustomID décode les identifiants de boutons Discord.
+func parseCustomID(raw string) (action, targetID string, ok bool) {
 	parts := strings.SplitN(strings.TrimSpace(raw), ":", 2)
 	if len(parts) != 2 || parts[1] == "" {
 		return "", "", false
 	}
 	switch parts[0] {
-	case "img_ok", "img_next", "img_drop", "note_open":
+	case "img_ok", "img_next", "img_drop", "note_open",
+		"desk_pub", "desk_edit", "desk_drop",
+		"token_update_open":
 		return parts[0], parts[1], true
 	default:
 		return "", "", false
 	}
 }
 
-// parseModalID décode l'identifiant d'une modale Discord ("note_submit:349").
-func parseModalID(raw string) (signalID string, ok bool) {
+// parseModalID décode l'identifiant d'une modale Discord ("note_submit:349", "desk_edit_submit:349", "token_update_submit:TWITTER_AUTH_TOKEN").
+func parseModalID(raw string) (kind, targetID string, ok bool) {
 	parts := strings.SplitN(strings.TrimSpace(raw), ":", 2)
-	if len(parts) != 2 || parts[0] != "note_submit" || parts[1] == "" {
-		return "", false
+	if len(parts) != 2 || parts[1] == "" {
+		return "", "", false
 	}
-	return parts[1], true
+	switch parts[0] {
+	case "note_submit", "desk_edit_submit", "token_update_submit":
+		return parts[0], parts[1], true
+	default:
+		return "", "", false
+	}
 }
 
 type buttonResult struct {
@@ -186,6 +195,52 @@ func handleButtonAction(client *store.Client, action, signalID string) (buttonRe
 	return buttonResult{}, fmt.Errorf("action inconnue: %s", action)
 }
 
+// handleDeskReviewAction gère les boutons ✅ Publier et 🗑️ Ignorer dans #desk-contexte.
+func handleDeskReviewAction(ctx context.Context, client *store.Client, resolver *config.Resolver, action, signalID string) (buttonResult, error) {
+	sig, err := client.GetSignal(store.ID(signalID))
+	if err != nil || sig == nil {
+		return buttonResult{FooterText: "Signal introuvable", KeepButtons: false}, err
+	}
+	draftMap := map[string]any{}
+	if len(sig.FinalDraft) > 0 {
+		_ = json.Unmarshal(sig.FinalDraft, &draftMap)
+	}
+	headline, _ := draftMap["headline"].(string)
+	body, _ := draftMap["body"].(string)
+
+	switch action {
+	case "desk_pub":
+		if err := client.UpdateSignal(store.ID(signalID), map[string]any{"status": "QUEUED"}); err != nil {
+			return buttonResult{}, err
+		}
+		return buttonResult{
+			FooterText:  "✅ Validé et envoyé en publication",
+			KeepButtons: false,
+		}, nil
+
+	case "desk_drop":
+		if err := client.UpdateSignal(store.ID(signalID), map[string]any{"status": "REJECTED"}); err != nil {
+			return buttonResult{}, err
+		}
+		reason := "Angle rejeté par la rédaction dans #desk-contexte : pas assez pertinent ou mauvais cadrage"
+		corrID, cErr := client.InsertEditorialCorrection(store.EditorialCorrection{
+			SignalID:       sig.ID.Number(),
+			BeforeHeadline: headline,
+			AfterHeadline:  "NE PAS PUBLIER",
+			BeforeBody:     body,
+			Reason:         reason,
+		})
+		if cErr == nil && corrID > 0 {
+			saveAsyncEmbedding(ctx, client, resolver, corrID, headline, "", reason)
+		}
+		return buttonResult{
+			FooterText:  "🗑️ Ignoré et mémorisé",
+			KeepButtons: false,
+		}, nil
+	}
+	return buttonResult{}, fmt.Errorf("action review inconnue: %s", action)
+}
+
 func buildFeedbackModal(signalID string) *discordgo.InteractionResponseData {
 	return &discordgo.InteractionResponseData{
 		CustomID: "note_submit:" + signalID,
@@ -212,6 +267,52 @@ func buildFeedbackModal(signalID string) *discordgo.InteractionResponseData {
 						Placeholder: "Laisse vide si tu ne changes pas le titre",
 						Required:    false,
 						MaxLength:   220,
+					},
+				},
+			},
+		},
+	}
+}
+
+func buildDeskEditModal(signalID string) *discordgo.InteractionResponseData {
+	return &discordgo.InteractionResponseData{
+		CustomID: "desk_edit_submit:" + signalID,
+		Title:    "Ajuster #" + signalID,
+		Components: []discordgo.MessageComponent{
+			discordgo.ActionsRow{
+				Components: []discordgo.MessageComponent{
+					discordgo.TextInput{
+						CustomID:    "instruction",
+						Label:       "Ta consigne d'ajustement",
+						Style:       discordgo.TextInputParagraph,
+						Placeholder: "Ex : titre trop mou, insiste sur la contradiction, angle plus incisif",
+						Required:    true,
+						MaxLength:   600,
+					},
+				},
+			},
+		},
+	}
+}
+
+func buildTokenUpdateModal(tokenKey string) *discordgo.InteractionResponseData {
+	title := "Maj " + tokenKey
+	if len(title) > 45 {
+		title = title[:45]
+	}
+	return &discordgo.InteractionResponseData{
+		CustomID: "token_update_submit:" + tokenKey,
+		Title:    title,
+		Components: []discordgo.MessageComponent{
+			discordgo.ActionsRow{
+				Components: []discordgo.MessageComponent{
+					discordgo.TextInput{
+						CustomID:    "token_value",
+						Label:       "Nouveau token (privé)",
+						Style:       discordgo.TextInputShort,
+						Placeholder: "Colle ici le nouveau token (non affiché dans le salon)",
+						Required:    true,
+						MaxLength:   400,
 					},
 				},
 			},
@@ -290,24 +391,136 @@ func handleFeedbackModalSubmit(ctx context.Context, client *store.Client, resolv
 	return id, nil
 }
 
-// saveFreeDeskContext enregistre un message libre de #desk-contexte dans le cahier
-// vectoriel pour que le bot le réutilise sur tous les prochains sujets similaires.
-func saveFreeDeskContext(ctx context.Context, client *store.Client, resolver *config.Resolver, text string) (int64, error) {
-	clean := strings.TrimSpace(text)
-	if clean == "" {
-		return 0, fmt.Errorf("contexte vide")
+// handleDeskEditModalSubmit mémorise la recommandation, injecte la consigne dans raw_data,
+// garde require_review=true et repasse le signal en RESEARCHED pour re-rédaction.
+func handleDeskEditModalSubmit(ctx context.Context, client *store.Client, resolver *config.Resolver, signalID, instruction string) (int64, error) {
+	instruction = strings.TrimSpace(instruction)
+	if instruction == "" {
+		return 0, fmt.Errorf("consigne vide")
 	}
-	id, err := client.InsertEditorialCorrection(store.EditorialCorrection{
-		SignalID:       0,
-		BeforeHeadline: "Contexte rédactionnel",
-		AfterHeadline:  "Contexte rédactionnel",
-		Reason:         clean,
+	sig, err := client.GetSignal(store.ID(signalID))
+	if err != nil || sig == nil {
+		return 0, fmt.Errorf("signal %s introuvable", signalID)
+	}
+	draftMap := map[string]any{}
+	if len(sig.FinalDraft) > 0 {
+		_ = json.Unmarshal(sig.FinalDraft, &draftMap)
+	}
+	beforeHeadline, _ := draftMap["headline"].(string)
+	beforeBody, _ := draftMap["body"].(string)
+
+	rawMap := map[string]any{}
+	if len(sig.RawData) > 0 {
+		_ = json.Unmarshal(sig.RawData, &rawMap)
+	}
+	rawMap["require_review"] = true
+	if arts, ok := rawMap["articles"].([]any); ok && len(arts) > 0 {
+		if a0, ok := arts[0].(map[string]any); ok {
+			prev, _ := a0["content"].(string)
+			a0["content"] = "AJUSTEMENT DE LA RÉDACTION : " + instruction + "\n\n" + prev
+		}
+	} else {
+		rawMap["articles"] = []map[string]any{
+			{"title": beforeHeadline, "content": "AJUSTEMENT DE LA RÉDACTION : " + instruction + "\n\n" + beforeBody},
+		}
+	}
+	rawBytes, _ := json.Marshal(rawMap)
+	if err := client.UpdateSignal(store.ID(signalID), map[string]any{
+		"raw_data": string(rawBytes),
+		"status":   "RESEARCHED",
+	}); err != nil {
+		return 0, err
+	}
+
+	corrID, err := client.InsertEditorialCorrection(store.EditorialCorrection{
+		SignalID:       sig.ID.Number(),
+		BeforeHeadline: beforeHeadline,
+		AfterHeadline:  beforeHeadline,
+		BeforeBody:     beforeBody,
+		Reason:         instruction,
 	})
 	if err != nil {
 		return 0, err
 	}
-	saveAsyncEmbedding(ctx, client, resolver, id, "Contexte rédactionnel", "", clean)
-	return id, nil
+	saveAsyncEmbedding(ctx, client, resolver, corrID, beforeHeadline, beforeHeadline, instruction)
+	return corrID, nil
+}
+
+// saveFreeDeskContext classe un message libre de #desk-contexte en :
+//   - note d'actu chaude 7 jours (daemon_editorial_notes kind='hot_context')
+//   - règle durable vectorisée (daemon_editorial_corrections)
+//   - ou les deux si un mensonge/pattern récurrent est détecté.
+func saveFreeDeskContext(ctx context.Context, client *store.Client, resolver *config.Resolver, text string) (kind string, reply string, err error) {
+	clean := strings.TrimSpace(text)
+	if clean == "" {
+		return "", "", fmt.Errorf("contexte vide")
+	}
+	var keyPool []nodes.NamedAPIKey
+	if resolver != nil {
+		keyPool = nodes.GeminiAPIKeyPool(resolver, "editor")
+	}
+	cls := nodes.ClassifyDeskContext(ctx, keyPool, clean, resolver)
+	title := strings.TrimSpace(cls.Title)
+	if title == "" {
+		title = clean
+		if len([]rune(title)) > 72 {
+			title = string([]rune(title)[:72]) + "..."
+		}
+	}
+
+	expiresAt := time.Now().UTC().Add(7 * 24 * time.Hour).Format(time.RFC3339)
+	switch cls.Kind {
+	case "hot_context":
+		if _, err := client.InsertEditorialNote(store.EditorialNote{
+			Kind:       "hot_context",
+			Title:      title,
+			Content:    clean,
+			Confidence: 1.0,
+			ExpiresAt:  expiresAt,
+		}); err != nil {
+			return "", "", err
+		}
+		return "hot_context", "🔥 Note d'actu chaude mémorisée (7 jours) et visible par la rédaction.", nil
+
+	case "both":
+		if _, err := client.InsertEditorialNote(store.EditorialNote{
+			Kind:       "hot_context",
+			Title:      title,
+			Content:    clean,
+			Confidence: 1.0,
+			ExpiresAt:  expiresAt,
+		}); err != nil {
+			return "", "", err
+		}
+		ruleText := strings.TrimSpace(cls.Recurrence)
+		if ruleText == "" {
+			ruleText = clean
+		}
+		corrID, err := client.InsertEditorialCorrection(store.EditorialCorrection{
+			SignalID:       0,
+			BeforeHeadline: "Réflexe récurrence",
+			AfterHeadline:  "Réflexe récurrence",
+			Reason:         ruleText,
+		})
+		if err != nil {
+			return "", "", err
+		}
+		saveAsyncEmbedding(ctx, client, resolver, corrID, "Réflexe récurrence", "", ruleText)
+		return "both", "🔥+📘 Note chaude (7j) **et** réflexe durable (récurrence) mémorisés.", nil
+
+	default:
+		corrID, err := client.InsertEditorialCorrection(store.EditorialCorrection{
+			SignalID:       0,
+			BeforeHeadline: "Contexte rédactionnel",
+			AfterHeadline:  "Contexte rédactionnel",
+			Reason:         clean,
+		})
+		if err != nil {
+			return "", "", err
+		}
+		saveAsyncEmbedding(ctx, client, resolver, corrID, "Contexte rédactionnel", "", clean)
+		return "permanent_rule", "📘 Règle durable mémorisée pour les prochains articles.", nil
+	}
 }
 
 func extractModalField(data discordgo.ModalSubmitInteractionData, customID string) string {
@@ -330,29 +543,103 @@ func mustJSONString(v any) string {
 	return string(b)
 }
 
+func signalTrigger(ch chan struct{}) {
+	if ch == nil {
+		return
+	}
+	select {
+	case ch <- struct{}{}:
+	default:
+	}
+}
+
 func registerHandlers(dg *discordgo.Session, ctx context.Context, cfg Config, client *store.Client, resolver *config.Resolver) {
 	dg.AddHandler(func(s *discordgo.Session, r *discordgo.Ready) {
+		nodes.SetDiscordBotConnected(true)
 		log.Printf("[DiscordBot] 🤖 Connecté en tant que %s (%d serveur(s))", r.User.Username, len(r.Guilds))
 	})
 
 	dg.AddHandler(func(s *discordgo.Session, i *discordgo.InteractionCreate) {
 		switch i.Type {
 		case discordgo.InteractionMessageComponent:
-			action, signalID, ok := parseCustomID(i.MessageComponentData().CustomID)
+			action, targetID, ok := parseCustomID(i.MessageComponentData().CustomID)
 			if !ok {
 				return
 			}
-			if action == "note_open" {
+			switch action {
+			case "note_open":
 				if err := s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 					Type: discordgo.InteractionResponseModal,
-					Data: buildFeedbackModal(signalID),
+					Data: buildFeedbackModal(targetID),
 				}); err != nil {
-					log.Printf("[DiscordBot] ⚠️ Ouverture modale: %v", err)
+					log.Printf("[DiscordBot] ⚠️ Ouverture modale note: %v", err)
+				}
+				return
+
+			case "desk_edit":
+				if err := s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
+					Type: discordgo.InteractionResponseModal,
+					Data: buildDeskEditModal(targetID),
+				}); err != nil {
+					log.Printf("[DiscordBot] ⚠️ Ouverture modale ajustement: %v", err)
+				}
+				return
+
+			case "token_update_open":
+				if _, allowed := nodes.IsManagedTokenAllowed(targetID); !allowed {
+					_ = s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
+						Type: discordgo.InteractionResponseChannelMessageWithSource,
+						Data: &discordgo.InteractionResponseData{
+							Content: "⚠️ Clé de token non autorisée.",
+							Flags:   discordgo.MessageFlagsEphemeral,
+						},
+					})
+					return
+				}
+				if err := s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
+					Type: discordgo.InteractionResponseModal,
+					Data: buildTokenUpdateModal(targetID),
+				}); err != nil {
+					log.Printf("[DiscordBot] ⚠️ Ouverture modale token: %v", err)
+				}
+				return
+
+			case "desk_pub", "desk_drop":
+				res, err := handleDeskReviewAction(ctx, client, resolver, action, targetID)
+				if err != nil {
+					_ = s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
+						Type: discordgo.InteractionResponseChannelMessageWithSource,
+						Data: &discordgo.InteractionResponseData{
+							Content: "Erreur : " + err.Error(),
+							Flags:   discordgo.MessageFlagsEphemeral,
+						},
+					})
+					return
+				}
+				if action == "desk_pub" {
+					signalTrigger(cfg.PublishTrigger)
+				}
+				embeds := i.Message.Embeds
+				if len(embeds) > 0 {
+					em := *embeds[0]
+					if action == "desk_pub" {
+						em.Color = 0x10B981
+					} else {
+						em.Color = 0x6B7280
+					}
+					em.Footer = &discordgo.MessageEmbedFooter{Text: res.FooterText}
+					embeds = []*discordgo.MessageEmbed{&em}
+				}
+				if err := s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
+					Type: discordgo.InteractionResponseUpdateMessage,
+					Data: &discordgo.InteractionResponseData{Embeds: embeds, Components: []discordgo.MessageComponent{}},
+				}); err != nil {
+					log.Printf("[DiscordBot] ⚠️ InteractionRespond desk review: %v", err)
 				}
 				return
 			}
 
-			res, err := handleButtonAction(client, action, signalID)
+			res, err := handleButtonAction(client, action, targetID)
 			if err != nil {
 				_ = s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 					Type: discordgo.InteractionResponseChannelMessageWithSource,
@@ -389,29 +676,55 @@ func registerHandlers(dg *discordgo.Session, ctx context.Context, cfg Config, cl
 
 		case discordgo.InteractionModalSubmit:
 			mData := i.ModalSubmitData()
-			signalID, ok := parseModalID(mData.CustomID)
+			kind, targetID, ok := parseModalID(mData.CustomID)
 			if !ok {
 				return
 			}
-			reason := extractModalField(mData, "reason")
-			afterHeadline := extractModalField(mData, "after_headline")
-			if _, err := handleFeedbackModalSubmit(ctx, client, resolver, signalID, reason, afterHeadline); err != nil {
-				_ = s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
-					Type: discordgo.InteractionResponseChannelMessageWithSource,
-					Data: &discordgo.InteractionResponseData{
-						Content: "Erreur : " + err.Error(),
+			switch kind {
+			case "note_submit":
+				reason := extractModalField(mData, "reason")
+				afterHeadline := extractModalField(mData, "after_headline")
+				if _, err := handleFeedbackModalSubmit(ctx, client, resolver, targetID, reason, afterHeadline); err != nil {
+					respondEphemeral(s, i.Interaction, "Erreur : "+err.Error())
+					return
+				}
+				respondEphemeral(s, i.Interaction, "✅ Retour enregistré dans la mémoire du bot.")
+
+			case "desk_edit_submit":
+				instruction := extractModalField(mData, "instruction")
+				if _, err := handleDeskEditModalSubmit(ctx, client, resolver, targetID, instruction); err != nil {
+					respondEphemeral(s, i.Interaction, "Erreur : "+err.Error())
+					return
+				}
+				signalTrigger(cfg.Trigger)
+				respondEphemeral(s, i.Interaction, "✏️ Ajustement enregistré et renvoyé en rédaction (signal #"+targetID+").")
+
+			case "token_update_submit":
+				newVal := extractModalField(mData, "token_value")
+				// ACK immédiat (defer éphémère) car le reload Docker RSSHub peut prendre > 3s.
+				if err := s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
+					Type: discordgo.InteractionResponseDeferredChannelMessageWithSource,
+					Data: &discordgo.InteractionResponseData{Flags: discordgo.MessageFlagsEphemeral},
+				}); err != nil {
+					log.Printf("[DiscordBot] ⚠️ Defer modal token: %v", err)
+					return
+				}
+				go func() {
+					uCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
+					defer cancel()
+					st, err := nodes.UpdateManagedToken(uCtx, resolver, targetID, newVal)
+					msg := ""
+					if err != nil {
+						msg = "⚠️ Échec mise à jour : " + err.Error()
+					} else {
+						msg = fmt.Sprintf("✅ **%s** mis à jour : %s", st.Label, st.Message)
+					}
+					_, _ = s.FollowupMessageCreate(i.Interaction, false, &discordgo.WebhookParams{
+						Content: msg,
 						Flags:   discordgo.MessageFlagsEphemeral,
-					},
-				})
-				return
+					})
+				}()
 			}
-			_ = s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
-				Type: discordgo.InteractionResponseChannelMessageWithSource,
-				Data: &discordgo.InteractionResponseData{
-					Content: "✅ Retour enregistré dans la mémoire du bot.",
-					Flags:   discordgo.MessageFlagsEphemeral,
-				},
-			})
 		}
 	})
 
@@ -440,13 +753,13 @@ func registerHandlers(dg *discordgo.Session, ctx context.Context, cfg Config, cl
 			}
 		}
 
-		// 2. Salon #desk-contexte -> ingestion de lien X/web OU contexte libre vectorisé
+		// 2. Salon #desk-contexte -> ingestion de lien X/web (multi-angles + validation) OU contexte classé 2 couches
 		if cfg.DeskChannelID != "" && m.ChannelID == cfg.DeskChannelID {
 			if rawURL := extractFirstURL(text); rawURL != "" {
 				_ = s.MessageReactionAdd(m.ChannelID, m.ID, "👀")
 				go func() {
 					keyPool := nodes.GeminiAPIKeyPool(resolver, "editor")
-					fCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
+					fCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
 					defer cancel()
 					title, content, mediaURLs, err := nodes.FetchLinkContext(fCtx, keyPool, rawURL, resolver)
 					if err != nil {
@@ -454,60 +767,95 @@ func registerHandlers(dg *discordgo.Session, ctx context.Context, cfg Config, cl
 						return
 					}
 					note := strings.TrimSpace(strings.ReplaceAll(text, rawURL, ""))
-					if note != "" {
-						content = "CONSIGNE DE LA RÉDACTION : " + note + "\n\n" + content
-					}
-					rawJSON, _ := json.Marshal(map[string]any{
-						"clusterTitle": title,
-						"articles": []map[string]any{
-							{
-								"title":       title,
-								"url":         rawURL,
-								"content":     content,
-								"source_name": "",
-								"source_bias": "",
-								"trust_score": 7,
+					anglesRes, aErr := nodes.ExtractLinkAngles(fCtx, keyPool, title, content, note, resolver)
+					if aErr != nil {
+						// Repli prudent : on crée 1 signal soumis à validation humaine plutôt que tout perdre.
+						anglesRes = &nodes.LinkAnglesResult{
+							WorthPosting: true,
+							Angles: []nodes.LinkAngle{
+								{Title: title, Angle: note, Taxonomy: "ALERTE", Geo: "france", Summary: content},
 							},
-						},
-						"media_urls": mediaURLs,
-					})
-					sigID, insErr := client.InsertChildSignal(&store.Signal{
-						RawData:   rawJSON,
-						Tags:      []byte(`[]`),
-						Status:    "RESEARCHED",
-						Taxonomy:  "ALERTE",
-						Geo:       "france",
-						CreatedAt: time.Now().UTC().Format(time.RFC3339),
-					})
-					if insErr != nil {
-						_, _ = s.ChannelMessageSendReply(m.ChannelID, "⚠️ Erreur SQLite : "+insErr.Error(), m.Reference())
-						return
-					}
-					if cfg.Trigger != nil {
-						select {
-						case cfg.Trigger <- struct{}{}:
-						default:
 						}
 					}
-					_, _ = s.ChannelMessageSendReply(m.ChannelID, fmt.Sprintf("✅ Lien analysé et envoyé en rédaction (signal #%d).", sigID), m.Reference())
+					if !anglesRes.WorthPosting || len(anglesRes.Angles) == 0 {
+						reason := strings.TrimSpace(anglesRes.SkipReason)
+						if reason == "" {
+							reason = "rien d'assez fort ni de nouveau à sortir selon la ligne L'Assez."
+						}
+						_, _ = s.ChannelMessageSendReply(m.ChannelID, "🤫 Rien à publier sur ce lien : "+reason, m.Reference())
+						return
+					}
+
+					var ids []string
+					for _, ang := range anglesRes.Angles {
+						bodyContent := content
+						if ang.Angle != "" {
+							bodyContent = "ANGLE RETENU : " + ang.Angle + "\nRÉSUMÉ : " + ang.Summary + "\n\n" + content
+						}
+						if note != "" {
+							bodyContent = "CONSIGNE DE LA RÉDACTION : " + note + "\n\n" + bodyContent
+						}
+						rawJSON, _ := json.Marshal(map[string]any{
+							"clusterTitle":   ang.Title,
+							"require_review": true,
+							"articles": []map[string]any{
+								{
+									"title":       ang.Title,
+									"url":         rawURL,
+									"content":     bodyContent,
+									"source_name": "",
+									"source_bias": "",
+									"trust_score": 7,
+								},
+							},
+							"media_urls": mediaURLs,
+						})
+						sigID, insErr := client.InsertChildSignal(&store.Signal{
+							RawData:   rawJSON,
+							Tags:      []byte(`[]`),
+							Status:    "RESEARCHED",
+							Taxonomy:  ang.Taxonomy,
+							Geo:       ang.Geo,
+							CreatedAt: time.Now().UTC().Format(time.RFC3339),
+						})
+						if insErr == nil {
+							ids = append(ids, fmt.Sprintf("#%d", sigID))
+						}
+					}
+					if len(ids) == 0 {
+						_, _ = s.ChannelMessageSendReply(m.ChannelID, "⚠️ Erreur SQLite lors de la création des signaux.", m.Reference())
+						return
+					}
+					signalTrigger(cfg.Trigger)
+					_, _ = s.ChannelMessageSendReply(m.ChannelID, fmt.Sprintf("👀 %d angle(s) détecté(s) (%s), rédaction en cours pour validation ici.", len(ids), strings.Join(ids, ", ")), m.Reference())
 				}()
 				return
 			}
 
-			if _, err := saveFreeDeskContext(ctx, client, resolver, text); err == nil {
+			if _, reply, err := saveFreeDeskContext(ctx, client, resolver, text); err == nil {
 				_ = s.MessageReactionAdd(m.ChannelID, m.ID, "🧠")
-				_, _ = s.ChannelMessageSendReply(m.ChannelID, "🧠 Contexte mémorisé pour les prochains articles.", m.Reference())
+				_, _ = s.ChannelMessageSendReply(m.ChannelID, reply, m.Reference())
 			}
 		}
 	})
 }
 
+func respondEphemeral(s *discordgo.Session, i *discordgo.Interaction, msg string) {
+	_ = s.InteractionRespond(i, &discordgo.InteractionResponse{
+		Type: discordgo.InteractionResponseChannelMessageWithSource,
+		Data: &discordgo.InteractionResponseData{
+			Content: msg,
+			Flags:   discordgo.MessageFlagsEphemeral,
+		},
+	})
+}
+
 // Start ouvre la connexion Gateway Discord et écoute les boutons, modales et messages
-// (#fil-actu replies + #desk-contexte). Bascule automatiquement sans IntentMessageContent
-// si cet intent privilégié n'est pas encore activé sur le portail Discord.
+// (#fil-actu replies, #desk-contexte, #alertes-tech).
 func Start(ctx context.Context, cfg Config, client *store.Client, resolver *config.Resolver) error {
 	tok := strings.TrimSpace(cfg.Token)
 	if tok == "" {
+		nodes.SetDiscordBotConnected(false)
 		return nil
 	}
 	tryOpen := func(intents discordgo.Intent) (*discordgo.Session, error) {
@@ -527,12 +875,15 @@ func Start(ctx context.Context, cfg Config, client *store.Client, resolver *conf
 	fullIntents := discordgo.IntentsGuilds | discordgo.IntentsGuildMessages | discordgo.IntentMessageContent
 	dg, err := tryOpen(fullIntents)
 	if err != nil {
-		log.Printf("[DiscordBot] ⚠️ IntentMessageContent non activé (%v) — repli sur les boutons/modales seuls. Active 'Message Content Intent' dans le Discord Developer Portal pour lire #desk-contexte.", err)
+		log.Printf("[DiscordBot] ⚠️ IntentMessageContent non activé (%v) — repli sur les boutons/modales seuls.", err)
 		dg, err = tryOpen(discordgo.IntentsGuilds | discordgo.IntentsGuildMessages)
 		if err != nil {
+			nodes.SetDiscordBotConnected(false)
 			return err
 		}
 	}
+	nodes.SetDiscordBotConnected(true)
 	<-ctx.Done()
+	nodes.SetDiscordBotConnected(false)
 	return dg.Close()
 }

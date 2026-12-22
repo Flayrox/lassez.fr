@@ -371,6 +371,34 @@ func (c *Client) ListActiveEditorialNotes(limit int) ([]EditorialNote, error) {
 	return out, rows.Err()
 }
 
+// ListActiveHotContext retourne les notes d'actu chaude (expires_at +7j) encore actives.
+func (c *Client) ListActiveHotContext(limit int) ([]EditorialNote, error) {
+	if limit <= 0 {
+		limit = 6
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	rows, err := c.db.Query(
+		`SELECT id, COALESCE(kind,'hot_context'), COALESCE(title,''), COALESCE(content,''),
+		        confidence, COALESCE(created_at,''), COALESCE(expires_at,'')
+		 FROM daemon_editorial_notes
+		 WHERE kind = 'hot_context' AND (expires_at = '' OR expires_at > ?)
+		 ORDER BY id DESC LIMIT ?`, now, limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []EditorialNote{}
+	for rows.Next() {
+		var n EditorialNote
+		if err := rows.Scan(&n.ID, &n.Kind, &n.Title, &n.Content, &n.Confidence, &n.CreatedAt, &n.ExpiresAt); err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, rows.Err()
+}
+
 func (c *Client) GetLatestPersonaProfile() (*EditorialNote, error) {
 	var n EditorialNote
 	err := c.db.QueryRow(
@@ -536,4 +564,35 @@ func (c *Client) UpdateEditorialCorrectionEmbedding(id int64, emb []byte) error 
 	}
 	_, err := c.db.Exec(`UPDATE daemon_editorial_corrections SET embedding = ? WHERE id = ?`, emb, id)
 	return err
+}
+
+// ListCorrectionsMissingEmbeddings retourne les corrections dont le vecteur n'a pas encore été calculé.
+func (c *Client) ListCorrectionsMissingEmbeddings(limit int) ([]EditorialCorrection, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	rows, err := c.db.Query(
+		`SELECT id, signal_id, COALESCE(before_headline,''), COALESCE(after_headline,''),
+		        COALESCE(before_body,''), COALESCE(after_body,''), COALESCE(reason,''),
+		        embedding, COALESCE(created_at,'')
+		 FROM daemon_editorial_corrections
+		 WHERE embedding IS NULL OR length(embedding) = 0
+		 ORDER BY id ASC LIMIT ?`, limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []EditorialCorrection{}
+	for rows.Next() {
+		var ec EditorialCorrection
+		if err := rows.Scan(
+			&ec.ID, &ec.SignalID, &ec.BeforeHeadline, &ec.AfterHeadline,
+			&ec.BeforeBody, &ec.AfterBody, &ec.Reason, &ec.Embedding, &ec.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		out = append(out, ec)
+	}
+	return out, rows.Err()
 }

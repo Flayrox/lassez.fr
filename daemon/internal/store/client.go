@@ -899,6 +899,7 @@ var signalFieldCols = map[string]string{
 	"taxonomy":         "taxonomy",
 	"geo":              "geo",
 	"image_url":        "image_url",
+	"raw_data":         "raw_data",
 	"final_draft":      "final_draft",
 	"tags":             "tags",
 	"publishedAt":      "published_at",

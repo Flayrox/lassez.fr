@@ -172,6 +172,7 @@ func RunDeskBrain(ctx context.Context, client *store.Client, resolver *config.Re
 	personaItems, _ := client.ListPersonaMemory(30)
 	actors, _ := client.ListActors(30)
 	existingNotes, _ := client.ListActiveEditorialNotes(5)
+	hotNotes, _ := client.ListActiveHotContext(6)
 	tasksNow, _ := client.ListWatchTasks("ACTIVE", 6)
 
 	var sb strings.Builder
@@ -218,6 +219,9 @@ func RunDeskBrain(ctx context.Context, client *store.Client, resolver *config.Re
 		for _, n := range existingNotes {
 			sb.WriteString(fmt.Sprintf("- %s : %s\n", n.Title, truncateRunes(n.Content, 160)))
 		}
+	}
+	if len(hotNotes) > 0 {
+		sb.WriteString(FormatHotContextBlock(hotNotes))
 	}
 
 	personaCount := len(personaItems)

@@ -102,6 +102,8 @@ func New(client *store.Client, cfgPath string, resolver *config.Resolver) *Serve
 	srv.Mux.HandleFunc("POST /api/threads/merge", srv.mergeThreads)
 	srv.Mux.HandleFunc("POST /api/threads/split", srv.splitThreadSignal)
 	srv.Mux.HandleFunc("GET /api/quotas", srv.getQuotas)
+	srv.Mux.HandleFunc("GET /api/tokens/health", srv.getTokensHealth)
+	srv.Mux.HandleFunc("POST /api/tokens/update", srv.updateToken)
 	srv.Mux.HandleFunc("GET /api/brain/overview", srv.getBrainOverview)
 	srv.Mux.HandleFunc("POST /api/brain/run", srv.runBrainNow)
 	srv.Mux.HandleFunc("POST /api/brain/tasks", srv.createBrainTask)

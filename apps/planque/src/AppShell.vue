@@ -162,6 +162,8 @@
         </router-link>
       </nav>
 
+      <TokenHealthBanner />
+
       <main class="flex-1 min-w-0 px-5 py-4 sm:px-6">
         <slot />
       </main>
@@ -190,6 +192,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Button } from './components/ui/button'
 import { Separator } from './components/ui/separator'
 import CommandPalette from './components/CommandPalette.vue'
+import TokenHealthBanner from './components/TokenHealthBanner.vue'
 import { useSystemStore } from './stores/system'
 import { useAuthStore } from './stores/auth'
 

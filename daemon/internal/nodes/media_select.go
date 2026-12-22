@@ -343,15 +343,50 @@ func parseMediaChoiceJSON(raw string, count int) (int, string, error) {
 	return parsed.BestIndex, strings.TrimSpace(parsed.Reason), nil
 }
 
+// filterRecentlyUsedImages retire les URLs déjà utilisées dans les derniers signaux,
+// mais garde la liste originale en repli si toutes sont déjà passées (pour ne jamais laisser sans image).
+func filterRecentlyUsedImages(urls []string, recent map[string]bool) []string {
+	if len(urls) == 0 || len(recent) == 0 {
+		return urls
+	}
+	fresh := make([]string, 0, len(urls))
+	for _, u := range urls {
+		if !recent[strings.TrimSpace(u)] {
+			fresh = append(fresh, u)
+		}
+	}
+	if len(fresh) == 0 {
+		return urls
+	}
+	return fresh
+}
+
+func sortBankItemsFreshFirst(items []store.MediaBankItem, recent map[string]bool) []store.MediaBankItem {
+	if len(items) <= 1 || len(recent) == 0 {
+		return items
+	}
+	fresh := make([]store.MediaBankItem, 0, len(items))
+	used := make([]store.MediaBankItem, 0, len(items))
+	for _, it := range items {
+		if recent[strings.TrimSpace(it.PublicURL)] {
+			used = append(used, it)
+		} else {
+			fresh = append(fresh, it)
+		}
+	}
+	return append(fresh, used...)
+}
+
 // SelectBestMedia sélectionne une vraie photo (ou clip .mp4 du radar @AlertesInfos/@ImpactMediaFR,
 // ou image de la banque locale) via 1 seul appel multimodal gemini-3.5-flash-lite.
-func SelectBestMedia(ctx context.Context, keyPool []NamedAPIKey, headline, body string, queries []string, articleURL string, radarMediaURLs []string, bankItems []store.MediaBankItem, visualMemoryBlock string, resolver *config.Resolver) *MediaSelection {
+func SelectBestMedia(ctx context.Context, keyPool []NamedAPIKey, headline, body string, queries []string, articleURL string, radarMediaURLs []string, bankItems []store.MediaBankItem, recentImageURLs map[string]bool, visualMemoryBlock string, resolver *config.Resolver) *MediaSelection {
 	client := &http.Client{
 		Timeout:       mediaSelectHTTPTimeout,
 		Transport:     newSSRFTransport(),
 		CheckRedirect: ssrfCheckRedirect,
 	}
-	cands := collectMediaCandidates(ctx, client, queries, articleURL, radarMediaURLs)
+	cands := filterRecentlyUsedImages(collectMediaCandidates(ctx, client, queries, articleURL, radarMediaURLs), recentImageURLs)
+	bankItems = sortBankItemsFreshFirst(bankItems, recentImageURLs)
 
 	// Si un clip vidéo .mp4 direct vient du radar (@AlertesInfos/@ImpactMediaFR), on le prend directement.
 	for _, u := range cands {

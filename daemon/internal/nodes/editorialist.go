@@ -173,6 +173,12 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 	if err != nil {
 		log.Printf("[Node 4] ⚠️ Notes d'actu chaude illisibles : %v", err)
 	}
+	recentImageURLs := map[string]bool{}
+	if urls, rErr := client.GetRecentImageURLs(15); rErr == nil {
+		for _, u := range urls {
+			recentImageURLs[u] = true
+		}
+	}
 
 	var (
 		wg  sync.WaitGroup
@@ -498,7 +504,7 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 			var imageCandidates []string
 			bankItems, _ := client.SearchMediaBank(draft.Headline+" "+raw.ClusterTitle, 3)
 			selCtx, selCancel := context.WithTimeout(context.Background(), 35*time.Second)
-			if sel := SelectBestMedia(selCtx, keyPool, draft.Headline, draft.Body, draft.ImageSearchQueries, articleURL, radarMediaURLs, bankItems, visualMemoryBlock, resolver); sel != nil {
+			if sel := SelectBestMedia(selCtx, keyPool, draft.Headline, draft.Body, draft.ImageSearchQueries, articleURL, radarMediaURLs, bankItems, recentImageURLs, visualMemoryBlock, resolver); sel != nil {
 				selectedImageURL = sel.URL
 				imageCandidates = sel.Candidates
 				if selectedImageURL != "" {

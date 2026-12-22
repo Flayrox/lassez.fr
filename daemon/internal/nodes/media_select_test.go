@@ -2,6 +2,8 @@ package nodes
 
 import (
 	"testing"
+
+	"github.com/Flayrox/lassez.fr/daemon/internal/store"
 )
 
 func TestIsCleanCandidateImageURL(t *testing.T) {
@@ -69,5 +71,30 @@ func TestParseMediaChoiceJSON(t *testing.T) {
 	idx, _, err = parseMediaChoiceJSON(`{"best_index": -1, "reason": "Watermark"}`, 3)
 	if err != nil || idx != -1 {
 		t.Fatalf("expected -1 rejection, got idx=%d err=%v", idx, err)
+	}
+}
+
+func TestFilterRecentlyUsedImages(t *testing.T) {
+	recent := map[string]bool{
+		"https://img.example/1.jpg": true,
+		"https://img.example/2.jpg": true,
+	}
+	mixed := []string{"https://img.example/1.jpg", "https://img.example/3.jpg", "https://img.example/2.jpg"}
+	got := filterRecentlyUsedImages(mixed, recent)
+	if len(got) != 1 || got[0] != "https://img.example/3.jpg" {
+		t.Fatalf("expected only fresh image, got %v", got)
+	}
+	allUsed := []string{"https://img.example/1.jpg", "https://img.example/2.jpg"}
+	fallback := filterRecentlyUsedImages(allUsed, recent)
+	if len(fallback) != 2 {
+		t.Fatalf("expected fallback to keep original list when all used, got %v", fallback)
+	}
+	bank := []store.MediaBankItem{
+		{PublicURL: "https://img.example/1.jpg"},
+		{PublicURL: "https://img.example/4.jpg"},
+	}
+	sorted := sortBankItemsFreshFirst(bank, recent)
+	if len(sorted) != 2 || sorted[0].PublicURL != "https://img.example/4.jpg" {
+		t.Fatalf("expected fresh bank item first, got %+v", sorted)
 	}
 }

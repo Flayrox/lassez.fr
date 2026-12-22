@@ -741,3 +741,27 @@ func (c *Client) DeleteMediaBankItem(id int64) error {
 	_, err := c.db.Exec(`DELETE FROM daemon_media_bank WHERE id = ?`, id)
 	return err
 }
+
+// GetRecentImageURLs retourne les URLs d'images des N derniers signaux pour éviter les répétitions.
+func (c *Client) GetRecentImageURLs(limit int) ([]string, error) {
+	if limit <= 0 {
+		limit = 15
+	}
+	rows, err := c.db.Query(
+		`SELECT image_url FROM daemon_signals
+		 WHERE image_url LIKE 'http%'
+		 ORDER BY id DESC LIMIT ?`, limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var u string
+		if err := rows.Scan(&u); err == nil && strings.TrimSpace(u) != "" {
+			out = append(out, strings.TrimSpace(u))
+		}
+	}
+	return out, rows.Err()
+}

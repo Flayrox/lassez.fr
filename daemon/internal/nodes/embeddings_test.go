@@ -113,3 +113,20 @@ func TestComputeEmbeddingPoolTaskTypeAndRotation(t *testing.T) {
 		t.Fatalf("unexpected normalized vector: %+v", vec)
 	}
 }
+
+func TestRankTopMemoryDenseThreshold(t *testing.T) {
+	query := normalizeL2([]float32{1, 0, 0, 0})
+	// ~0.55 cosine similarity (politique générique sans lien direct) -> filtré
+	unrelated := normalizeL2([]float32{0.55, 0.835, 0, 0})
+	// ~0.85 cosine similarity (même dossier) -> conservé
+	related := normalizeL2([]float32{0.85, 0.527, 0, 0})
+
+	entries := []store.MemoryVectorEntry{
+		{MemoryEntry: store.MemoryEntry{ID: 10, Headline: "Manifestations et 662 interpellations"}, Embedding: EncodeFloat32(unrelated)},
+		{MemoryEntry: store.MemoryEntry{ID: 20, Headline: "Projet d'attentat précédent visant LFI"}, Embedding: EncodeFloat32(related)},
+	}
+	top := RankTopMemory(query, "attentat LFI", entries, 3)
+	if len(top) != 1 || top[0].Entry.ID != 20 {
+		t.Fatalf("expected only dense match >= 0.72 (ID 20), got %+v", top)
+	}
+}

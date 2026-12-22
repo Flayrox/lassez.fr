@@ -309,12 +309,14 @@ func RankTopMemory(queryVec []float32, queryText string, entries []store.MemoryV
 	scored := make([]ScoredMemory, 0, len(entries))
 	for _, e := range entries {
 		var sim float64
+		minSim := 0.28
 		if len(queryVec) > 0 && len(e.Embedding) > 0 {
 			sim = CosineSimilarity(queryVec, DecodeFloat32(e.Embedding))
+			minSim = 0.72
 		} else {
 			sim = TokenSimilarity(queryText, e.Headline+" "+e.Body)
 		}
-		if sim > 0.15 {
+		if sim >= minSim {
 			scored = append(scored, ScoredMemory{Entry: e, Similarity: sim})
 		}
 	}

@@ -72,7 +72,7 @@ func generateWebSearchQueries(ctx context.Context, keyPool []NamedAPIKey, cluste
 	user := fmt.Sprintf(
 		"Génère 2 à 3 requêtes courtes en français (4 à 8 mots chacune) pour rechercher sur Google Actualités :\n"+
 			"1. Les réactions officielles (ministre, gouvernement, police, parti concerné) et d'autres sources médias sur le fait du jour.\n"+
-			"2. Les antécédents historiques, précédents similaires ou contradictions passées impliquant les mêmes acteurs.\n\n"+
+			"2. Uniquement des précédents de MÊME NATURE visant la même cible ou le même dossier (ex : anciens projets d'attentat ou menaces contre le même parti) — jamais des polémiques génériques sans rapport sur un ministre.\n\n"+
 			"Sujet : %s\nExtrait : %s\n\n"+
 			"Réponds UNIQUEMENT par un tableau JSON de 2 ou 3 chaînes, sans commentaire.",
 		strings.TrimSpace(clusterTitle), truncateRunes(sourceMaterial, 700),

@@ -273,10 +273,10 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 					}
 					embCancel()
 				}
-				topMem := RankTopMemory(queryVec, queryText, memVectors, 5)
+				topMem := RankTopMemory(queryVec, queryText, memVectors, 3)
 				if len(topMem) > 0 {
 					var sbMem strings.Builder
-					sbMem.WriteString("\n\nMÉMOIRE ÉDITORIALE (publications passées les plus proches sémantiquement — si le sujet du jour contredit, prolonge ou répète une de ces publications, sors la contradiction ou l'angle de suite explicitement) :\n")
+					sbMem.WriteString("\n\nMÉMOIRE ÉDITORIALE (utilise un élément ci-dessous UNIQUEMENT s'il concerne directement la même affaire/dossier ou un précédent strictement analogue ; sinon ignore-le pour rester concentré sur le sujet) :\n")
 					for _, m := range topMem {
 						sbMem.WriteString(fmt.Sprintf("- [sim=%.2f | %s] %s [%s] : %s\n",
 							m.Similarity, dateOnly(m.Entry.PublishedAt), orTitle(m.Entry.Headline), orTitle(m.Entry.Taxonomy), truncateRunes(m.Entry.Body, 240)))
@@ -300,7 +300,7 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 
 			formatHint := buildFormatEnforcementHint(taxonomy, template)
 			userPrompt := fmt.Sprintf(
-				"REDACTION DU DOSSIER :\nTitre source : %s\nCatégorie : %s\nZone Geo : %s%s%s%s%s\n\n%s\n\nCONSIGNE FINALE (IMPÉRATIVE) : Synthétise STRICTEMENT les faits vérifiés issus des trois blocs fournis (matière source, RECHERCHE WEB MULTI-SOURCES & ANTÉCÉDENTS, mémoire éditoriale). Relève explicitement la réaction officielle du gouvernement/ministre (ou son silence/minimisation) et les antécédents documentés lorsqu'ils figurent dans ces blocs — sans JAMAIS inventer un fait, un chiffre ou un précédent absent. Ne commence JAMAIS par une formule d'agence neutre (« Selon un article publié par… », « Dans une tribune… », « Selon un extrait… », « D'après… »). Applique immédiatement le format éditorial L'Assez demandé.",
+				"REDACTION DU DOSSIER :\nTitre source : %s\nCatégorie : %s\nZone Geo : %s%s%s%s%s\n\n%s\n\nCONSIGNE FINALE (IMPÉRATIVE) : Synthétise STRICTEMENT les faits vérifiés issus des trois blocs fournis (matière source, RECHERCHE WEB MULTI-SOURCES & ANTÉCÉDENTS, mémoire éditoriale). Relève explicitement la réaction officielle du gouvernement/ministre (ou son silence/minimisation) et les antécédents documentés lorsqu'ils figurent dans ces blocs — sans JAMAIS inventer un fait, un chiffre ou un précédent absent. DISCIPLINE DE SUJET : reste strictement concentré sur le sujet principal ; n'ajoute JAMAIS de polémiques ou d'affaires hors-sujet (manifestations, chiffres d'interpellations, autres dossiers) simplement parce que le même ministre ou responsable politique y apparaît. Ne commence JAMAIS par une formule d'agence neutre (« Selon un article publié par… », « Dans une tribune… », « Selon un extrait… », « D'après… »). Applique immédiatement le format éditorial L'Assez demandé.",
 				orTitle(raw.ClusterTitle), taxonomy, geo, parentContext, material, webBlock, memoryBlock, formatHint,
 			)
 

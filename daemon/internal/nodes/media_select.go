@@ -1,0 +1,446 @@
+package nodes
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"html"
+	"io"
+	"log"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/Flayrox/lassez.fr/daemon/internal/config"
+)
+
+const (
+	mediaSelectModel       = "gemini-3.5-flash-lite"
+	mediaSelectMaxCands    = 4
+	mediaSelectMaxThumb    = 1536 << 10 // 1.5 Mo max par vignette envoyée à Flash Lite
+	mediaSelectHTTPTimeout = 10 * time.Second
+)
+
+// MediaSelection représente l'illustration choisie et la liste complète
+// des candidates propres (utilisée par les boutons Discord 🔄 Autre image).
+type MediaSelection struct {
+	URL        string   `json:"image_url"`
+	Candidates []string `json:"image_candidates"`
+	Reason     string   `json:"reason,omitempty"`
+}
+
+var (
+	ogImageRe = regexp.MustCompile(`(?is)<meta[^>]+(?:property|name)\s*=\s*["'](?:og:image|twitter:image)["'][^>]+content\s*=\s*["']([^"']+)["']`)
+	ogImageAltRe = regexp.MustCompile(`(?is)<meta[^>]+content\s*=\s*["']([^"']+)["'][^>]+(?:property|name)\s*=\s*["'](?:og:image|twitter:image)["']`)
+	bingMurlRe = regexp.MustCompile(`(?i)&quot;murl&quot;:&quot;(https?://[^&]+?)&quot;`)
+	bingMurlRawRe = regexp.MustCompile(`(?i)"murl"\s*:\s*"(https?://[^"]+)"`)
+
+	watermarkKeywords = []string{
+		"gettyimages", "getty", "shutterstock", "alamy", "istockphoto", "istock",
+		"123rf", "dreamstime", "depositphotos", "abacapress", "sipa.com", "afpforum",
+		"stockcake", "vecteezy", "freepik",
+	}
+)
+
+// isCleanCandidateImageURL rejette watermarks, SVG/ICO, logos évidents et domaines bannis.
+func isCleanCandidateImageURL(raw string) bool {
+	u := strings.TrimSpace(raw)
+	if u == "" {
+		return false
+	}
+	lower := strings.ToLower(u)
+	if !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://") {
+		return false
+	}
+	parsed, err := url.Parse(u)
+	if err != nil || parsed.Host == "" {
+		return false
+	}
+	host := strings.ToLower(parsed.Hostname())
+	for _, b := range bannedDomains {
+		if host == b || strings.HasSuffix(host, "."+b) {
+			return false
+		}
+	}
+	for _, wm := range watermarkKeywords {
+		if strings.Contains(lower, wm) {
+			return false
+		}
+	}
+	pathLower := strings.ToLower(parsed.Path)
+	for _, badExt := range []string{".svg", ".ico", ".bmp"} {
+		if strings.HasSuffix(pathLower, badExt) {
+			return false
+		}
+	}
+	for _, badToken := range []string{"/logo", "favicon", "avatar", "emoji", "sprite", "1x1", "placeholder"} {
+		if strings.Contains(pathLower, badToken) {
+			return false
+		}
+	}
+	return true
+}
+
+func isVideoMediaURL(raw string) bool {
+	low := strings.ToLower(strings.Split(strings.TrimSpace(raw), "?")[0])
+	return strings.HasSuffix(low, ".mp4") || strings.HasSuffix(low, ".webm")
+}
+
+// extractOGImageURL extrait og:image / twitter:image d'une page HTML.
+func extractOGImageURL(pageHTML string) string {
+	for _, re := range []*regexp.Regexp{ogImageRe, ogImageAltRe} {
+		if m := re.FindStringSubmatch(pageHTML); len(m) >= 2 {
+			u := html.UnescapeString(strings.TrimSpace(m[1]))
+			if isCleanCandidateImageURL(u) {
+				return u
+			}
+		}
+	}
+	return ""
+}
+
+// parseWikimediaImageURLs extrait des photos Wikimedia Commons (>= 600px de large).
+func parseWikimediaImageURLs(raw []byte, limit int) []string {
+	var parsed struct {
+		Query struct {
+			Pages map[string]struct {
+				Title     string `json:"title"`
+				ImageInfo []struct {
+					URL      string `json:"url"`
+					ThumbURL string `json:"thumburl"`
+					Width    int    `json:"width"`
+					Height   int    `json:"height"`
+					Mime     string `json:"mime"`
+				} `json:"imageinfo"`
+			} `json:"pages"`
+		} `json:"query"`
+	}
+	if err := json.Unmarshal(raw, &parsed); err != nil {
+		return nil
+	}
+	var out []string
+	for _, p := range parsed.Query.Pages {
+		if len(p.ImageInfo) == 0 {
+			continue
+		}
+		info := p.ImageInfo[0]
+		mime := strings.ToLower(info.Mime)
+		if !strings.HasPrefix(mime, "image/") || strings.Contains(mime, "svg") || strings.Contains(mime, "tiff") {
+			continue
+		}
+		if info.Width > 0 && info.Width < 600 {
+			continue
+		}
+		cand := info.ThumbURL
+		if cand == "" {
+			cand = info.URL
+		}
+		if isCleanCandidateImageURL(cand) {
+			out = append(out, cand)
+			if len(out) >= limit {
+				break
+			}
+		}
+	}
+	return out
+}
+
+// parseBingImageURLs extrait les URLs directes (murl) d'une page Bing Images.
+func parseBingImageURLs(pageHTML string, limit int) []string {
+	seen := map[string]bool{}
+	var out []string
+	add := func(raw string) {
+		u := strings.ReplaceAll(html.UnescapeString(strings.TrimSpace(raw)), `\/`, `/`)
+		if seen[u] || !isCleanCandidateImageURL(u) {
+			return
+		}
+		seen[u] = true
+		out = append(out, u)
+	}
+	for _, re := range []*regexp.Regexp{bingMurlRe, bingMurlRawRe} {
+		matches := re.FindAllStringSubmatch(pageHTML, limit*3)
+		for _, m := range matches {
+			if len(m) >= 2 {
+				add(m[1])
+				if len(out) >= limit {
+					return out
+				}
+			}
+		}
+	}
+	return out
+}
+
+// collectMediaCandidates assemble jusqu'à mediaSelectMaxCands URLs propres
+// (radar @AlertesInfos/@ImpactMediaFR -> og:image -> Wikimedia -> Bing Images).
+func collectMediaCandidates(ctx context.Context, client *http.Client, queries []string, articleURL string, radarMediaURLs []string) []string {
+	seen := map[string]bool{}
+	var cands []string
+	add := func(u string) {
+		u = strings.TrimSpace(u)
+		if u == "" || seen[u] || len(cands) >= mediaSelectMaxCands {
+			return
+		}
+		if !isVideoMediaURL(u) && !isCleanCandidateImageURL(u) {
+			return
+		}
+		seen[u] = true
+		cands = append(cands, u)
+	}
+
+	// 1. Médias directs du Radar (@AlertesInfos / @ImpactMediaFR uniquement)
+	for _, u := range radarMediaURLs {
+		add(u)
+	}
+
+	// 2. og:image de l'article source
+	if strings.HasPrefix(articleURL, "http") && len(cands) < mediaSelectMaxCands {
+		if body, err := fetchSmallHTML(ctx, client, articleURL); err == nil {
+			if og := extractOGImageURL(body); og != "" {
+				add(og)
+			}
+		}
+	}
+
+	// 3. Wikimedia Commons (portraits politiques, lieux officiels, zéro watermark)
+	for _, q := range queries {
+		if len(cands) >= mediaSelectMaxCands {
+			break
+		}
+		q = strings.TrimSpace(q)
+		if q == "" {
+			continue
+		}
+		wikiURL := "https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrlimit=6&prop=imageinfo&iiprop=url|size|mime&iiurlwidth=1200&format=json&gsrsearch=" + url.QueryEscape(q)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, wikiURL, nil)
+		if err != nil {
+			continue
+		}
+		req.Header.Set("User-Agent", "LAssezBot/2.0 (+https://lassez.fr)")
+		resp, err := client.Do(req)
+		if err != nil {
+			continue
+		}
+		data, _ := io.ReadAll(io.LimitReader(resp.Body, 512<<10))
+		_ = resp.Body.Close()
+		if resp.StatusCode == http.StatusOK {
+			for _, u := range parseWikimediaImageURLs(data, mediaSelectMaxCands-len(cands)) {
+				add(u)
+			}
+		}
+	}
+
+	// 4. Bing Images en complément pour atteindre 4 candidates variées
+	if len(cands) < mediaSelectMaxCands && len(queries) > 0 {
+		q := strings.TrimSpace(queries[0])
+		if q != "" {
+			bingURL := "https://www.bing.com/images/search?q=" + url.QueryEscape(q) + "&form=HDRSC2&first=1"
+			if body, err := fetchSmallHTML(ctx, client, bingURL); err == nil {
+				for _, u := range parseBingImageURLs(body, mediaSelectMaxCands-len(cands)) {
+					add(u)
+				}
+			}
+		}
+	}
+
+	return cands
+}
+
+func fetchSmallHTML(ctx context.Context, client *http.Client, target string) (string, error) {
+	reqCtx, cancel := context.WithTimeout(ctx, mediaSelectHTTPTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, target, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; LAssezBot/2.0; +https://lassez.fr)")
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
+}
+
+func downloadImageThumb(ctx context.Context, client *http.Client, target string) ([]byte, string, error) {
+	reqCtx, cancel := context.WithTimeout(ctx, mediaSelectHTTPTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, target, nil)
+	if err != nil {
+		return nil, "", err
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; LAssezBot/2.0; +https://lassez.fr)")
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, "", fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	mimeType := strings.ToLower(strings.TrimSpace(strings.Split(resp.Header.Get("Content-Type"), ";")[0]))
+	switch mimeType {
+	case "image/jpeg", "image/png", "image/webp":
+	default:
+		return nil, "", fmt.Errorf("mime non supporté: %s", mimeType)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, mediaSelectMaxThumb+1))
+	if err != nil {
+		return nil, "", err
+	}
+	if len(data) < 4096 || int64(len(data)) > mediaSelectMaxThumb {
+		return nil, "", fmt.Errorf("taille hors bornes (%d)", len(data))
+	}
+	return data, mimeType, nil
+}
+
+type mediaChoiceResp struct {
+	BestIndex int    `json:"best_index"`
+	Reason    string `json:"reason"`
+}
+
+func parseMediaChoiceJSON(raw string, count int) (int, string, error) {
+	var parsed mediaChoiceResp
+	if err := json.Unmarshal([]byte(stripMarkdownFences(raw)), &parsed); err != nil {
+		return -1, "", err
+	}
+	if parsed.BestIndex < -1 || parsed.BestIndex >= count {
+		return -1, "", fmt.Errorf("index hors bornes: %d", parsed.BestIndex)
+	}
+	return parsed.BestIndex, strings.TrimSpace(parsed.Reason), nil
+}
+
+// SelectBestMedia sélectionne une vraie photo (ou clip .mp4 du radar @AlertesInfos/@ImpactMediaFR)
+// via 1 seul appel multimodal gemini-3.5-flash-lite. Retourne une MediaSelection vide si rien n'est propre.
+func SelectBestMedia(ctx context.Context, keyPool []NamedAPIKey, headline, body string, queries []string, articleURL string, radarMediaURLs []string, resolver *config.Resolver) *MediaSelection {
+	client := &http.Client{
+		Timeout:       mediaSelectHTTPTimeout,
+		Transport:     newSSRFTransport(),
+		CheckRedirect: ssrfCheckRedirect,
+	}
+	cands := collectMediaCandidates(ctx, client, queries, articleURL, radarMediaURLs)
+	if len(cands) == 0 {
+		return nil
+	}
+
+	// Si un clip vidéo .mp4 direct vient du radar (@AlertesInfos/@ImpactMediaFR), on le prend directement.
+	for _, u := range cands {
+		if isVideoMediaURL(u) {
+			return &MediaSelection{URL: u, Candidates: cands, Reason: "clip vidéo direct du radar"}
+		}
+	}
+
+	// Télécharge les vignettes valides pour la sélection multimodale Flash Lite.
+	type thumb struct {
+		url  string
+		mime string
+		data []byte
+	}
+	var thumbs []thumb
+	for _, u := range cands {
+		data, mime, err := downloadImageThumb(ctx, client, u)
+		if err != nil {
+			continue
+		}
+		thumbs = append(thumbs, thumb{url: u, mime: mime, data: data})
+	}
+	if len(thumbs) == 0 {
+		return nil
+	}
+
+	validURLs := make([]string, len(thumbs))
+	for i, th := range thumbs {
+		validURLs[i] = th.url
+	}
+	// Si aucune clé Gemini dispo, garde simplement la 1re candidate propre.
+	if len(keyPool) == 0 {
+		return &MediaSelection{URL: validURLs[0], Candidates: validURLs}
+	}
+
+	parts := []any{
+		map[string]any{
+			"text": fmt.Sprintf(
+				"Tu es le directeur photo d'un média d'actualité français engagé (style visuel @AlertesInfos / @ImpactMediaFR). "+
+					"Choisis LA meilleure image (index 0 à %d) pour illustrer ce post.\n"+
+					"Règles :\n"+
+					"- Sujet politique / déclaration / affaire : portrait net et expressif de la personne visée.\n"+
+					"- Sujet terrain / police / manif / drame : vraie photo de scène ou du lieu réel.\n"+
+					"- REJETTE (best_index = -1) si toutes ont un gros bandeau texte d'un autre média, un watermark, un logo, sont floues ou hors-sujet.\n"+
+					"Réponds UNIQUEMENT en JSON : {\"best_index\": <int>, \"reason\": \"<1 phrase>\"}.\n\n"+
+					"Titre : %s\nTexte : %s",
+				len(thumbs)-1, strings.TrimSpace(headline), truncateRunes(body, 280),
+			),
+		},
+	}
+	for i, th := range thumbs {
+		parts = append(parts,
+			map[string]any{"text": fmt.Sprintf("Image %d :", i)},
+			map[string]any{"inlineData": map[string]any{"mimeType": th.mime, "data": base64.StdEncoding.EncodeToString(th.data)}},
+		)
+	}
+	payload, err := json.Marshal(map[string]any{
+		"contents": []any{map[string]any{"parts": parts}},
+		"generationConfig": map[string]any{
+			"temperature":      0.1,
+			"maxOutputTokens":  160,
+			"responseMimeType": "application/json",
+		},
+	})
+	if err != nil {
+		return &MediaSelection{URL: validURLs[0], Candidates: validURLs}
+	}
+
+	key, ok := ReserveModelSlot(keyPool, mediaSelectModel)
+	if !ok {
+		return &MediaSelection{URL: validURLs[0], Candidates: validURLs}
+	}
+	endpoint := fmt.Sprintf("%s/models/%s:generateContent?key=%s", geminiRESTBase, url.PathEscape(mediaSelectModel), url.QueryEscape(key.Key))
+	cCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	defer cancel()
+	globalQuota.limiterForKey(key.Index, mediaSelectModel).Wait()
+	req, err := http.NewRequestWithContext(cCtx, http.MethodPost, endpoint, bytes.NewReader(payload))
+	if err != nil {
+		globalQuota.releaseKey(key.Index, mediaSelectModel)
+		return &MediaSelection{URL: validURLs[0], Candidates: validURLs}
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := geminiHTTPClient.Do(req)
+	if err != nil {
+		globalQuota.releaseKey(key.Index, mediaSelectModel)
+		return &MediaSelection{URL: validURLs[0], Candidates: validURLs}
+	}
+	respBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		errMsg := fmt.Errorf("media select HTTP %d", resp.StatusCode)
+		if isDailyQuotaError(errMsg) || isTransientQuotaOrUnavailableError(errMsg) {
+			globalQuota.recordSlotFailure(key.Index, mediaSelectModel, errMsg)
+		} else {
+			globalQuota.releaseKey(key.Index, mediaSelectModel)
+		}
+		log.Printf("[MediaSelect] ⚠️ Flash Lite HTTP %d — repli première candidate propre.", resp.StatusCode)
+		return &MediaSelection{URL: validURLs[0], Candidates: validURLs}
+	}
+	rawText := extractVisionText(respBytes)
+	bestIdx, reason, parseErr := parseMediaChoiceJSON(rawText, len(validURLs))
+	if parseErr != nil {
+		log.Printf("[MediaSelect] ⚠️ Parsing sélection média impossible (%v) — repli.", parseErr)
+		return &MediaSelection{URL: validURLs[0], Candidates: validURLs}
+	}
+	if bestIdx == -1 {
+		log.Printf("[MediaSelect] ⏭️ Aucune image propre retenue (%s).", reason)
+		return &MediaSelection{URL: "", Candidates: validURLs, Reason: reason}
+	}
+	return &MediaSelection{URL: validURLs[bestIdx], Candidates: validURLs, Reason: reason}
+}

@@ -1,0 +1,71 @@
+package nodes
+
+import (
+	"testing"
+)
+
+func TestIsCleanCandidateImageURL(t *testing.T) {
+	cases := []struct {
+		url  string
+		want bool
+	}{
+		{"https://upload.wikimedia.org/wikipedia/commons/thumb/a/a1/Macron.jpg/1200px-Macron.jpg", true},
+		{"https://cdn.example.com/photos/manif-paris.webp", true},
+		{"https://media.gettyimages.com/id/123/photo.jpg", false},
+		{"https://www.shutterstock.com/image-photo/test.jpg", false},
+		{"https://example.com/logo/brand.png", false},
+		{"https://example.com/icon.svg", false},
+		{"https://www.instagram.com/p/abc/media.jpg", false},
+	}
+	for _, tc := range cases {
+		if got := isCleanCandidateImageURL(tc.url); got != tc.want {
+			t.Fatalf("isCleanCandidateImageURL(%q) = %v, want %v", tc.url, got, tc.want)
+		}
+	}
+}
+
+func TestExtractOGImageURL(t *testing.T) {
+	html := `<html><head><meta property="og:image" content="https://img.lemonde.fr/photo.jpg?w=1200&amp;q=80" /></head></html>`
+	got := extractOGImageURL(html)
+	want := "https://img.lemonde.fr/photo.jpg?w=1200&q=80"
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	alt := `<html><head><meta content="https://cdn.mediapart.fr/scene.jpg" name="twitter:image"></head></html>`
+	if got := extractOGImageURL(alt); got != "https://cdn.mediapart.fr/scene.jpg" {
+		t.Fatalf("unexpected alt og:image: %q", got)
+	}
+}
+
+func TestParseWikimediaAndBingImageURLs(t *testing.T) {
+	wikiJSON := `{
+		"query": {"pages": {
+			"1": {"title": "File:Small.jpg", "imageinfo": [{"url": "https://upload.wikimedia.org/small.jpg", "width": 300, "mime": "image/jpeg"}]},
+			"2": {"title": "File:Big.jpg", "imageinfo": [{"url": "https://upload.wikimedia.org/big.jpg", "thumburl": "https://upload.wikimedia.org/1200px-big.jpg", "width": 1600, "mime": "image/jpeg"}]}
+		}}
+	}`
+	urls := parseWikimediaImageURLs([]byte(wikiJSON), 4)
+	if len(urls) != 1 || urls[0] != "https://upload.wikimedia.org/1200px-big.jpg" {
+		t.Fatalf("unexpected wikimedia urls: %v", urls)
+	}
+
+	bingHTML := `<a m="{&quot;murl&quot;:&quot;https://photos.example.org/scene.jpg&quot;}"></a><a m="{&quot;murl&quot;:&quot;https://www.alamy.com/bad.jpg&quot;}"></a>`
+	burls := parseBingImageURLs(bingHTML, 4)
+	if len(burls) != 1 || burls[0] != "https://photos.example.org/scene.jpg" {
+		t.Fatalf("unexpected bing urls: %v", burls)
+	}
+}
+
+func TestParseMediaChoiceJSON(t *testing.T) {
+	idx, reason, err := parseMediaChoiceJSON("```json\n{\"best_index\": 1, \"reason\": \"Portrait net\"}\n```", 3)
+	if err != nil || idx != 1 || reason != "Portrait net" {
+		t.Fatalf("unexpected parse: idx=%d reason=%q err=%v", idx, reason, err)
+	}
+	if _, _, err := parseMediaChoiceJSON(`{"best_index": 5}`, 3); err == nil {
+		t.Fatalf("expected out-of-bounds error")
+	}
+	idx, _, err = parseMediaChoiceJSON(`{"best_index": -1, "reason": "Watermark"}`, 3)
+	if err != nil || idx != -1 {
+		t.Fatalf("expected -1 rejection, got idx=%d err=%v", idx, err)
+	}
+}

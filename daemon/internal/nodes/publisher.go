@@ -368,6 +368,7 @@ func dispatchPublication(client *store.Client, resolver *config.Resolver, regist
 		Body      string `json:"body"`
 		URL       string `json:"url"`
 		PublicURL string `json:"publicUrl"`
+		ImageURL  string `json:"image_url"`
 	}
 	if len(topic.FinalDraft) > 0 {
 		if err := json.Unmarshal(topic.FinalDraft, &draft); err != nil {
@@ -384,13 +385,17 @@ func dispatchPublication(client *store.Client, resolver *config.Resolver, regist
 		return nil
 	}
 
+	imgURL := strings.TrimSpace(draft.ImageURL)
+	if imgURL == "" {
+		imgURL = strings.TrimSpace(topic.ImageURL)
+	}
 	msg := publish.Message{
 		Headline: draft.Headline,
 		Body:     draft.Body,
 		Tags:     []string{},
 		Geo:      topic.Geo,
 		Taxonomy: topic.Taxonomy,
-		ImageURL: topic.ImageURL,
+		ImageURL: imgURL,
 		SignalID: string(topic.ID),
 	}
 	if len(topic.Tags) > 0 {

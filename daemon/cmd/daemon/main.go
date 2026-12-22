@@ -37,6 +37,7 @@ import (
 
 	"github.com/Flayrox/lassez.fr/daemon/internal/api"
 	"github.com/Flayrox/lassez.fr/daemon/internal/config"
+	"github.com/Flayrox/lassez.fr/daemon/internal/discordbot"
 	"github.com/Flayrox/lassez.fr/daemon/internal/logger"
 	"github.com/Flayrox/lassez.fr/daemon/internal/nodes"
 	"github.com/Flayrox/lassez.fr/daemon/internal/pipeline"
@@ -274,6 +275,13 @@ func (inst *instance) run(ctx context.Context) {
 	})
 
 	// 1c. Radar humain (@xnaowb / comptes breaking) + Cerveau de Desk réflexif.
+	if tok := strings.TrimSpace(os.Getenv("DISCORD_BOT_TOKEN")); tok != "" {
+		go safeRun("discordBot:"+inst.meta.ID, inst.log, func() {
+			if err := discordbot.Start(ctx, tok, inst.client, inst.resolver); err != nil {
+				inst.log.Warn("DiscordBot", "⚠️ "+err.Error())
+			}
+		})
+	}
 	go safeRun("radarBrainLoop:"+inst.meta.ID, inst.log, func() {
 		lastBrain := time.Time{}
 		for {

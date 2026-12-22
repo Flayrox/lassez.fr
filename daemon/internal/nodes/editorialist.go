@@ -432,20 +432,63 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 				return
 			}
 
-			// Le brouillon final porte tout le schéma (headline/body + requêtes d'image),
-			// le publisher lit headline/body, le nœud Media lit image_search_queries.
+			// Sélection intelligente d'une vraie image (ou clip .mp4 du Radar @AlertesInfos/@ImpactMediaFR,
+			// jamais @xnaowb) via 1 seul appel Flash Lite.
+			articleURL := ""
+			if len(raw.Articles) > 0 {
+				articleURL = strings.TrimSpace(raw.Articles[0].URL)
+			}
+			var radarMediaURLs []string
+			if mediaItems, mErr := client.ListPersonaMemory(30); mErr == nil {
+				sigText := strings.ToLower(draft.Headline + " " + raw.ClusterTitle)
+				for _, pm := range mediaItems {
+					auth := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(pm.Author), "@"))
+					// Exclut explicitement xnaowb pour les médias/illustrations.
+					if auth != "alertesinfos" && auth != "impactmediafr" {
+						continue
+					}
+					if strings.TrimSpace(pm.MediaURLs) == "" || pm.MediaURLs == "[]" {
+						continue
+					}
+					if TokenSimilarity(sigText, strings.ToLower(pm.Content)) < 0.35 {
+						continue
+					}
+					var urls []string
+					if json.Unmarshal([]byte(pm.MediaURLs), &urls) == nil {
+						radarMediaURLs = append(radarMediaURLs, urls...)
+					}
+				}
+			}
+			var selectedImageURL string
+			var imageCandidates []string
+			selCtx, selCancel := context.WithTimeout(context.Background(), 35*time.Second)
+			if sel := SelectBestMedia(selCtx, keyPool, draft.Headline, draft.Body, draft.ImageSearchQueries, articleURL, radarMediaURLs, resolver); sel != nil {
+				selectedImageURL = sel.URL
+				imageCandidates = sel.Candidates
+				if selectedImageURL != "" {
+					log.Printf("[Node 4] 🖼️ Visuel choisi pour %s (%d candidate(s)) : %s", topic.ID, len(imageCandidates), selectedImageURL)
+				}
+			}
+			selCancel()
+
+			// Le brouillon final porte tout le schéma (headline/body + visuel + candidates).
 			finalDraft, _ := json.Marshal(map[string]any{
 				"taxonomie": draft.Taxonomie, "geo": draft.Geo,
 				"headline": draft.Headline, "body": draft.Body,
 				"tags":                 draft.Tags,
 				"image_search_queries": draft.ImageSearchQueries,
+				"image_url":            selectedImageURL,
+				"image_candidates":     imageCandidates,
 				"metadata":             draft.Metadata,
 			})
 			tagsJSON, _ := json.Marshal(draft.Tags)
 			if len(tagsJSON) == 0 {
 				tagsJSON = []byte("[]")
 			}
-			imageKeyword := draft.ImageKeyword
+			imageKeyword := selectedImageURL
+			if imageKeyword == "" {
+				imageKeyword = draft.ImageKeyword
+			}
 			if imageKeyword == "" && len(draft.ImageSearchQueries) > 0 {
 				imageKeyword = draft.ImageSearchQueries[0]
 			}

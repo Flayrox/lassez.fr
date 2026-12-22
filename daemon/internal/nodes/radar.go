@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -140,11 +141,32 @@ func ImportPersonaItems(ctx context.Context, client *store.Client, resolver *con
 	return out, nil
 }
 
+func trustedLocalRSSHubBase() string {
+	base := strings.TrimRight(strings.TrimSpace(os.Getenv("RSSHUB_BASE_URL")), "/")
+	if base == "" {
+		base = "http://127.0.0.1:1200"
+	}
+	return base
+}
+
+func isTrustedLocalRSSHubURL(feedURL string) bool {
+	u := strings.TrimSpace(feedURL)
+	if u == "" {
+		return false
+	}
+	base := trustedLocalRSSHubBase()
+	return strings.HasPrefix(u, base+"/")
+}
+
 func fetchRadarRSS(ctx context.Context, feedURL, author, kind string) ([]store.PersonaMemoryEntry, error) {
 	httpClient := &http.Client{
 		Timeout:       10 * time.Second,
 		Transport:     newSSRFTransport(),
 		CheckRedirect: ssrfCheckRedirect,
+	}
+	if isTrustedLocalRSSHubURL(feedURL) {
+		// Boucle locale strictement limitée au conteneur RSSHub souverain (RSSHUB_BASE_URL).
+		httpClient = &http.Client{Timeout: 12 * time.Second}
 	}
 	parser := gofeed.NewParser()
 	parser.Client = httpClient

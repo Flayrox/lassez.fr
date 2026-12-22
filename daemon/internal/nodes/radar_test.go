@@ -45,3 +45,19 @@ func TestComputePersonaAffinity(t *testing.T) {
 		t.Fatalf("unexpected affinity: pos=%f neg=%f snip=%q", pos, neg, snip)
 	}
 }
+
+func TestIsTrustedLocalRSSHubURL(t *testing.T) {
+	t.Setenv("RSSHUB_BASE_URL", "http://127.0.0.1:1200")
+	if !isTrustedLocalRSSHubURL("http://127.0.0.1:1200/twitter/user/xnaowb") {
+		t.Fatalf("expected local RSSHub URL accepted")
+	}
+	if isTrustedLocalRSSHubURL("http://127.0.0.1:4406/api/secrets") {
+		t.Fatalf("expected daemon loopback URL rejected")
+	}
+	if isTrustedLocalRSSHubURL("http://169.254.169.254/latest/meta-data/") {
+		t.Fatalf("expected cloud metadata URL rejected")
+	}
+	if isTrustedLocalRSSHubURL("http://127.0.0.1:1200.evil.com/x") {
+		t.Fatalf("expected prefix spoofing URL rejected")
+	}
+}

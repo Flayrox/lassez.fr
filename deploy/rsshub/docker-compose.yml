@@ -1,0 +1,23 @@
+services:
+  rsshub:
+    image: diygod/rsshub:latest
+    container_name: lassez-rsshub
+    restart: unless-stopped
+    ports:
+      # Strictement en boucle locale (jamais exposé publiquement sur Internet).
+      - "127.0.0.1:1200:1200"
+    env_file:
+      - path: ./.env
+        required: false
+    environment:
+      NODE_ENV: production
+      CACHE_TYPE: memory
+      CACHE_EXPIRE: "300"
+      REQUEST_TIMEOUT: "15000"
+      LOGGER_LEVEL: warn
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:1200/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

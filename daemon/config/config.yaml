@@ -64,12 +64,12 @@ formats: [{"id": "FLASH", "nom": "\U0001F6A8 FLASH", "actif": true, "couleur": "
 memory: # mémoire éditoriale longue (RAG) : les dossiers chauds restent sur 14j, la mémoire garde 1 an
     enabled: true
     windowDays: 365
-radar: # radar humain (@xnaowb, @AlertesInfos, @Impact...) + cerveau de desk réflexif
+radar: # radar humain (@xnaowb, @AlertesInfos, @ImpactMediaFR...) + cerveau de desk réflexif
     enabled: true
-    intervalMinutes: 15
+    intervalMinutes: 30
     brainIntervalMinutes: 120
     personaHandle: "xnaowb"
-    feeds: ["http://127.0.0.1:1200/twitter/user/xnaowb", "http://127.0.0.1:1200/twitter/user/AlertesInfos"]
+    feeds: ["http://127.0.0.1:1200/twitter/user/xnaowb", "http://127.0.0.1:1200/twitter/user/AlertesInfos", "http://127.0.0.1:1200/twitter/user/ImpactMediaFR"]
 pipeline: # graphe visuel du studio (Atelier) — nœuds actifs
     graphJson: "{\"nodes\":[{\"type\":\"ingestion\",\"enabled\":true},{\"type\":\"dedup\",\"enabled\":true},{\"type\":\"orchestrator\",\"enabled\":true},{\"type\":\"research\",\"enabled\":true},{\"type\":\"editor\",\"enabled\":true},{\"type\":\"media\",\"enabled\":false}]}"
 publisher:

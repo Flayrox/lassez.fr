@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"math/rand"
 	"net/http"
 	"os"
 	"regexp"
@@ -63,7 +64,21 @@ func RunRadarIngestion(ctx context.Context, client *store.Client, resolver *conf
 	}
 
 	totalInserted := 0
-	for _, rf := range rawFeeds {
+	for i, rf := range rawFeeds {
+		if ctx.Err() != nil {
+			break
+		}
+		if i > 0 {
+			// Pause aléatoire douce (3 à 7 s) entre deux flux pour éviter les rafales.
+			pause := time.Duration(3000+rand.Intn(4001)) * time.Millisecond
+			tm := time.NewTimer(pause)
+			select {
+			case <-ctx.Done():
+				tm.Stop()
+				return totalInserted, nil
+			case <-tm.C:
+			}
+		}
 		u, ok := rf.(string)
 		if !ok || !strings.HasPrefix(strings.TrimSpace(u), "http") {
 			continue

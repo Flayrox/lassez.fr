@@ -12,7 +12,7 @@ services:
     environment:
       NODE_ENV: production
       CACHE_TYPE: memory
-      CACHE_EXPIRE: "300"
+      CACHE_EXPIRE: "900"
       REQUEST_TIMEOUT: "15000"
       LOGGER_LEVEL: warn
     mem_limit: 512m

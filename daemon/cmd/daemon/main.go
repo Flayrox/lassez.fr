@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math/rand"
 	"net"
 	"net/http"
 	"os"
@@ -276,9 +277,9 @@ func (inst *instance) run(ctx context.Context) {
 	go safeRun("radarBrainLoop:"+inst.meta.ID, inst.log, func() {
 		lastBrain := time.Time{}
 		for {
-			radarMins := 15
+			radarMins := 30
 			brainMins := 120
-			if v := inst.resolver.GetEffectiveParam("radar", "intervalMinutes", float64(15)); v != nil {
+			if v := inst.resolver.GetEffectiveParam("radar", "intervalMinutes", float64(30)); v != nil {
 				if n, ok := v.(float64); ok && n >= 2 {
 					radarMins = int(n)
 				}
@@ -303,7 +304,11 @@ func (inst *instance) run(ctx context.Context) {
 					}
 				}
 			}()
-			t := time.NewTimer(time.Duration(radarMins) * time.Minute)
+			// Jitter aléatoire ±25% (ex: 23 à 37 min pour 30 min) pour éviter les appels mécaniques.
+			baseWait := time.Duration(radarMins) * time.Minute
+			jitterSpan := baseWait / 2
+			jitterOffset := time.Duration(rand.Int63n(int64(jitterSpan)+1)) - (baseWait / 4)
+			t := time.NewTimer(baseWait + jitterOffset)
 			select {
 			case <-ctx.Done():
 				t.Stop()

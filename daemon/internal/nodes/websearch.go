@@ -126,10 +126,15 @@ type gnewsRSS struct {
 	} `xml:"channel"`
 }
 
-// EnrichWithWebResearch interroge en priorité Bing News RSS (vraies URLs éditeurs
-// directes → lecture intégrale gratuite des articles sans paywall), puis bascule
-// sur Google News RSS si Bing ne renvoie aucun résultat.
-func EnrichWithWebResearch(ctx context.Context, _ []NamedAPIKey, clusterTitle, _ string, _ *config.Resolver) string {
+// EnrichWithWebResearch lance l'agent de recherche web multi-axes (planification sur
+// gros modèle Hydrogen/Helium + Bing/Google News RSS + Wikipédia FR) et retombe sur
+// la recherche simple si nécessaire.
+func EnrichWithWebResearch(ctx context.Context, keyPool []NamedAPIKey, clusterTitle, material string, resolver *config.Resolver) string {
+	if len(keyPool) > 0 {
+		if block := RunResearchAgent(ctx, keyPool, clusterTitle, material, resolver); strings.TrimSpace(block) != "" {
+			return block
+		}
+	}
 	queries := fallbackSearchQueries(clusterTitle)
 	if len(queries) == 0 {
 		return ""

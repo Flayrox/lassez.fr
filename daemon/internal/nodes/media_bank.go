@@ -16,7 +16,8 @@ import (
 )
 
 const (
-	mediaBankMaxBytes = 10 << 20 // 10 Mo max par photo locale
+	mediaBankMaxBytes      = 10 << 20 // 10 Mo max par photo locale
+	mediaBankMaxVideoBytes = 25 << 20 // 25 Mo max par vidéo locale
 )
 
 var (
@@ -156,22 +157,43 @@ func resolveMediaBankPublicBase() string {
 	return "https://lassez.fr/media-bank"
 }
 
-func mimeToImageExt(mimeType string) (string, bool) {
+func mimeToMediaExt(mimeType string) (ext string, isVideo bool, ok bool) {
 	switch strings.ToLower(strings.TrimSpace(strings.Split(mimeType, ";")[0])) {
 	case "image/jpeg", "image/jpg":
-		return ".jpg", true
+		return ".jpg", false, true
 	case "image/png":
-		return ".png", true
+		return ".png", false, true
 	case "image/webp":
-		return ".webp", true
+		return ".webp", false, true
+	case "video/mp4":
+		return ".mp4", true, true
+	case "video/webm":
+		return ".webm", true, true
 	default:
-		return "", false
+		return "", false, false
 	}
 }
 
-// SaveMediaBankImage télécharge une image (SSRF-safe), la stocke durablement sur disque
-// (pour ne jamais dépendre des liens CDN Discord expirants) et l'indexe dans daemon_media_bank.
+func mimeToImageExt(mimeType string) (string, bool) {
+	ext, isVid, ok := mimeToMediaExt(mimeType)
+	if !ok || isVid {
+		return "", false
+	}
+	return ext, true
+}
+
+// SaveMediaBankImage télécharge une image (SSRF-safe) et l'indexe dans daemon_media_bank.
 func SaveMediaBankImage(ctx context.Context, client *store.Client, subject, note, sourceThread, imageURL string) (*store.MediaBankItem, error) {
+	return saveMediaBankMedia(ctx, client, subject, note, sourceThread, imageURL, false)
+}
+
+// SaveMediaBankMedia télécharge une image ou une vidéo (.mp4/.webm, SSRF-safe), la stocke
+// durablement sur disque et l'indexe dans daemon_media_bank.
+func SaveMediaBankMedia(ctx context.Context, client *store.Client, subject, note, sourceThread, mediaURL string) (*store.MediaBankItem, error) {
+	return saveMediaBankMedia(ctx, client, subject, note, sourceThread, mediaURL, true)
+}
+
+func saveMediaBankMedia(ctx context.Context, client *store.Client, subject, note, sourceThread, mediaURL string, allowVideo bool) (*store.MediaBankItem, error) {
 	if client == nil {
 		return nil, fmt.Errorf("store client nil")
 	}
@@ -182,17 +204,17 @@ func SaveMediaBankImage(ctx context.Context, client *store.Client, subject, note
 	if sub == "" {
 		sub = "visuel"
 	}
-	rawURL := strings.TrimSpace(imageURL)
+	rawURL := strings.TrimSpace(mediaURL)
 	if !strings.HasPrefix(rawURL, "http://") && !strings.HasPrefix(rawURL, "https://") {
-		return nil, fmt.Errorf("URL image invalide")
+		return nil, fmt.Errorf("URL média invalide")
 	}
 
 	httpClient := &http.Client{
-		Timeout:       20 * time.Second,
+		Timeout:       30 * time.Second,
 		Transport:     newSSRFTransport(),
 		CheckRedirect: ssrfCheckRedirect,
 	}
-	rCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	rCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(rCtx, http.MethodGet, rawURL, nil)
 	if err != nil {
@@ -205,18 +227,22 @@ func SaveMediaBankImage(ctx context.Context, client *store.Client, subject, note
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("téléchargement image HTTP %d", resp.StatusCode)
+		return nil, fmt.Errorf("téléchargement média HTTP %d", resp.StatusCode)
 	}
-	ext, ok := mimeToImageExt(resp.Header.Get("Content-Type"))
-	if !ok {
-		return nil, fmt.Errorf("format image non supporté (%s)", resp.Header.Get("Content-Type"))
+	ext, isVid, ok := mimeToMediaExt(resp.Header.Get("Content-Type"))
+	if !ok || (isVid && !allowVideo) {
+		return nil, fmt.Errorf("format média non supporté (%s)", resp.Header.Get("Content-Type"))
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, mediaBankMaxBytes+1))
+	maxBytes := int64(mediaBankMaxBytes)
+	if isVid {
+		maxBytes = mediaBankMaxVideoBytes
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
 	if err != nil {
 		return nil, err
 	}
-	if len(data) < 2048 || int64(len(data)) > mediaBankMaxBytes {
-		return nil, fmt.Errorf("taille image hors bornes (%d octets)", len(data))
+	if len(data) < 2048 || int64(len(data)) > maxBytes {
+		return nil, fmt.Errorf("taille média hors bornes (%d octets)", len(data))
 	}
 
 	dir := resolveMediaBankDir()

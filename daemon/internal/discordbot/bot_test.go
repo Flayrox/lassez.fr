@@ -22,6 +22,7 @@ func TestParseCustomIDAndModalID(t *testing.T) {
 		{"desk_pub:42", "desk_pub", "42"},
 		{"desk_edit:42", "desk_edit", "42"},
 		{"desk_drop:42", "desk_drop", "42"},
+		{"desk_photo:42", "desk_photo", "42"},
 		{"token_update_open:TWITTER_AUTH_TOKEN", "token_update_open", "TWITTER_AUTH_TOKEN"},
 	}
 	for _, tc := range cases {
@@ -333,5 +334,56 @@ func TestInferSubjectFromContextAndAttachCandidate(t *testing.T) {
 	cands, _ := d["image_candidates"].([]any)
 	if len(cands) != 2 || cands[0] != "https://lassez.fr/media-bank/bompard-new.jpg" {
 		t.Fatalf("expected new local bank image prepended, got %v", cands)
+	}
+}
+
+func TestDeskVideoReplyHelpers(t *testing.T) {
+	atts := []*discordgo.MessageAttachment{
+		{URL: "https://cdn.discordapp.com/manif.mp4", Filename: "manif.mp4", ContentType: "video/mp4"},
+		{URL: "https://cdn.discordapp.com/doc.pdf", Filename: "doc.pdf", ContentType: "application/pdf"},
+	}
+	got := extractMediaAttachments(atts)
+	if len(got) != 1 || got[0] != "https://cdn.discordapp.com/manif.mp4" {
+		t.Fatalf("unexpected media attachments: %v", got)
+	}
+	if !isNoVideoReply("non pas de vidéo, mets une photo") || !isNoVideoReply("photo") {
+		t.Fatalf("expected isNoVideoReply to return true")
+	}
+	if isNoVideoReply("regarde ce lien") {
+		t.Fatalf("expected isNoVideoReply false")
+	}
+
+	dir := t.TempDir()
+	client, err := store.NewLocal(filepath.Join(dir, "test.db"), func() (map[string]any, error) {
+		return map[string]any{}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	draft, _ := json.Marshal(map[string]any{"headline": "Manif", "needs_video_from_desk": true})
+	id, err := client.InsertChildSignal(&store.Signal{
+		RawData:    []byte(`{"clusterTitle":"Manif"}`),
+		FinalDraft: draft,
+		Tags:       []byte(`[]`),
+		Status:     "REVIEW",
+		Taxonomy:   "FLASH",
+		Geo:        "france",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := jsonInt(id)
+	if err := attachPrimaryMediaToSignal(client, sid, "https://lassez.fr/media-bank/manif.mp4"); err != nil {
+		t.Fatal(err)
+	}
+	sig, _ := client.GetSignal(store.ID(sid))
+	if sig.ImageURL != "https://lassez.fr/media-bank/manif.mp4" {
+		t.Fatalf("expected image_url updated, got %q", sig.ImageURL)
+	}
+	var d map[string]any
+	_ = json.Unmarshal(sig.FinalDraft, &d)
+	if d["needs_video_from_desk"] != false {
+		t.Fatalf("expected needs_video_from_desk cleared, got %v", d["needs_video_from_desk"])
 	}
 }

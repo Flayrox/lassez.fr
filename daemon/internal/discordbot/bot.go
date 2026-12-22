@@ -27,7 +27,115 @@ type Config struct {
 	PublishTrigger     chan struct{}
 }
 
-// extractImageAttachments extrait les URLs d'images jointes à un message Discord.
+// extractMediaAttachments extrait les URLs d'images ou vidéos jointes à un message Discord.
+func extractMediaAttachments(attachments []*discordgo.MessageAttachment) []string {
+	var out []string
+	for _, a := range attachments {
+		if a == nil || strings.TrimSpace(a.URL) == "" {
+			continue
+		}
+		ct := strings.ToLower(strings.TrimSpace(a.ContentType))
+		fn := strings.ToLower(strings.TrimSpace(a.Filename))
+		isMedia := strings.HasPrefix(ct, "image/") || strings.HasPrefix(ct, "video/") ||
+			strings.HasSuffix(fn, ".jpg") || strings.HasSuffix(fn, ".jpeg") ||
+			strings.HasSuffix(fn, ".png") || strings.HasSuffix(fn, ".webp") ||
+			strings.HasSuffix(fn, ".mp4") || strings.HasSuffix(fn, ".webm") ||
+			strings.HasSuffix(fn, ".mov")
+		if isMedia {
+			out = append(out, strings.TrimSpace(a.URL))
+		}
+	}
+	return out
+}
+
+func isNoVideoReply(text string) bool {
+	low := strings.ToLower(strings.TrimSpace(text))
+	if low == "" {
+		return false
+	}
+	return strings.Contains(low, "pas de vid") || strings.Contains(low, "aucune vid") ||
+		strings.Contains(low, "sans vid") || low == "photo" || strings.Contains(low, "photo générique") ||
+		strings.Contains(low, "photo generique")
+}
+
+func attachPrimaryMediaToSignal(client *store.Client, signalID, mediaURL string) error {
+	if client == nil || strings.TrimSpace(signalID) == "" || strings.TrimSpace(mediaURL) == "" {
+		return nil
+	}
+	sig, err := client.GetSignal(store.ID(signalID))
+	if err != nil || sig == nil {
+		return err
+	}
+	draftMap := map[string]any{}
+	if len(sig.FinalDraft) > 0 {
+		_ = json.Unmarshal(sig.FinalDraft, &draftMap)
+	}
+	cleanURL := strings.TrimSpace(mediaURL)
+	draftMap["image_url"] = cleanURL
+	draftMap["needs_video_from_desk"] = false
+	updated := []string{cleanURL}
+	if rawCands, ok := draftMap["image_candidates"].([]any); ok {
+		for _, v := range rawCands {
+			if s, ok := v.(string); ok {
+				s = strings.TrimSpace(s)
+				if s != "" && s != cleanURL {
+					updated = append(updated, s)
+				}
+			}
+		}
+	}
+	draftMap["image_candidates"] = updated
+	b, _ := json.Marshal(draftMap)
+	return client.UpdateSignal(store.ID(signalID), map[string]any{
+		"image_url":   cleanURL,
+		"final_draft": string(b),
+	})
+}
+
+func findAndAttachFallbackPhoto(ctx context.Context, client *store.Client, resolver *config.Resolver, signalID string) (string, error) {
+	sig, err := client.GetSignal(store.ID(signalID))
+	if err != nil || sig == nil {
+		return "", fmt.Errorf("signal %s introuvable", signalID)
+	}
+	draftMap := map[string]any{}
+	if len(sig.FinalDraft) > 0 {
+		_ = json.Unmarshal(sig.FinalDraft, &draftMap)
+	}
+	headline, _ := draftMap["headline"].(string)
+	body, _ := draftMap["body"].(string)
+	var queries []string
+	if rawQ, ok := draftMap["image_search_queries"].([]any); ok {
+		for _, v := range rawQ {
+			if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
+				queries = append(queries, strings.TrimSpace(s))
+			}
+		}
+	}
+	if len(queries) == 0 && strings.TrimSpace(headline) != "" {
+		queries = []string{headline}
+	}
+	var keyPool []nodes.NamedAPIKey
+	if resolver != nil {
+		keyPool = nodes.GeminiAPIKeyPool(resolver, "editor")
+	}
+	bankItems, _ := client.SearchMediaBank(headline, 3)
+	recent := map[string]bool{}
+	if urls, rErr := client.GetRecentImageURLs(15); rErr == nil {
+		for _, u := range urls {
+			recent[u] = true
+		}
+	}
+	selCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	sel := nodes.SelectBestMedia(selCtx, keyPool, headline, body, queries, "", nil, bankItems, recent, "", resolver)
+	if sel == nil || strings.TrimSpace(sel.URL) == "" {
+		return "", fmt.Errorf("aucune photo propre trouvée")
+	}
+	if err := attachPrimaryMediaToSignal(client, signalID, sel.URL); err != nil {
+		return "", err
+	}
+	return sel.URL, nil
+}
 func extractImageAttachments(attachments []*discordgo.MessageAttachment) []string {
 	var out []string
 	for _, a := range attachments {
@@ -170,7 +278,7 @@ func parseCustomID(raw string) (action, targetID string, ok bool) {
 	}
 	switch parts[0] {
 	case "img_ok", "img_next", "img_drop", "note_open",
-		"desk_pub", "desk_edit", "desk_drop",
+		"desk_pub", "desk_edit", "desk_drop", "desk_photo",
 		"token_update_open":
 		return parts[0], parts[1], true
 	default:
@@ -707,6 +815,43 @@ func registerHandlers(dg *discordgo.Session, ctx context.Context, cfg Config, cl
 				}
 				return
 
+			case "desk_photo":
+				// ACK immédiat (defer update) car la recherche Bing/Flash Lite peut prendre > 3s.
+				if err := s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
+					Type: discordgo.InteractionResponseDeferredMessageUpdate,
+				}); err != nil {
+					log.Printf("[DiscordBot] ⚠️ Defer desk_photo: %v", err)
+					return
+				}
+				go func() {
+					photoURL, pErr := findAndAttachFallbackPhoto(ctx, client, resolver, targetID)
+					embeds := i.Message.Embeds
+					if len(embeds) > 0 {
+						em := *embeds[0]
+						if pErr == nil && photoURL != "" && !strings.HasSuffix(strings.ToLower(strings.Split(photoURL, "?")[0]), ".mp4") {
+							em.Image = &discordgo.MessageEmbedImage{URL: photoURL}
+							em.Footer = &discordgo.MessageEmbedFooter{Text: "🖼️ Photo générique trouvée et attachée • Prêt à publier"}
+						} else if pErr != nil {
+							em.Footer = &discordgo.MessageEmbedFooter{Text: "⚠️ Aucune photo trouvée : " + pErr.Error()}
+						}
+						embeds = []*discordgo.MessageEmbed{&em}
+					}
+					keepComps := []discordgo.MessageComponent{
+						discordgo.ActionsRow{
+							Components: []discordgo.MessageComponent{
+								discordgo.Button{Style: discordgo.SuccessButton, Label: "Publier", Emoji: &discordgo.ComponentEmoji{Name: "✅"}, CustomID: "desk_pub:" + targetID},
+								discordgo.Button{Style: discordgo.PrimaryButton, Label: "Ajuster", Emoji: &discordgo.ComponentEmoji{Name: "✏️"}, CustomID: "desk_edit:" + targetID},
+								discordgo.Button{Style: discordgo.DangerButton, Label: "Ignorer", Emoji: &discordgo.ComponentEmoji{Name: "🗑️"}, CustomID: "desk_drop:" + targetID},
+							},
+						},
+					}
+					_, _ = s.InteractionResponseEdit(i.Interaction, &discordgo.WebhookEdit{
+						Embeds:     &embeds,
+						Components: &keepComps,
+					})
+				}()
+				return
+
 			case "desk_pub", "desk_drop":
 				res, err := handleDeskReviewAction(ctx, client, resolver, action, targetID)
 				if err != nil {
@@ -920,8 +1065,64 @@ func registerHandlers(dg *discordgo.Session, ctx context.Context, cfg Config, cl
 			}
 		}
 
-		// 2. Salon #desk-contexte -> ingestion de lien X/web (multi-angles + validation) OU contexte classé 2 couches
+		// 2. Salon #desk-contexte -> Reply à une carte REVIEW (vidéo/média/pas de vidéo) OU lien X/web OU contexte 2 couches
 		if cfg.DeskChannelID != "" && m.ChannelID == cfg.DeskChannelID {
+			if m.MessageReference != nil && m.MessageReference.MessageID != "" {
+				ref := m.ReferencedMessage
+				if ref == nil {
+					ref, _ = s.ChannelMessage(m.ChannelID, m.MessageReference.MessageID)
+				}
+				if ref != nil {
+					if sid := extractSignalIDFromComponents(ref.Components); sid != "" {
+						mediaAtts := extractMediaAttachments(m.Attachments)
+						rawURL := extractFirstURL(text)
+						if len(mediaAtts) > 0 || (rawURL != "" && (strings.Contains(strings.ToLower(rawURL), "x.com/") || strings.Contains(strings.ToLower(rawURL), "twitter.com/") || isDirectImageURL(rawURL) || strings.HasSuffix(strings.ToLower(strings.Split(rawURL, "?")[0]), ".mp4"))) {
+							_ = s.MessageReactionAdd(m.ChannelID, m.ID, "🎬")
+							go func() {
+								targetURL := ""
+								if len(mediaAtts) > 0 {
+									if item, err := nodes.SaveMediaBankMedia(ctx, client, "signal-"+sid, text, m.ChannelID, mediaAtts[0]); err == nil && item != nil {
+										targetURL = item.PublicURL
+									}
+								} else if strings.Contains(strings.ToLower(rawURL), "x.com/") || strings.Contains(strings.ToLower(rawURL), "twitter.com/") {
+									keyPool := nodes.GeminiAPIKeyPool(resolver, "editor")
+									fCtx, cancel := context.WithTimeout(ctx, 40*time.Second)
+									_, _, mURLs, fErr := nodes.FetchLinkContext(fCtx, keyPool, rawURL, resolver)
+									cancel()
+									if fErr == nil && len(mURLs) > 0 {
+										targetURL = mURLs[0]
+									}
+								} else {
+									targetURL = rawURL
+								}
+								if targetURL == "" {
+									_, _ = s.ChannelMessageSendReply(m.ChannelID, "⚠️ Impossible d'extraire la vidéo ou l'image de cette réponse.", m.Reference())
+									return
+								}
+								if err := attachPrimaryMediaToSignal(client, sid, targetURL); err != nil {
+									_, _ = s.ChannelMessageSendReply(m.ChannelID, "⚠️ Erreur SQLite : "+err.Error(), m.Reference())
+									return
+								}
+								_, _ = s.ChannelMessageSendReply(m.ChannelID, fmt.Sprintf("🎬 Média attaché au signal #%s. Clique sur **✅ Publier** sur la carte au-dessus quand c'est bon !", sid), m.Reference())
+							}()
+							return
+						}
+						if isNoVideoReply(text) {
+							_ = s.MessageReactionAdd(m.ChannelID, m.ID, "🖼️")
+							go func() {
+								photoURL, pErr := findAndAttachFallbackPhoto(ctx, client, resolver, sid)
+								if pErr != nil {
+									_, _ = s.ChannelMessageSendReply(m.ChannelID, "⚠️ Aucune photo propre trouvée automatiquement : "+pErr.Error(), m.Reference())
+									return
+								}
+								_, _ = s.ChannelMessageSendReply(m.ChannelID, fmt.Sprintf("🖼️ Photo trouvée et attachée au signal #%s (%s). Clique sur **✅ Publier** quand c'est bon !", sid, photoURL), m.Reference())
+							}()
+							return
+						}
+					}
+				}
+			}
+
 			if rawURL := extractFirstURL(text); rawURL != "" {
 				_ = s.MessageReactionAdd(m.ChannelID, m.ID, "👀")
 				go func() {

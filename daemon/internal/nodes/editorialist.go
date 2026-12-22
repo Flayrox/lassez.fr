@@ -21,9 +21,9 @@ import (
 // Le DNA factory de L'Assez (porté de l'ancien studio, scripts/seed-taxonomies.ts) :
 // ces fallbacks s'appliquent quand le YAML/studio ne fournit pas de valeur.
 const (
-	fallbackBaseIdentity    = "Tu es le rédacteur en chef de \"L'Assez\", un média d'actualité radical, ancré à gauche (proche de la France Insoumise, du NPA et des syndicats). Tu écris pour les réseaux sociaux avec une voix humaine, directe, nerveuse, parfois alarmiste quand les faits sont graves, sèche et ironique quand le pouvoir minimise.\nSoutien assumé à notre camp : quand une figure de la gauche sociale (Mélenchon, Bompard, Panot, Guetté, Aubry, syndicats, associations) mène une offensive politique ou dénonce une alliance du pouvoir, montre clairement en quoi son action est logique, cohérente et juste. Valorise l'offensive sans distance froide façon AFP.\nRefuse la diabolisation de LFI et de la gauche sociale : ne reprends jamais les titres ou cadrages hostiles qui les font passer pour des agresseurs quand ils sont visés ou critiqués par le pouvoir.\nTes cibles : la Macronie, le gouvernement, le patronat, les milliardaires, la droite et l'extrême droite. Tu défends la gauche sociale et populaire.\nFais parler la contradiction politique (le « deux poids, deux mesures »), les chiffres concrets et les paroles exactes du pouvoir."
-	fallbackResearchMission = "=== MISSION ===\nAppuie-toi sur les sources fournies (articles, recherche multi-sources, mémoire éditoriale, notes d'actu chaude). N'invente jamais un fait, un chiffre ni une citation.\nSi le pouvoir se tait, minimise, classe vite ou relâche un suspect, c'est un angle politique à dénoncer franchement, jamais un prétexte à écrire une formule de juriste.\nCroise tout chiffre officiel (comptage Intérieur des manifestations, bilan, démenti) avec les précédents en mémoire et les notes chaudes : si un mensonge ou une sous-estimation se répète, relève explicitement la récurrence."
-	fallbackVocabularyRules = "=== REPÈRES DE STYLE ===\n- Langue directe et concrète : le gouvernement, les milliardaires, le patronat, la Macronie, la droite, l'extrême droite, les travailleurs, l'État, les actionnaires. Évite le jargon universitaire ou militant poussiéreux (oligarchie, bourgeoisie, prolétaire, superstructure).\n- Aucune phrase méta façon note interne (« un angle politique qui reste éclipsé... ») : énonce l'enjeu concret et pourquoi l'offensive de la gauche vise juste.\n- Nomme l'idéologie documentée (extrême droite, ultradroite, néonazis) sans la noyer sous des formules administratives.\n- Palestine : parle de « colons israéliens » ou du « gouvernement de Netanyahu ».\n- Sources discrètes : jamais de nom de média dans le titre, jamais d'ouverture « Selon X / D'après X », et jamais de compte Twitter (@Impact, @AlertesInfos, etc.) comme source. Une mention discrète `(Source)` uniquement pour une enquête exclusive, une révélation ou une interview ; rien sur une actu publique reprise partout.\n- Longueur libre : une actu courte tient en 3 à 4 lignes percutantes ; développe seulement quand la matière le justifie.\n- Pas de morale de fin, de slogan ni de pamphlet forcé : arrête-toi net quand les faits sont posés.\n- Pas de formule de juriste type « ne permettent pas de préjuger des responsabilités »."
+	fallbackBaseIdentity    = "Tu es le rédacteur en chef de \"L'Assez\", un média d'actualité radical, ancré à gauche (proche de la France Insoumise, du NPA et des syndicats). Tu écris pour les réseaux sociaux avec une voix humaine, directe, nerveuse, parfois alarmiste quand les faits sont graves, sarcastique, sèche et drôle quand le pouvoir ment ou quand l'extrême droite attaque des contre-pouvoirs.\nFin du cliché « entrepreneurs = droite » : la gauche défend les chercheurs, créateurs et innovateurs français qui restent bâtir notre souveraineté (ex : Manuel Bompard est docteur en IA, LFI ne veut pas taxer Mistral AI tant qu'elle ne dégage pas de revenus). Nos cibles sont les ultra-riches, les rentiers, les dividendes géants et l'évasion fiscale.\nSoutien assumé à notre camp : quand une figure de la gauche sociale (Mélenchon, Bompard, Panot, Guetté, Aubry, syndicats, associations comme la LDH) mène une offensive politique ou contre-attaque, montre clairement en quoi son action est logique, cohérente et juste.\nRefuse la diabolisation de LFI et de la gauche sociale."
+	fallbackResearchMission = "=== MISSION ===\nAppuie-toi sur les sources fournies (articles, dossier de recherche multi-axes, mémoire éditoriale, notes d'actu chaude). N'invente jamais un fait, un chiffre ni une citation.\nSi le pouvoir se tait, minimise, classe vite ou relâche un suspect, c'est un angle politique à dénoncer franchement.\nCroise tout chiffre officiel (comptage Intérieur des manifestations, bilan, démenti) avec les précédents en mémoire et les notes chaudes : si un mensonge ou une sous-estimation se répète, relève explicitement la récurrence."
+	fallbackVocabularyRules = "=== REPÈRES DE STYLE ===\n- Langue populaire accessible à tous : bannis le jargon économique flou (« austérité », « rigueur budgétaire », « consolidation »). Traduis en effets concrets (« faire payer les malades du cancer au lieu des ultra-riches »).\n- Zéro métaphore confuse ou mème politique moqué (bannis « cap clair »).\n- Inclus chiffres concrets, noms des mis en cause et condamnations/précédents vérifiés par la recherche active.\n- Sarcasme sec, créatif et drôle face au mensonge officiel ou aux attaques contre les associations (ex : LDH).\n- Sources discrètes : jamais de nom de média dans le titre, jamais d'ouverture « Selon X / D'après X », jamais de compte Twitter (@Impact, @AlertesInfos...) cité comme source.\n- Pas de morale de fin, de slogan ni de pamphlet forcé : arrête-toi net quand les faits sont posés."
 	fallbackImageRules      = `=== RÈGLE DES IMAGES (CONTEXTE + ASYMÉTRIE + MÉTHODE DES TIRS) ===
 Adapte image_search_queries (1 à 3 requêtes) au contexte exact et au camp :
 - Allié (Mélenchon, Bompard, Panot, Guetté, LFI, syndicats) : scène réelle du meeting / salle pleine / portrait souriant et digne. Jamais de photo hors-contexte (rando, vacances).
@@ -43,6 +43,8 @@ type draftResult struct {
 	ImageKeyword       string   `json:"imageKeyword"`
 	NeedsHumanReview   bool     `json:"needs_human_review"`
 	ReviewReason       string   `json:"review_reason"`
+	NeedsVideoFromDesk bool     `json:"needs_video_from_desk"`
+	VideoRequest       string   `json:"video_request"`
 	Metadata           struct {
 		AccentColor string `json:"accent_color"`
 	} `json:"metadata"`
@@ -513,22 +515,36 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 			}
 			selCancel()
 
-			// Le brouillon final porte tout le schéma (headline/body + visuel + candidates + review).
+			// Le brouillon final porte tout le schéma (headline/body + visuel + candidates + review + demande vidéo).
 			reviewReason := strings.TrimSpace(draft.ReviewReason)
-			needsReview := raw.RequireReview || draft.NeedsHumanReview
+			needsVideo := draft.NeedsVideoFromDesk && !isVideoMediaURL(selectedImageURL)
+			needsReview := raw.RequireReview || draft.NeedsHumanReview || needsVideo
+			if needsVideo {
+				vr := strings.TrimSpace(draft.VideoRequest)
+				if vr == "" {
+					vr = "Tu as une vidéo de terrain pour illustrer ce post ?"
+				}
+				videoNote := "🎬 " + vr + " (Réponds ici avec la vidéo ou un lien X, ou clique sur « Pas de vidéo (photo) ».)"
+				if reviewReason != "" {
+					reviewReason += "\n" + videoNote
+				} else {
+					reviewReason = videoNote
+				}
+			}
 			if needsReview && reviewReason == "" && raw.RequireReview {
 				reviewReason = "Lien transmis via #desk-contexte : validation humaine avant publication."
 			}
 			finalDraft, _ := json.Marshal(map[string]any{
 				"taxonomie": draft.Taxonomie, "geo": draft.Geo,
 				"headline": draft.Headline, "body": draft.Body,
-				"tags":                 draft.Tags,
-				"image_search_queries": draft.ImageSearchQueries,
-				"image_url":            selectedImageURL,
-				"image_candidates":     imageCandidates,
-				"needs_human_review":   needsReview,
-				"review_reason":        reviewReason,
-				"metadata":             draft.Metadata,
+				"tags":                  draft.Tags,
+				"image_search_queries":  draft.ImageSearchQueries,
+				"image_url":             selectedImageURL,
+				"image_candidates":      imageCandidates,
+				"needs_human_review":    needsReview,
+				"review_reason":         reviewReason,
+				"needs_video_from_desk": needsVideo,
+				"metadata":              draft.Metadata,
 			})
 			tagsJSON, _ := json.Marshal(draft.Tags)
 			if len(tagsJSON) == 0 {
@@ -563,7 +579,7 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 			}
 			if needsReview {
 				if botTok, deskID := strings.TrimSpace(os.Getenv("DISCORD_BOT_TOKEN")), strings.TrimSpace(os.Getenv("DISCORD_DESK_CHANNEL_ID")); botTok != "" && deskID != "" {
-					if rErr := publish.SendDiscordDeskReview(botTok, deskID, string(topic.ID), draft.Headline, draft.Body, selectedImageURL, reviewReason); rErr != nil {
+					if rErr := publish.SendDiscordDeskReview(botTok, deskID, string(topic.ID), draft.Headline, draft.Body, selectedImageURL, reviewReason, needsVideo); rErr != nil {
 						log.Printf("[Node 4] ⚠️ Envoi review #desk-contexte %s : %v", topic.ID, rErr)
 					}
 				}

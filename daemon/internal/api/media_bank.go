@@ -26,7 +26,7 @@ func (srv *Server) serveMediaBankFile(w http.ResponseWriter, r *http.Request) {
 	}
 	ext := strings.ToLower(filepath.Ext(name))
 	switch ext {
-	case ".jpg", ".jpeg", ".png", ".webp":
+	case ".jpg", ".jpeg", ".png", ".webp", ".mp4", ".webm":
 	default:
 		http.NotFound(w, r)
 		return

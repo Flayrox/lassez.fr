@@ -572,6 +572,8 @@ func schemaEditorialist() map[string]any {
 		"image_search_queries": jsonArr("1 à 3 requêtes d'image selon la méthode des Tirs"),
 		"needs_human_review":   map[string]any{"type": "boolean", "description": "true si le sujet est tiède, peu pertinent, ambigu ou risque d'être mal interprété contre la gauche (nécessite validation humaine dans #desk-contexte)"},
 		"review_reason":        jsonStr("Raison courte en 1 phrase si needs_human_review=true, sinon vide"),
+		"needs_video_from_desk": map[string]any{"type": "boolean", "description": "true uniquement si un sujet fort (manif, violences policières, séquence TV/Assemblée) mérite vraiment une vidéo de terrain absente du dossier"},
+		"video_request":        jsonStr("Question courte demandant la vidéo au rédacteur si needs_video_from_desk=true, sinon vide"),
 		"metadata":             jsonObj(map[string]any{"accent_color": jsonStr("Couleur du format")}, []string{"accent_color"}),
 	}, []string{"taxonomie", "geo", "tags", "headline", "body"})
 }

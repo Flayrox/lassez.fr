@@ -193,8 +193,8 @@ func SendDiscordDeskQuestion(botToken, deskChannelID, question string) error {
 }
 
 // SendDiscordDeskReview poste un brouillon à valider dans #desk-contexte avec
-// les 3 boutons interactifs : Publier / Ajuster / Ignorer.
-func SendDiscordDeskReview(botToken, deskChannelID, signalID, headline, body, imageURL, reviewReason string) error {
+// les boutons interactifs : Publier / Ajuster / Ignorer (+ Pas de vidéo si demandé).
+func SendDiscordDeskReview(botToken, deskChannelID, signalID, headline, body, imageURL, reviewReason string, needsVideo bool) error {
 	tok := strings.TrimSpace(botToken)
 	chID := strings.TrimSpace(deskChannelID)
 	sid := strings.TrimSpace(signalID)
@@ -222,17 +222,23 @@ func SendDiscordDeskReview(botToken, deskChannelID, signalID, headline, body, im
 			embed["image"] = map[string]any{"url": img}
 		}
 	}
+	buttons := []map[string]any{
+		{"type": 2, "style": 3, "label": "Publier", "emoji": map[string]any{"name": "✅"}, "custom_id": "desk_pub:" + sid},
+		{"type": 2, "style": 1, "label": "Ajuster", "emoji": map[string]any{"name": "✏️"}, "custom_id": "desk_edit:" + sid},
+		{"type": 2, "style": 4, "label": "Ignorer", "emoji": map[string]any{"name": "🗑️"}, "custom_id": "desk_drop:" + sid},
+	}
+	if needsVideo {
+		buttons = append(buttons, map[string]any{
+			"type": 2, "style": 2, "label": "Pas de vidéo (photo)", "emoji": map[string]any{"name": "🖼️"}, "custom_id": "desk_photo:" + sid,
+		})
+	}
 	payload := map[string]any{
 		"content": content,
 		"embeds":  []map[string]any{embed},
 		"components": []map[string]any{
 			{
-				"type": 1,
-				"components": []map[string]any{
-					{"type": 2, "style": 3, "label": "Publier", "emoji": map[string]any{"name": "✅"}, "custom_id": "desk_pub:" + sid},
-					{"type": 2, "style": 1, "label": "Ajuster", "emoji": map[string]any{"name": "✏️"}, "custom_id": "desk_edit:" + sid},
-					{"type": 2, "style": 4, "label": "Ignorer", "emoji": map[string]any{"name": "🗑️"}, "custom_id": "desk_drop:" + sid},
-				},
+				"type":       1,
+				"components": buttons,
 			},
 		},
 	}

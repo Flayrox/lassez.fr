@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 	"time"
 
 	"github.com/Flayrox/lassez.fr/daemon/internal/config"
+	"github.com/Flayrox/lassez.fr/daemon/internal/publish"
 	"github.com/Flayrox/lassez.fr/daemon/internal/store"
 )
 
@@ -38,6 +40,7 @@ type DeskBrainReport struct {
 	ActorUpdates         []DeskActorUpdate  `json:"actor_updates"`
 	InformalLeads        []DeskInformalLead `json:"informal_leads"`
 	PersonaProfileUpdate string             `json:"persona_profile_update"`
+	DeskQuestion         string             `json:"desk_question"`
 	ModelUsed            string             `json:"model_used"`
 }
 
@@ -86,6 +89,10 @@ func schemaDeskBrain() map[string]any {
 			"persona_profile_update": map[string]any{
 				"type":        "STRING",
 				"description": "Synthèse concise (3-4 phrases max) de l'ADN éditorial et du style d'analyse humain observés dans le radar persona. Vide si peu d'exemples.",
+			},
+			"desk_question": map[string]any{
+				"type":        "STRING",
+				"description": "0 ou 1 question courte MAX à poser au rédacteur en chef sur Discord UNIQUEMENT en cas de doute concret (chiffre officiel suspect, contexte manquant ou sujet chaud à confirmer). Vide la plupart du temps.",
 			},
 			"actor_updates": map[string]any{
 				"type": "ARRAY",
@@ -221,7 +228,8 @@ func RunDeskBrain(ctx context.Context, client *store.Client, resolver *config.Re
 			"2. Propose 0 à 2 nouvelles tâches de veille concrètes (avec une requête courte exploitable sur Bing News) pour suivre l'évolution d'un dossier clé ou vérifier une hypothèse.\n"+
 			"3. Si le RADAR HUMAIN contient au moins 5 éléments (%d actuellement), mets à jour persona_profile_update en 3-4 phrases sèches résumant sa ligne, ses obsessions et son ton ; sinon laisse vide.\n"+
 			"4. Dans actor_updates, ajoute ou mets à jour (0 à 3) les comptes @handle politiques, militants, journalistes ou médias nouveaux/importants repérés dans les tweets cités ou le radar.\n"+
-			"5. Dans informal_leads, propose 0 ou 1 sujet MAXIMUM UNIQUEMENT s'il s'agit d'un buzz majeur de vraie politique, de luttes sociales, de violences d'État ou de géopolitique (absent de DERNIERS SIGNAUX). EXCLUSIONS STRICTES : aucun drama TikTok ou d'influenceurs, aucun people, aucun fait divers isolé.",
+			"5. Dans informal_leads, propose 0 ou 1 sujet MAXIMUM UNIQUEMENT s'il s'agit d'un buzz majeur de vraie politique, de luttes sociales, de violences d'État ou de géopolitique (absent de DERNIERS SIGNAUX). EXCLUSIONS STRICTES : aucun drama TikTok ou d'influenceurs, aucun people, aucun fait divers isolé.\n"+
+			"6. Dans desk_question, pose 0 ou 1 question courte au rédacteur en chef UNIQUEMENT si un contexte précis manque (chiffre douteux de l'Intérieur, sujet chaud du radar à confirmer, angle à trancher) ; sinon laisse vide.",
 		sb.String(), personaCount,
 	)
 
@@ -358,6 +366,15 @@ func RunDeskBrain(ctx context.Context, client *store.Client, resolver *config.Re
 			Confidence: 0.85,
 		})
 	}
+	if q := strings.TrimSpace(report.DeskQuestion); q != "" {
+		botTok := strings.TrimSpace(os.Getenv("DISCORD_BOT_TOKEN"))
+		deskCh := strings.TrimSpace(os.Getenv("DISCORD_DESK_CHANNEL_ID"))
+		if botTok != "" && deskCh != "" {
+			if err := publish.SendDiscordDeskQuestion(botTok, deskCh, q); err != nil {
+				log.Printf("[DeskBrain] ⚠️ Question Discord non envoyée : %v", err)
+			}
+		}
+	}
 	log.Printf("[DeskBrain] 🧠 Cycle réflexif terminé (%s) : %d obs, %d nouvelle(s) tâche(s), %d tâche(s) exécutée(s).",
 		report.ModelUsed, len(report.Observations), len(report.NewWatchTasks), report.TasksExecuted)
 	return report, nil
@@ -388,6 +405,7 @@ func parseDeskBrainOutput(raw string) (*DeskBrainReport, error) {
 		r.InformalLeads[i].SearchQuery = strings.TrimSpace(r.InformalLeads[i].SearchQuery)
 	}
 	r.PersonaProfileUpdate = sanitizeAITics(strings.TrimSpace(r.PersonaProfileUpdate))
+	r.DeskQuestion = sanitizeAITics(strings.TrimSpace(r.DeskQuestion))
 	return &r, nil
 }
 

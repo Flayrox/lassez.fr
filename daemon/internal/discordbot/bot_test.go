@@ -134,3 +134,48 @@ func TestBuildFeedbackModalDiscordLimits(t *testing.T) {
 		}
 	}
 }
+
+func TestExtractFirstURLAndSignalID(t *testing.T) {
+	got := extractFirstURL("Regarde cet entretien https://x.com/realmarcel1/status/2135413094494957900?s=20, super intéressant !")
+	if got != "https://x.com/realmarcel1/status/2135413094494957900?s=20" {
+		t.Fatalf("unexpected URL: %q", got)
+	}
+	if extractFirstURL("aucun lien ici") != "" {
+		t.Fatalf("expected empty URL")
+	}
+
+	comps := []discordgo.MessageComponent{
+		discordgo.ActionsRow{
+			Components: []discordgo.MessageComponent{
+				discordgo.Button{CustomID: "img_ok:354"},
+			},
+		},
+	}
+	if sid := extractSignalIDFromComponents(comps); sid != "354" {
+		t.Fatalf("expected signalID 354, got %q", sid)
+	}
+}
+
+func TestSaveFreeDeskContext(t *testing.T) {
+	tmpDir, err := os.MkdirTemp("", "discordbot_ctx_*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(tmpDir)
+	client, err := store.NewLocal(filepath.Join(tmpDir, "test.db"), func() (map[string]any, error) {
+		return map[string]any{}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+
+	id, err := saveFreeDeskContext(context.Background(), client, nil, "19 déc : 73k selon l'Intérieur alors qu'il y avait 70k policiers.")
+	if err != nil || id <= 0 {
+		t.Fatalf("saveFreeDeskContext failed: id=%d err=%v", id, err)
+	}
+	items, err := client.ListEditorialCorrections(10)
+	if err != nil || len(items) != 1 || !strings.Contains(items[0].Reason, "70k policiers") {
+		t.Fatalf("unexpected stored context: %+v err=%v", items, err)
+	}
+}

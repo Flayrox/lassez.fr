@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"regexp"
 	"strings"
 	"time"
 
@@ -14,6 +15,47 @@ import (
 	"github.com/Flayrox/lassez.fr/daemon/internal/nodes"
 	"github.com/Flayrox/lassez.fr/daemon/internal/store"
 )
+
+// Config regroupe les paramètres runtime du Bot Discord interactif.
+type Config struct {
+	Token         string
+	FeedChannelID string
+	DeskChannelID string
+	Trigger       chan struct{}
+}
+
+var firstURLRe = regexp.MustCompile(`https?://[^\s<>]+`)
+
+// extractFirstURL extrait la première URL http(s) d'un message Discord.
+func extractFirstURL(text string) string {
+	m := firstURLRe.FindString(text)
+	return strings.TrimRight(strings.TrimSpace(m), ".,;:!?)")
+}
+
+// extractSignalIDFromComponents retrouve le signalID dans les boutons d'un message du bot.
+func extractSignalIDFromComponents(comps []discordgo.MessageComponent) string {
+	for _, c := range comps {
+		switch row := c.(type) {
+		case *discordgo.ActionsRow:
+			for _, inner := range row.Components {
+				if btn, ok := inner.(*discordgo.Button); ok {
+					if _, sid, ok := parseCustomID(btn.CustomID); ok {
+						return sid
+					}
+				}
+			}
+		case discordgo.ActionsRow:
+			for _, inner := range row.Components {
+				if btn, ok := inner.(discordgo.Button); ok {
+					if _, sid, ok := parseCustomID(btn.CustomID); ok {
+						return sid
+					}
+				}
+			}
+		}
+	}
+	return ""
+}
 
 // parseCustomID décode les identifiants de boutons Discord ("img_ok:349", "note_open:349").
 func parseCustomID(raw string) (action, signalID string, ok bool) {
@@ -177,6 +219,27 @@ func buildFeedbackModal(signalID string) *discordgo.InteractionResponseData {
 	}
 }
 
+func saveAsyncEmbedding(ctx context.Context, client *store.Client, resolver *config.Resolver, corrID int64, bh, fh, rsn string) {
+	if resolver == nil {
+		return
+	}
+	go func() {
+		keyPool := nodes.GeminiAPIKeyPool(resolver, "editor")
+		if len(keyPool) == 0 {
+			return
+		}
+		embedText := strings.TrimSpace(bh + "\n" + fh + "\n" + rsn)
+		if embedText == "" {
+			return
+		}
+		embCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		if vec, embErr := nodes.ComputeEmbeddingPool(embCtx, keyPool, embedText); embErr == nil && len(vec) > 0 {
+			_ = client.UpdateEditorialCorrectionEmbedding(corrID, nodes.EncodeFloat32(vec))
+		}
+	}()
+}
+
 // handleFeedbackModalSubmit enregistre immédiatement un retour rédactionnel libre
 // (et un nouveau titre optionnel) en SQLite sans bloquer le timeout de 3s de Discord.
 func handleFeedbackModalSubmit(ctx context.Context, client *store.Client, resolver *config.Resolver, signalID, reason, afterHeadline string) (int64, error) {
@@ -223,24 +286,27 @@ func handleFeedbackModalSubmit(ctx context.Context, client *store.Client, resolv
 	if err != nil {
 		return 0, err
 	}
-	// Embedding asynchrone pour que l'ACK Discord parte toujours en < 50 ms.
-	if resolver != nil {
-		go func(corrID int64, bh, fh, rsn string) {
-			keyPool := nodes.GeminiAPIKeyPool(resolver, "editor")
-			if len(keyPool) == 0 {
-				return
-			}
-			embedText := strings.TrimSpace(bh + "\n" + fh + "\n" + rsn)
-			if embedText == "" {
-				return
-			}
-			embCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-			defer cancel()
-			if vec, embErr := nodes.ComputeEmbeddingPool(embCtx, keyPool, embedText); embErr == nil && len(vec) > 0 {
-				_ = client.UpdateEditorialCorrectionEmbedding(corrID, nodes.EncodeFloat32(vec))
-			}
-		}(id, beforeHeadline, finalHeadline, reason)
+	saveAsyncEmbedding(ctx, client, resolver, id, beforeHeadline, finalHeadline, reason)
+	return id, nil
+}
+
+// saveFreeDeskContext enregistre un message libre de #desk-contexte dans le cahier
+// vectoriel pour que le bot le réutilise sur tous les prochains sujets similaires.
+func saveFreeDeskContext(ctx context.Context, client *store.Client, resolver *config.Resolver, text string) (int64, error) {
+	clean := strings.TrimSpace(text)
+	if clean == "" {
+		return 0, fmt.Errorf("contexte vide")
 	}
+	id, err := client.InsertEditorialCorrection(store.EditorialCorrection{
+		SignalID:       0,
+		BeforeHeadline: "Contexte rédactionnel",
+		AfterHeadline:  "Contexte rédactionnel",
+		Reason:         clean,
+	})
+	if err != nil {
+		return 0, err
+	}
+	saveAsyncEmbedding(ctx, client, resolver, id, "Contexte rédactionnel", "", clean)
 	return id, nil
 }
 
@@ -264,19 +330,7 @@ func mustJSONString(v any) string {
 	return string(b)
 }
 
-// Start ouvre la connexion Gateway Discord et écoute les clics sur les boutons
-// et la modale « Retour / Corriger » jusqu'à l'annulation de ctx.
-func Start(ctx context.Context, token string, client *store.Client, resolver *config.Resolver) error {
-	tok := strings.TrimSpace(token)
-	if tok == "" {
-		return nil
-	}
-	dg, err := discordgo.New("Bot " + tok)
-	if err != nil {
-		return err
-	}
-	dg.Identify.Intents = discordgo.IntentsGuilds
-
+func registerHandlers(dg *discordgo.Session, ctx context.Context, cfg Config, client *store.Client, resolver *config.Resolver) {
 	dg.AddHandler(func(s *discordgo.Session, r *discordgo.Ready) {
 		log.Printf("[DiscordBot] 🤖 Connecté en tant que %s (%d serveur(s))", r.User.Username, len(r.Guilds))
 	})
@@ -361,8 +415,123 @@ func Start(ctx context.Context, token string, client *store.Client, resolver *co
 		}
 	})
 
-	if err := dg.Open(); err != nil {
-		return err
+	dg.AddHandler(func(s *discordgo.Session, m *discordgo.MessageCreate) {
+		if m.Author == nil || m.Author.Bot {
+			return
+		}
+		text := strings.TrimSpace(m.Content)
+		if text == "" {
+			return
+		}
+
+		// 1. Reply à un post du bot dans #fil-actu -> retour direct enregistré !
+		if cfg.FeedChannelID != "" && m.ChannelID == cfg.FeedChannelID && m.MessageReference != nil && m.MessageReference.MessageID != "" {
+			ref := m.ReferencedMessage
+			if ref == nil {
+				ref, _ = s.ChannelMessage(m.ChannelID, m.MessageReference.MessageID)
+			}
+			if ref != nil {
+				if sid := extractSignalIDFromComponents(ref.Components); sid != "" {
+					if _, err := handleFeedbackModalSubmit(ctx, client, resolver, sid, text, ""); err == nil {
+						_ = s.MessageReactionAdd(m.ChannelID, m.ID, "📝")
+					}
+					return
+				}
+			}
+		}
+
+		// 2. Salon #desk-contexte -> ingestion de lien X/web OU contexte libre vectorisé
+		if cfg.DeskChannelID != "" && m.ChannelID == cfg.DeskChannelID {
+			if rawURL := extractFirstURL(text); rawURL != "" {
+				_ = s.MessageReactionAdd(m.ChannelID, m.ID, "👀")
+				go func() {
+					keyPool := nodes.GeminiAPIKeyPool(resolver, "editor")
+					fCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
+					defer cancel()
+					title, content, mediaURLs, err := nodes.FetchLinkContext(fCtx, keyPool, rawURL, resolver)
+					if err != nil {
+						_, _ = s.ChannelMessageSendReply(m.ChannelID, "⚠️ Impossible de lire ce lien : "+err.Error(), m.Reference())
+						return
+					}
+					note := strings.TrimSpace(strings.ReplaceAll(text, rawURL, ""))
+					if note != "" {
+						content = "CONSIGNE DE LA RÉDACTION : " + note + "\n\n" + content
+					}
+					rawJSON, _ := json.Marshal(map[string]any{
+						"clusterTitle": title,
+						"articles": []map[string]any{
+							{
+								"title":       title,
+								"url":         rawURL,
+								"content":     content,
+								"source_name": "",
+								"source_bias": "",
+								"trust_score": 7,
+							},
+						},
+						"media_urls": mediaURLs,
+					})
+					sigID, insErr := client.InsertChildSignal(&store.Signal{
+						RawData:   rawJSON,
+						Tags:      []byte(`[]`),
+						Status:    "RESEARCHED",
+						Taxonomy:  "ALERTE",
+						Geo:       "france",
+						CreatedAt: time.Now().UTC().Format(time.RFC3339),
+					})
+					if insErr != nil {
+						_, _ = s.ChannelMessageSendReply(m.ChannelID, "⚠️ Erreur SQLite : "+insErr.Error(), m.Reference())
+						return
+					}
+					if cfg.Trigger != nil {
+						select {
+						case cfg.Trigger <- struct{}{}:
+						default:
+						}
+					}
+					_, _ = s.ChannelMessageSendReply(m.ChannelID, fmt.Sprintf("✅ Lien analysé et envoyé en rédaction (signal #%d).", sigID), m.Reference())
+				}()
+				return
+			}
+
+			if _, err := saveFreeDeskContext(ctx, client, resolver, text); err == nil {
+				_ = s.MessageReactionAdd(m.ChannelID, m.ID, "🧠")
+				_, _ = s.ChannelMessageSendReply(m.ChannelID, "🧠 Contexte mémorisé pour les prochains articles.", m.Reference())
+			}
+		}
+	})
+}
+
+// Start ouvre la connexion Gateway Discord et écoute les boutons, modales et messages
+// (#fil-actu replies + #desk-contexte). Bascule automatiquement sans IntentMessageContent
+// si cet intent privilégié n'est pas encore activé sur le portail Discord.
+func Start(ctx context.Context, cfg Config, client *store.Client, resolver *config.Resolver) error {
+	tok := strings.TrimSpace(cfg.Token)
+	if tok == "" {
+		return nil
+	}
+	tryOpen := func(intents discordgo.Intent) (*discordgo.Session, error) {
+		dg, err := discordgo.New("Bot " + tok)
+		if err != nil {
+			return nil, err
+		}
+		dg.Identify.Intents = intents
+		registerHandlers(dg, ctx, cfg, client, resolver)
+		if err := dg.Open(); err != nil {
+			_ = dg.Close()
+			return nil, err
+		}
+		return dg, nil
+	}
+
+	fullIntents := discordgo.IntentsGuilds | discordgo.IntentsGuildMessages | discordgo.IntentMessageContent
+	dg, err := tryOpen(fullIntents)
+	if err != nil {
+		log.Printf("[DiscordBot] ⚠️ IntentMessageContent non activé (%v) — repli sur les boutons/modales seuls. Active 'Message Content Intent' dans le Discord Developer Portal pour lire #desk-contexte.", err)
+		dg, err = tryOpen(discordgo.IntentsGuilds | discordgo.IntentsGuildMessages)
+		if err != nil {
+			return err
+		}
 	}
 	<-ctx.Done()
 	return dg.Close()

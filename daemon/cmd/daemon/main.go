@@ -277,7 +277,13 @@ func (inst *instance) run(ctx context.Context) {
 	// 1c. Radar humain (@xnaowb / comptes breaking) + Cerveau de Desk réflexif.
 	if tok := strings.TrimSpace(os.Getenv("DISCORD_BOT_TOKEN")); tok != "" {
 		go safeRun("discordBot:"+inst.meta.ID, inst.log, func() {
-			if err := discordbot.Start(ctx, tok, inst.client, inst.resolver); err != nil {
+			err := discordbot.Start(ctx, discordbot.Config{
+				Token:         tok,
+				FeedChannelID: strings.TrimSpace(os.Getenv("DISCORD_CHANNEL_ID")),
+				DeskChannelID: strings.TrimSpace(os.Getenv("DISCORD_DESK_CHANNEL_ID")),
+				Trigger:       inst.trigger,
+			}, inst.client, inst.resolver)
+			if err != nil {
 				inst.log.Warn("DiscordBot", "⚠️ "+err.Error())
 			}
 		})

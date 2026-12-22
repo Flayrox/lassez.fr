@@ -176,3 +176,35 @@ func hexToDecimal(hex string) int {
 	}
 	return int(v)
 }
+
+// SendDiscordDeskQuestion poste une question proactive courte du DeskBrain
+// dans le salon #desk-contexte pour que la rédaction réponde par simple message.
+func SendDiscordDeskQuestion(botToken, deskChannelID, question string) error {
+	tok := strings.TrimSpace(botToken)
+	chID := strings.TrimSpace(deskChannelID)
+	q := strings.TrimSpace(question)
+	if tok == "" || chID == "" || q == "" {
+		return nil
+	}
+	payload := map[string]any{
+		"content": "🤔 **Question du desk :** " + Truncate(q, 1800) + "\n*(Réponds directement ici, je mémorise ta réponse.)*",
+	}
+	reqBody, _ := json.Marshal(payload)
+	endpoint := fmt.Sprintf("%s/channels/%s/messages", strings.TrimRight(discordAPIBase, "/"), chID)
+	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(reqBody))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bot "+tok)
+	client := &http.Client{Timeout: 15 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("[DISCORD] desk question HTTP %d", resp.StatusCode)
+	}
+	return nil
+}

@@ -73,6 +73,18 @@ func TestNeedsFormatRewriteExtended(t *testing.T) {
 			want:     true,
 		},
 		{
+			name:     "neutral opener in body paragraph after header and title blocked",
+			taxonomy: "ALERTE",
+			body:     "🔴 ALERTE INFO !\n\n🚨 SÉCURITÉ : UN PROJET D'ATTAQUE CONTRE LFI.\n\nSelon Sud Ouest, deux jeunes hommes de 17 et 18 ans ont été écroués.",
+			want:     true,
+		},
+		{
+			name:     "bland wikipedia closing blocked",
+			taxonomy: "ALERTE",
+			body:     "🔴 ALERTE INFO !\n\n🚨 SÉCURITÉ : UN PROJET D'ATTAQUE CONTRE LFI.\n\nLe gouvernement minimise les faits.\n\nCette situation souligne une divergence d'appréciation entre LFI et le ministère.",
+			want:     true,
+		},
+		{
 			name:     "decryptage missing header blocked",
 			taxonomy: "DECRYPTAGE",
 			body:     "Les géants pétroliers déclarent des pertes en France tout en touchant des subventions.",

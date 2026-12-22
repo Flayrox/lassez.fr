@@ -173,12 +173,14 @@ func generateWebSearchQueries(ctx context.Context, keyPool []NamedAPIKey, cluste
 	}
 
 	extraGuidelines := ""
+	extraNum := 3
 	headSample := clusterTitle + " " + truncateRunes(sourceMaterial, 400)
 	if hasProtestOrPoliceKeywords(headSample) {
-		extraGuidelines += "\n3. OBLIGATOIRE (sujet mobilisation/police) : ajoute une requête dédiée aux comptages et rapports indépendants (syndicats organisateurs LDH Amnesty comptage)."
+		extraGuidelines += fmt.Sprintf("\n%d. OBLIGATOIRE (sujet mobilisation/police) : ajoute une requête dédiée aux comptages et rapports indépendants (syndicats organisateurs LDH Amnesty comptage).", extraNum)
+		extraNum++
 	}
 	if hasAttackOrThreatKeywords(headSample) {
-		extraGuidelines += "\n3. OBLIGATOIRE (sujet attentat/menace/attaque) : ajoute une requête dédiée au profil idéologique ou politique des suspects (extrême droite ultradroite néonazi profil suspects) et aux anciens projets d'attentat ou menaces visant la même cible."
+		extraGuidelines += fmt.Sprintf("\n%d. OBLIGATOIRE (sujet attentat/menace/attaque) : ajoute une requête dédiée au profil idéologique ou politique des suspects (extrême droite ultradroite néonazi profil suspects) et aux anciens projets d'attentat ou menaces visant la même cible.", extraNum)
 	}
 
 	user := fmt.Sprintf(
@@ -253,6 +255,9 @@ func fallbackSearchQueries(clusterTitle string) []string {
 	}
 	if hasProtestOrPoliceKeywords(clusterTitle) {
 		out = append(out, clean+" syndicats organisateurs LDH Amnesty comptage")
+	}
+	if hasAttackOrThreatKeywords(clusterTitle) && len(out) < 3 {
+		out = append(out, clean+" extrême droite ultradroite profil suspects")
 	}
 	return out
 }

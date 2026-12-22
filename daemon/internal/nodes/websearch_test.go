@@ -110,14 +110,17 @@ func TestDedupeAndFormatWebSearch(t *testing.T) {
 
 func TestFallbackSearchQueries(t *testing.T) {
 	qs := fallbackSearchQueries("EN DIRECT – Projet d’attentat contre LFI : Mélenchon interpelle Nuñez")
-	if len(qs) != 2 {
-		t.Fatalf("expected 2 fallback queries, got %d (%v)", len(qs), qs)
+	if len(qs) != 3 {
+		t.Fatalf("expected 3 fallback queries for attack topic, got %d (%v)", len(qs), qs)
 	}
 	if strings.HasPrefix(strings.ToLower(qs[0]), "en direct") {
 		t.Fatalf("expected EN DIRECT prefix stripped, got %q", qs[0])
 	}
 	if !strings.HasSuffix(qs[1], "précédent") {
 		t.Fatalf("expected second query to look for precedents, got %q", qs[1])
+	}
+	if !strings.Contains(qs[2], "extrême droite ultradroite profil suspects") {
+		t.Fatalf("expected third query to search suspects ideological profile, got %q", qs[2])
 	}
 }
 

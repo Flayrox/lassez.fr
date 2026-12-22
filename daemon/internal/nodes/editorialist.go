@@ -439,17 +439,17 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 			// retombe en mode résumé neutre (« Selon un article publié par… ») ou oublie le
 			// marqueur du format attendu, on lance une passe de reformatage AVEC un condensé
 			// des sources, de la recherche web et de la mémoire éditoriale.
-			if needsFormatRewrite(taxonomy, draft.Body) {
+			if needs, reason := needsFormatRewriteReason(taxonomy, draft.Body); needs {
 				sourceDigest := truncateRunes(factualContext, 2800)
-				log.Printf("[Node 4] 🔁 Format neutre ou liste de sources détecté pour %s (%s) — passe de reformatage L'Assez.", topic.ID, taxonomy)
+				log.Printf("[Node 4] 🔁 Format neutre ou liste de sources détecté pour %s (%s, raison=%s) — passe de reformatage L'Assez.", topic.ID, taxonomy, reason)
 				if rewritten, rwErr := rewriteDraftToFormat(keyPool, sb.String(), taxonomy, template, draft, sourceDigest, resolver); rwErr == nil && !needsFormatRewrite(taxonomy, rewritten.Body) {
 					draft = rewritten
 					log.Printf("[Node 4] ✅ Reformatage réussi pour %s (%s).", topic.ID, taxonomy)
 				} else if rwErr != nil {
 					log.Printf("[Node 4] ⚠️ Reformatage impossible pour %s : %v.", topic.ID, rwErr)
 				}
-				if needsFormatRewrite(taxonomy, draft.Body) {
-					log.Printf("[Node 4] ⛔ Brouillon encore neutre après reformatage pour %s — conservé en RESEARCHED (pas de publication).", topic.ID)
+				if needsAfter, reasonAfter := needsFormatRewriteReason(taxonomy, draft.Body); needsAfter {
+					log.Printf("[Node 4] ⛔ Brouillon encore neutre après reformatage pour %s (raison=%s) — conservé en RESEARCHED (pas de publication).", topic.ID, reasonAfter)
 					return
 				}
 			}
@@ -638,6 +638,13 @@ func hasNeutralAgencyOpener(text string) bool {
 			return true
 		}
 	}
+	for _, outlet := range knownOutlets {
+		if strings.HasPrefix(lower, "selon "+outlet) ||
+			strings.HasPrefix(lower, "d'après "+outlet) ||
+			strings.HasPrefix(lower, "d’après "+outlet) {
+			return true
+		}
+	}
 	return false
 }
 
@@ -681,31 +688,61 @@ func hasStackedSourceLists(body string) bool {
 	return creditCount >= 3
 }
 
-// needsFormatRewrite détecte les brouillons sortis en résumé neutre d'agence
-// (y compris après un en-tête valide), les listes de sources empilées
-// ou les brouillons dépourvus du marqueur d'ouverture de leur taxonomie.
-func needsFormatRewrite(taxonomy, body string) bool {
+// hasBlandNeutralClosing détecte les formules Wikipédia / « both-sides »
+// incompatibles avec le ton direct et engagé de L'Assez.
+func hasBlandNeutralClosing(body string) bool {
+	lower := strings.ToLower(body)
+	for _, phrase := range []string{
+		"divergence d'appréciation",
+		"divergence d’appréciation",
+		"débat entre",
+		"suscite des réactions",
+		"suscite la polémique",
+		"illustre les tensions",
+		"reste à déterminer",
+		"met en lumière les désaccords",
+	} {
+		if strings.Contains(lower, phrase) {
+			return true
+		}
+	}
+	return false
+}
+
+// needsFormatRewriteReason retourne (true, raison) si le brouillon est trop court,
+// s'ouvre sur une formule d'agence neutre (y compris dans le titre ou le 1er paragraphe
+// du corps après l'en-tête), empile les sources, contient une chute Wikipédia/« both-sides »,
+// ou omet le marqueur d'ouverture de sa taxonomie.
+func needsFormatRewriteReason(taxonomy, body string) (bool, string) {
 	trimmed := strings.TrimSpace(body)
 	if len([]rune(trimmed)) < 40 {
-		return true
+		return true, "too_short"
 	}
 	if hasNeutralAgencyOpener(trimmed) {
-		return true
+		return true, "neutral_opener"
 	}
 	if hasStackedSourceLists(trimmed) {
-		return true
+		return true, "stacked_sources"
 	}
-	// Vérifie aussi le premier paragraphe après l'en-tête (évite « ALERTE INFO !\n\nSelon un article… »).
+	// Vérifie les 2 premiers paragraphes non vides après l'en-tête
+	// (couvre à la fois le titre ET le 1er paragraphe du corps : « ALERTE INFO !\n\nTITRE\n\nSelon… »).
 	parts := strings.Split(trimmed, "\n\n")
+	checked := 0
 	for _, p := range parts[1:] {
 		p = strings.TrimSpace(p)
 		if p == "" {
 			continue
 		}
 		if hasNeutralAgencyOpener(p) {
-			return true
+			return true, "neutral_opener"
 		}
-		break
+		checked++
+		if checked >= 2 {
+			break
+		}
+	}
+	if hasBlandNeutralClosing(trimmed) {
+		return true, "bland_closing"
 	}
 	runes := []rune(strings.ToLower(trimmed))
 	headLen := 56
@@ -715,18 +752,35 @@ func needsFormatRewrite(taxonomy, body string) bool {
 	head := string(runes[:headLen])
 	switch strings.ToUpper(strings.TrimSpace(taxonomy)) {
 	case "FLASH":
-		return !strings.Contains(head, "flash")
+		if !strings.Contains(head, "flash") {
+			return true, "missing_header"
+		}
 	case "ALERTE":
-		return !strings.Contains(head, "alerte")
+		if !strings.Contains(head, "alerte") {
+			return true, "missing_header"
+		}
 	case "CITATION":
-		return !strings.Contains(head, "citation")
+		if !strings.Contains(head, "citation") {
+			return true, "missing_header"
+		}
 	case "DECRYPTAGE", "DÉCRYPTAGE":
-		return !strings.Contains(head, "décryptage") && !strings.Contains(head, "decryptage") && !strings.Contains(head, "enquête")
+		if !strings.Contains(head, "décryptage") && !strings.Contains(head, "decryptage") && !strings.Contains(head, "enquête") {
+			return true, "missing_header"
+		}
 	case "INFO":
-		return !strings.Contains(head, "info") && len([]rune(trimmed)) < 80
-	default:
-		return false
+		if !strings.Contains(head, "info") && len([]rune(trimmed)) < 80 {
+			return true, "missing_header"
+		}
 	}
+	return false, ""
+}
+
+// needsFormatRewrite détecte les brouillons sortis en résumé neutre d'agence
+// (y compris après un en-tête valide), les listes de sources empilées,
+// les chutes « both-sides » ou les brouillons dépourvus du marqueur d'ouverture de leur taxonomie.
+func needsFormatRewrite(taxonomy, body string) bool {
+	needs, _ := needsFormatRewriteReason(taxonomy, body)
+	return needs
 }
 
 // rewriteDraftToFormat reformate un brouillon trop neutre en conservant un condensé
@@ -741,12 +795,12 @@ func rewriteDraftToFormat(keyPool []NamedAPIKey, systemPrompt, taxonomy string, 
 		contextSection = "\n\nSOURCES & CONTEXTE (réactions officielles, antécédents, mémoire — utilise uniquement ces faits) :\n" + sourceDigest
 	}
 	user := fmt.Sprintf(
-		"REFORMATAGE STRICT AU FORMAT %s :\nLe brouillon ci-dessous est trop neutre, incomplet ou ne respecte pas le format L'Assez.\nRéécris UNIQUEMENT headline et body en intégrant les réactions officielles/silences et antécédents présents dans les sources SANS rien inventer, et conserve tags / image_search_queries / metadata.\n\n%s%s\n\nBROUILLON À REFORMATER :\nTitre : %s\nTexte : %s",
+		"REFORMATAGE STRICT AU FORMAT %s :\nLe brouillon ci-dessous est trop neutre, scolaire, façon AFP/Wikipédia ou ne respecte pas le format L'Assez.\nRéécris UNIQUEMENT headline et body en intégrant les réactions officielles/silences, le profil idéologique documenté des auteurs et les antécédents présents dans les sources SANS rien inventer, et conserve tags / image_search_queries / metadata.\n\nCONSIGNES IMPÉRATIVES :\n- INTERDICTION STRICTE de commencer un paragraphe par « Selon [média] », « D'après [média] » ou toute formule d'agence neutre.\n- INTERDICTION ABSOLUE de ton neutre/AFP/Wikipédia (« débat entre », « divergence d'appréciation », « suscite des réactions », « illustre les tensions », « met en lumière les désaccords »).\n- Prose nerveuse, directe, politique et humaine de L'Assez dès la première phrase.\n- Ne reprends jamais à ton compte les euphémismes dépolitisants (« deux jeunes hommes », « individus », « nihilisme violent ») : nomme l'idéologie documentée dans le dossier ou épingle explicitement cette dépolitisation entre guillemets.\n- Garde les faits à l'endroit (n'écris jamais qu'une cible d'attentat « met la pression » sur un ministre).\n- 1 SEULE source maximum dans tout le post, zéro tiret long (« — » ou « – »), chute affirmative et sèche.\n\n%s%s\n\nBROUILLON À REFORMATER :\nTitre : %s\nTexte : %s",
 		taxonomy, hint, contextSection, current.Headline, current.Body,
 	)
 
-	// Priorité qualité/résilience : hydrogen → 3.8-flash → 3.5-flash-lite (évite de retomber dans du neutre).
-	candidates := []string{"gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"}
+	// Priorité qualité/ligne éditoriale : helium (thinking=2048) → hydrogen → 3.8-flash → 3.5-flash-lite.
+	candidates := []string{"gemini-helium", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"}
 	var lastErr error
 	for _, pref := range candidates {
 		var key NamedAPIKey
@@ -761,7 +815,12 @@ func rewriteDraftToFormat(keyPool []NamedAPIKey, systemPrompt, taxonomy string, 
 		if !ok {
 			continue
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		rwThinking := int32(0)
+		if model == "gemini-helium" {
+			rwThinking = 2048
+		}
+		log.Printf("[Node 4] ✍️ Reformatage %s : tentative via clé #%d · %s (thinking=%d).", taxonomy, key.Index, model, rwThinking)
+		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 		globalQuota.limiterForKey(key.Index, model).Wait()
 		out, err := callGemini(ctx, geminiParams{
 			apiKey:            key.Key,
@@ -771,7 +830,7 @@ func rewriteDraftToFormat(keyPool []NamedAPIKey, systemPrompt, taxonomy string, 
 			temperature:       0.45,
 			topP:              0.9,
 			maxTokens:         4096,
-			thinkingBudget:    0,
+			thinkingBudget:    rwThinking,
 			search:            false,
 			noInlineFallbacks: true,
 			responseSchema:    schemaEditorialist(),
@@ -791,6 +850,11 @@ func rewriteDraftToFormat(keyPool []NamedAPIKey, systemPrompt, taxonomy string, 
 		if uErr := json.Unmarshal([]byte(stripMarkdownFences(out)), &rewritten); uErr != nil {
 			globalQuota.releaseKey(key.Index, model)
 			lastErr = uErr
+			continue
+		}
+		if stillNeeds, reason := needsFormatRewriteReason(taxonomy, rewritten.Body); stillNeeds {
+			log.Printf("[Node 4] ⚠️ Reformatage via %s encore non conforme (raison=%s) — essai du candidat suivant.", model, reason)
+			lastErr = fmt.Errorf("reformatage %s encore non conforme (%s)", model, reason)
 			continue
 		}
 		if len(rewritten.Tags) == 0 {

@@ -76,7 +76,7 @@ func ExtractFactualBrief(ctx context.Context, keyPool []NamedAPIKey, clusterTitl
 			"- ReponsesOfficielles : note la réponse du ministre / gouvernement / parquet ou le silence/minimisation explicitement documenté.\n"+
 			"- PrecedentsDirects : ajoute un élément UNIQUEMENT s'il s'agit d'un précédent de MÊME NATURE visant la même cible et attesté dans les textes. Ne mets JAMAIS une autre polémique (ex : manifs, autre affaire) juste parce que le même ministre est cité.\n"+
 			"- CitationsExactes : uniquement des citations littérales présentes mot pour mot.\n"+
-			"- SourcePrincipale : UN SEUL média (le plus solide / complet).\n"+
+			"- SourcePrincipale : UN SEUL média (privilégie toujours une source confiance=haute ou confiance=moyenne ; INTERDICTION de choisir un média confiance=faible ou d'extrême droite comme source factuelle principale, ne le mentionne que s'il faut citer et démonter sa propre déclaration).\n"+
 			"- MatiereSuffisante : false uniquement s'il n'y a qu'un teaser paywall creux sans faits concrets ni reprise multi-sources.",
 		strings.TrimSpace(clusterTitle), rawContext,
 	)

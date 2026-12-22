@@ -34,47 +34,72 @@ var (
 	nonWordTrimRe = regexp.MustCompile(`^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$`)
 	newsSourceRe  = regexp.MustCompile(`(?i)<News:Source>([^<]+)</News:Source>`)
 
-	// Domaines français ouverts (peu/pas de paywall) priorisés pour la lecture intégrale.
-	openFrenchDomains = map[string]bool{
-		"rfi.fr":              true,
-		"franceinfo.fr":       true,
-		"francetvinfo.fr":     true,
-		"france24.com":        true,
-		"huffingtonpost.fr":   true,
-		"publicsenat.fr":      true,
-		"lcp.fr":              true,
-		"basta.media":         true,
-		"streetpress.com":     true,
-		"20minutes.fr":        true,
-		"laprovence.com":      true,
-		"imazpress.com":       true,
-		"bfmtv.com":           true,
-		"tf1info.fr":          true,
-		"ouest-france.fr":     true,
-		"ladepeche.fr":        true,
-		"sudouest.fr":         true,
-		"radiofrance.fr":      true,
-		"aa.com.tr":           true,
-		"humanite.fr":         true,
-		"euronews.com":        true,
-		"rts.ch":              true,
-		"rtbf.be":             true,
-		"linternaute.com":     true,
-		"rtl.fr":              true,
+	// Tier 1 (score 20, confiance=haute) : indépendants / gauche / service public.
+	tier1TrustDomains = map[string]bool{
+		"humanite.fr":     true,
+		"basta.media":     true,
+		"streetpress.com": true,
+		"mediapart.fr":    true,
+		"politis.fr":      true,
+		"blast-info.fr":   true,
+		"vert.eco":        true,
+		"bonpote.com":     true,
+		"rfi.fr":          true,
+		"franceinfo.fr":   true,
+		"francetvinfo.fr": true,
+		"france24.com":    true,
+		"radiofrance.fr":  true,
+		"publicsenat.fr":  true,
+		"lcp.fr":          true,
+	}
+
+	// Tier 2 (score 10, confiance=moyenne) : presse généraliste ouverte.
+	tier2OpenDomains = map[string]bool{
+		"huffingtonpost.fr": true,
+		"20minutes.fr":      true,
+		"ouest-france.fr":   true,
+		"laprovence.com":    true,
+		"imazpress.com":     true,
+		"sudouest.fr":       true,
+		"ladepeche.fr":      true,
+		"rts.ch":            true,
+		"rtbf.be":           true,
+		"euronews.com":      true,
+		"aa.com.tr":         true,
+	}
+
+	// Tier 3 (score 3, confiance=moyenne) : médias commerciaux TV/radio.
+	tier3CommercialDomains = map[string]bool{
+		"bfmtv.com":  true,
+		"tf1info.fr": true,
+		"rtl.fr":     true,
+	}
+
+	// Quarantaine (score -10, confiance=faible) : jamais scrapés en plein texte.
+	quarantinedDomains = map[string]bool{
+		"cnews.fr":            true,
+		"lejdd.fr":            true,
+		"valeursactuelles.com": true,
+		"europe1.fr":          true,
+		"bvoltaire.fr":        true,
+		"fdesouche.com":       true,
+		"frontieresmedia.fr":  true,
+		"google.com":          true,
+		"msn.com":             true,
+		"bing.com":            true,
 	}
 
 	paywalledFrenchDomains = map[string]bool{
-		"lemonde.fr":     true,
-		"liberation.fr":  true,
-		"lefigaro.fr":    true,
-		"mediapart.fr":   true,
-		"leparisien.fr":  true,
-		"la-croix.com":   true,
-		"nouvelobs.com":  true,
-		"lexpress.fr":    true,
-		"lepoint.fr":     true,
-		"lopinion.fr":    true,
-		"lesechos.fr":    true,
+		"lemonde.fr":    true,
+		"liberation.fr": true,
+		"lefigaro.fr":   true,
+		"leparisien.fr": true,
+		"la-croix.com":  true,
+		"nouvelobs.com": true,
+		"lexpress.fr":   true,
+		"lepoint.fr":    true,
+		"lopinion.fr":   true,
+		"lesechos.fr":   true,
 	}
 )
 
@@ -121,19 +146,34 @@ func EnrichWithWebResearch(ctx context.Context, keyPool []NamedAPIKey, clusterTi
 	return fetchAndFormatGoogleNewsWithClient(ctx, client, googleNewsRSSBase, queries)
 }
 
+func hasProtestOrPoliceKeywords(text string) bool {
+	low := strings.ToLower(text)
+	for _, kw := range []string{"manifestation", "manif", "interpellation", "préfecture", "prefecture", "police", "crs", "grève", "greve", "cortège", "cortege", "violences policières", "violences policieres"} {
+		if strings.Contains(low, kw) {
+			return true
+		}
+	}
+	return false
+}
+
 func generateWebSearchQueries(ctx context.Context, keyPool []NamedAPIKey, clusterTitle, sourceMaterial string, resolver *config.Resolver) []string {
 	fallback := fallbackSearchQueries(clusterTitle)
 	if len(keyPool) == 0 {
 		return fallback
 	}
 
+	protestExtra := ""
+	if hasProtestOrPoliceKeywords(clusterTitle + " " + truncateRunes(sourceMaterial, 400)) {
+		protestExtra = "\n3. OBLIGATOIRE (sujet mobilisation/police) : ajoute une requête dédiée aux comptages et rapports indépendants (syndicats organisateurs LDH Amnesty comptage)."
+	}
+
 	user := fmt.Sprintf(
 		"Génère 2 à 3 requêtes courtes en français (4 à 8 mots chacune) pour rechercher sur l'actualité :\n"+
 			"1. Les réactions officielles (ministre, gouvernement, police, parti concerné) et d'autres sources médias sur le fait du jour.\n"+
-			"2. Uniquement des précédents de MÊME NATURE visant la même cible ou le même dossier (ex : anciens projets d'attentat ou menaces contre le même parti) — jamais des polémiques génériques sans rapport sur un ministre.\n\n"+
+			"2. Uniquement des précédents de MÊME NATURE visant la même cible ou le même dossier (ex : anciens projets d'attentat ou menaces contre le même parti) — jamais des polémiques génériques sans rapport sur un ministre.%s\n\n"+
 			"Sujet : %s\nExtrait : %s\n\n"+
 			"Réponds UNIQUEMENT par un tableau JSON de 2 ou 3 chaînes, sans commentaire.",
-		strings.TrimSpace(clusterTitle), truncateRunes(sourceMaterial, 700),
+		protestExtra, strings.TrimSpace(clusterTitle), truncateRunes(sourceMaterial, 700),
 	)
 
 	maxTries := len(keyPool)
@@ -193,10 +233,14 @@ func fallbackSearchQueries(clusterTitle string) []string {
 	if len(words) > 9 {
 		clean = strings.Join(words[:9], " ")
 	}
-	return []string{
+	out := []string{
 		clean,
 		clean + " précédent",
 	}
+	if hasProtestOrPoliceKeywords(clusterTitle) {
+		out = append(out, clean+" syndicats organisateurs LDH Amnesty comptage")
+	}
+	return out
 }
 
 func cleanSearchQuery(s string) string {
@@ -300,16 +344,36 @@ func baseDomainOf(rawURL string) string {
 
 func domainOpenScore(rawURL string) int {
 	d := baseDomainOf(rawURL)
-	if d == "" || d == "google.com" || d == "msn.com" || d == "bing.com" {
+	if d == "" || quarantinedDomains[d] {
 		return -10
 	}
-	if openFrenchDomains[d] {
+	if tier1TrustDomains[d] {
+		return 20
+	}
+	if tier2OpenDomains[d] {
 		return 10
+	}
+	if tier3CommercialDomains[d] {
+		return 3
 	}
 	if paywalledFrenchDomains[d] {
 		return 1
 	}
 	return 5
+}
+
+func classifyDomainTrust(rawURL string) string {
+	d := baseDomainOf(rawURL)
+	if quarantinedDomains[d] {
+		return "faible"
+	}
+	if tier1TrustDomains[d] {
+		return "haute"
+	}
+	if tier2OpenDomains[d] || tier3CommercialDomains[d] || paywalledFrenchDomains[d] {
+		return "moyenne"
+	}
+	return "moyenne"
 }
 
 func fetchAndFormatBingNewsWithClient(ctx context.Context, client *http.Client, baseURL string, queries []string) string {
@@ -636,7 +700,8 @@ func formatWebSearchBlock(items []webSearchItem) string {
 		if datePart == "" {
 			datePart = "récent"
 		}
-		sb.WriteString(fmt.Sprintf("\n=== ARTICLE COMPLET RÉCUPÉRÉ (%s | %s) ===\nTitre : %s\n%s\n", it.Source, datePart, it.Title, it.FullText))
+		trust := classifyDomainTrust(it.Link)
+		sb.WriteString(fmt.Sprintf("\n=== ARTICLE COMPLET RÉCUPÉRÉ (%s | %s | confiance=%s) ===\nTitre : %s\n%s\n", it.Source, datePart, trust, it.Title, it.FullText))
 	}
 	writeGroup := func(label string, list []webSearchItem) {
 		if len(list) == 0 {
@@ -648,10 +713,11 @@ func formatWebSearchBlock(items []webSearchItem) string {
 			if datePart == "" {
 				datePart = "récent"
 			}
+			trust := classifyDomainTrust(it.Link)
 			if it.Snippet != "" {
-				sb.WriteString(fmt.Sprintf("- [%s | %s] %s — %s\n", datePart, it.Source, it.Title, it.Snippet))
+				sb.WriteString(fmt.Sprintf("- [%s | %s | confiance=%s] %s — %s\n", datePart, it.Source, trust, it.Title, it.Snippet))
 			} else {
-				sb.WriteString(fmt.Sprintf("- [%s | %s] %s\n", datePart, it.Source, it.Title))
+				sb.WriteString(fmt.Sprintf("- [%s | %s | confiance=%s] %s\n", datePart, it.Source, trust, it.Title))
 			}
 		}
 	}

@@ -136,3 +136,30 @@ func TestClassifySearchAngle(t *testing.T) {
 		t.Fatalf("precedent query must be 'precedent', got %q", got)
 	}
 }
+
+func TestTrustTiersAndQuarantine(t *testing.T) {
+	if domainOpenScore("https://www.humanite.fr/politique/test") <= domainOpenScore("https://www.20minutes.fr/politique/test") {
+		t.Fatalf("expected tier 1 (humanite.fr) > tier 2 (20minutes.fr)")
+	}
+	if domainOpenScore("https://www.20minutes.fr/politique/test") <= domainOpenScore("https://www.bfmtv.com/politique/test") {
+		t.Fatalf("expected tier 2 (20minutes.fr) > tier 3 (bfmtv.com)")
+	}
+	for _, bad := range []string{"https://www.cnews.fr/france/x", "https://www.lejdd.fr/politique/x", "https://www.valeursactuelles.com/x", "https://www.europe1.fr/x"} {
+		if domainOpenScore(bad) >= 0 {
+			t.Fatalf("expected %s quarantined (<0), got %d", bad, domainOpenScore(bad))
+		}
+		if classifyDomainTrust(bad) != "faible" {
+			t.Fatalf("expected %s trust='faible', got %q", bad, classifyDomainTrust(bad))
+		}
+	}
+	if classifyDomainTrust("https://basta.media/article") != "haute" {
+		t.Fatalf("expected basta.media trust='haute'")
+	}
+}
+
+func TestProtestFallbackQueryAddsIndependentCounters(t *testing.T) {
+	qs := fallbackSearchQueries("Manifestation à Paris : la préfecture annonce 100 interpellations")
+	if len(qs) != 3 || !strings.Contains(qs[2], "LDH Amnesty") {
+		t.Fatalf("expected protest counter-sourcing query, got %v", qs)
+	}
+}

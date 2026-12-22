@@ -227,6 +227,11 @@ func buildSourceMaterial(articles []IngestedArticle) string {
 		if fetched >= fullFetchLimit {
 			break
 		}
+		lowURL := strings.ToLower(a.URL)
+		if strings.Contains(lowURL, "/en-direct") || strings.Contains(lowURL, "/live") {
+			log.Printf("[Editorialist] ⏭️ Page EN DIRECT/LIVE ignorée pour le scraping plein texte (%s) — recoupement via Bing News.", a.URL)
+			continue
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		full, err := fetchFullContent(ctx, a.URL)
 		cancel()

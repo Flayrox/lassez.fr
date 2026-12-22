@@ -1,6 +1,9 @@
 package nodes
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestNeedsFormatRewrite(t *testing.T) {
 	cases := []struct {
@@ -154,5 +157,22 @@ func TestHasStackedSourceLists(t *testing.T) {
 				t.Fatalf("hasStackedSourceLists(%q) = %v, want %v", tc.body, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestSanitizeAITics(t *testing.T) {
+	in := "🚨 ALERTE — Le ministre se tait – aucune explication — face aux faits."
+	got := sanitizeAITics(in)
+	if strings.ContainsRune(got, '—') || strings.ContainsRune(got, '–') {
+		t.Fatalf("long dash still present: %q", got)
+	}
+	want := "🚨 ALERTE, Le ministre se tait, aucune explication, face aux faits."
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	multiline := "🔴 ALERTE INFO !\n\nUn projet sérieux — mais un silence total — au ministère.\nDeuxième ligne intacte."
+	mgot := sanitizeAITics(multiline)
+	if !strings.Contains(mgot, "\n\n") || strings.ContainsRune(mgot, '—') {
+		t.Fatalf("multiline corrupted or dash left: %q", mgot)
 	}
 }

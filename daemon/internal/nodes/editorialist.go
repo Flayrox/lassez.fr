@@ -227,6 +227,13 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 			// modèle ne recevait que le titre du cluster.
 			material := buildSourceMaterial(raw.Articles)
 
+			// Recherche web multi-sources gratuite (Google News RSS) : réactions
+			// officielles + antécédents historiques pour ne plus rédiger à l'aveugle
+			// sur un simple teaser paywall.
+			researchCtx, researchCancel := context.WithTimeout(context.Background(), 25*time.Second)
+			webBlock := EnrichWithWebResearch(researchCtx, keyPool, orTitle(raw.ClusterTitle), material, resolver)
+			researchCancel()
+
 			memoryBlock := ""
 			if len(memVectors) > 0 {
 				queryText := cleanForEmbedding(orTitle(raw.ClusterTitle) + "\n" + truncateRunes(material, 1200))
@@ -265,8 +272,8 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 
 			formatHint := buildFormatEnforcementHint(taxonomy, template)
 			userPrompt := fmt.Sprintf(
-				"REDACTION DU DOSSIER :\nTitre source : %s\nCatégorie : %s\nZone Geo : %s%s%s%s\n\n%s\n\nCONSIGNE FINALE (IMPÉRATIVE) : Respecte STRICTEMENT les faits vérifiés (matière ci-dessus + résultats Google Search). Ne commence JAMAIS par une formule d'agence neutre (« Selon un article publié par… », « Selon un extrait… », « D'après… »). Applique immédiatement le format éditorial L'Assez demandé.",
-				orTitle(raw.ClusterTitle), taxonomy, geo, parentContext, material, memoryBlock, formatHint,
+				"REDACTION DU DOSSIER :\nTitre source : %s\nCatégorie : %s\nZone Geo : %s%s%s%s%s\n\n%s\n\nCONSIGNE FINALE (IMPÉRATIVE) : Synthétise STRICTEMENT les faits vérifiés issus des trois blocs fournis (matière source, RECHERCHE WEB MULTI-SOURCES & ANTÉCÉDENTS, mémoire éditoriale). Relève explicitement la réaction officielle du gouvernement/ministre (ou son silence/minimisation) et les antécédents documentés lorsqu'ils figurent dans ces blocs — sans JAMAIS inventer un fait, un chiffre ou un précédent absent. Ne commence JAMAIS par une formule d'agence neutre (« Selon un article publié par… », « Dans une tribune… », « Selon un extrait… », « D'après… »). Applique immédiatement le format éditorial L'Assez demandé.",
+				orTitle(raw.ClusterTitle), taxonomy, geo, parentContext, material, webBlock, memoryBlock, formatHint,
 			)
 
 			// Modèle par format : modelByFormat (id du format → modèle) prime sur
@@ -366,7 +373,11 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 					draft = rewritten
 					log.Printf("[Node 4] ✅ Reformatage réussi pour %s (%s).", topic.ID, taxonomy)
 				} else if rwErr != nil {
-					log.Printf("[Node 4] ⚠️ Reformatage impossible pour %s : %v (brouillon conservé).", topic.ID, rwErr)
+					log.Printf("[Node 4] ⚠️ Reformatage impossible pour %s : %v.", topic.ID, rwErr)
+				}
+				if needsFormatRewrite(taxonomy, draft.Body) {
+					log.Printf("[Node 4] ⛔ Brouillon encore neutre après reformatage pour %s — conservé en RESEARCHED (pas de publication).", topic.ID)
+					return
 				}
 			}
 
@@ -499,11 +510,16 @@ func needsFormatRewrite(taxonomy, body string) bool {
 		"selon le direct",
 		"selon une dépêche",
 		"selon l'article",
+		"selon les auteurs",
 		"d'après un article",
 		"d’après un article",
 		"d'après l'extrait",
 		"d’après l’extrait",
 		"dans un article publié",
+		"dans une tribune",
+		"dans un entretien",
+		"dans une interview",
+		"dans un communiqué",
 	} {
 		if strings.HasPrefix(lower, prefix) {
 			return true
@@ -535,58 +551,73 @@ func rewriteDraftToFormat(keyPool []NamedAPIKey, systemPrompt, taxonomy string, 
 		taxonomy, hint, current.Headline, current.Body,
 	)
 
-	// Utilise en priorité le modèle léger (500 RPD/clé) pour ne pas consommer le quota rédaction.
-	key, ok := ReserveModelSlot(keyPool, "gemini-3.5-flash-lite")
-	model := "gemini-3.5-flash-lite"
-	if !ok {
-		k, m, ok2 := ReserveSlot(keyPool, "gemini-3.8-flash")
-		if !ok2 {
-			return current, fmt.Errorf("aucun slot disponible pour le reformatage")
+	// Rotation multi-slots (max 4 essais) : flash-lite (500 RPD/clé) → hydrogen → 3.8-flash.
+	candidates := []string{"gemini-3.5-flash-lite", "gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-3.8-flash"}
+	var lastErr error
+	for _, pref := range candidates {
+		var key NamedAPIKey
+		var model string
+		var ok bool
+		if pref == "gemini-3.5-flash-lite" {
+			key, ok = ReserveModelSlot(keyPool, pref)
+			model = pref
+		} else {
+			key, model, ok = ReserveSlot(keyPool, pref)
 		}
-		key, model = k, m
+		if !ok {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		globalQuota.limiterForKey(key.Index, model).Wait()
+		out, err := callGemini(ctx, geminiParams{
+			apiKey:            key.Key,
+			model:             model,
+			system:            systemPrompt,
+			user:              user,
+			temperature:       0.45,
+			topP:              0.9,
+			maxTokens:         4096,
+			thinkingBudget:    0,
+			search:            false,
+			noInlineFallbacks: true,
+			responseSchema:    schemaEditorialist(),
+			vertex:            VertexAIConfig(resolver),
+		})
+		cancel()
+		if err != nil {
+			lastErr = err
+			if isDailyQuotaError(err) || isTransientQuotaOrUnavailableError(err) {
+				globalQuota.recordSlotFailure(key.Index, model, err)
+			}
+			continue
+		}
+		var rewritten draftResult
+		if uErr := json.Unmarshal([]byte(out), &rewritten); uErr != nil {
+			lastErr = uErr
+			continue
+		}
+		if len(rewritten.Tags) == 0 {
+			rewritten.Tags = current.Tags
+		}
+		if len(rewritten.ImageSearchQueries) == 0 {
+			rewritten.ImageSearchQueries = current.ImageSearchQueries
+		}
+		if rewritten.ImageKeyword == "" {
+			rewritten.ImageKeyword = current.ImageKeyword
+		}
+		if rewritten.Metadata.AccentColor == "" {
+			rewritten.Metadata.AccentColor = current.Metadata.AccentColor
+		}
+		if rewritten.Taxonomie == "" {
+			rewritten.Taxonomie = taxonomy
+		}
+		if rewritten.Geo == "" {
+			rewritten.Geo = current.Geo
+		}
+		return rewritten, nil
 	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-	defer cancel()
-	out, err := callGemini(ctx, geminiParams{
-		apiKey:            key.Key,
-		model:             model,
-		system:            systemPrompt,
-		user:              user,
-		temperature:       0.45,
-		topP:              0.9,
-		maxTokens:         4096,
-		thinkingBudget:    0,
-		search:            false,
-		noInlineFallbacks: true,
-		responseSchema:    schemaEditorialist(),
-		vertex:            VertexAIConfig(resolver),
-	})
-	if err != nil {
-		globalQuota.recordSlotFailure(key.Index, model, err)
-		return current, err
+	if lastErr == nil {
+		lastErr = fmt.Errorf("aucun slot disponible pour le reformatage")
 	}
-	var rewritten draftResult
-	if err := json.Unmarshal([]byte(out), &rewritten); err != nil {
-		return current, err
-	}
-	if len(rewritten.Tags) == 0 {
-		rewritten.Tags = current.Tags
-	}
-	if len(rewritten.ImageSearchQueries) == 0 {
-		rewritten.ImageSearchQueries = current.ImageSearchQueries
-	}
-	if rewritten.ImageKeyword == "" {
-		rewritten.ImageKeyword = current.ImageKeyword
-	}
-	if rewritten.Metadata.AccentColor == "" {
-		rewritten.Metadata.AccentColor = current.Metadata.AccentColor
-	}
-	if rewritten.Taxonomie == "" {
-		rewritten.Taxonomie = taxonomy
-	}
-	if rewritten.Geo == "" {
-		rewritten.Geo = current.Geo
-	}
-	return rewritten, nil
+	return current, lastErr
 }

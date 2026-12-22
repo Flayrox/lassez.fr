@@ -354,3 +354,60 @@ func RunResearchAgent(ctx context.Context, keyPool []NamedAPIKey, clusterTitle, 
 	}
 	return formatResearchAgentBlock(merged, cleanWiki)
 }
+
+func formatGoogleGroundedBlock(text string) string {
+	clean := strings.TrimSpace(text)
+	if clean == "" {
+		return ""
+	}
+	return "\n\n=== DOSSIER DE RECHERCHE GOOGLE SEARCH (TEMPS RÉEL) ===\n" + truncateRunes(clean, researchAgentMaxLen) + "\n"
+}
+
+// RunGoogleGroundedResearch effectue 1 seule recherche native Google Search via la clé
+// payante dédiée (GEMINI_PAID_API_KEY) sur Hydrogen -> Helium -> 3.8 Flash.
+// Les 4 clés gratuites restent intactes pour la rédaction, les images et le triage.
+func RunGoogleGroundedResearch(ctx context.Context, paidKey, clusterTitle, material string, resolver *config.Resolver) (string, error) {
+	key := strings.TrimSpace(paidKey)
+	if key == "" {
+		return "", fmt.Errorf("GEMINI_PAID_API_KEY absente")
+	}
+	sys := "Tu es l'enquêteur web senior de L'Assez (média engagé à gauche sociale et populaire). " +
+		"Tu fais de vraies recherches Google pour fournir un dossier factuel ultra-précis, vérifié et compact AVANT rédaction.\n" +
+		"Réponds en français, sans blabla, en 4 rubriques courtes (laisse vide si rien de pertinent) :\n" +
+		"- FAITS & CHIFFRES : montants exacts, dates, noms complets des personnes/mis en cause, derniers rebondissements.\n" +
+		"- PASSIF / CONDAMNATIONS : condamnations judiciaires, sursis, désinformations avérées ou sanctions visant les médias/responsables cités.\n" +
+		"- PRÉCÉDENTS & RÉCURRENCES : affaires analogues passées (ex: projets d'attentat contre LFI déjà appris dans la presse, sous-estimations répétées de l'Intérieur).\n" +
+		"- CULTURE WEB / MÈMES : si une formule clé ou un slogan du sujet est un mème moqué ou une polémique virale.\n" +
+		"Zéro invention, zéro tiret long (— ou –), max 2000 caractères."
+	user := fmt.Sprintf("SUJET : %s\n\nEXTRAIT DU DOSSIER :\n%s", strings.TrimSpace(clusterTitle), truncateRunes(strings.TrimSpace(material), 1000))
+
+	var lastErr error
+	for _, model := range editorialPoolOrder {
+		cCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
+		out, err := callGemini(cCtx, geminiParams{
+			apiKey:            key,
+			model:             model,
+			system:            sys,
+			user:              user,
+			temperature:       0.2,
+			topP:              0.9,
+			maxTokens:         2048,
+			thinkingLevel:     "low",
+			thinkingBudget:    1024,
+			search:            true,
+			noInlineFallbacks: true,
+			vertex:            VertexAIConfig(resolver),
+		})
+		cancel()
+		if err == nil && strings.TrimSpace(out) != "" {
+			log.Printf("[ResearchAgent] 🌐 Recherche Google Search native réussie (%s, clé payante dédiée).", model)
+			return formatGoogleGroundedBlock(out), nil
+		}
+		lastErr = err
+		log.Printf("[ResearchAgent] ⚠️ Google Search natif (%s) : %v", model, err)
+	}
+	if lastErr == nil {
+		lastErr = fmt.Errorf("réponse vide de Google Search natif")
+	}
+	return "", lastErr
+}

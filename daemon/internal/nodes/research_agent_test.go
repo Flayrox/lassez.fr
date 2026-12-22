@@ -56,3 +56,21 @@ func TestParseWikiHelpersAndFormatting(t *testing.T) {
 		}
 	}
 }
+
+func TestGeminiPaidAPIKeyIsolationAndBlock(t *testing.T) {
+	t.Setenv("GEMINI_PAID_API_KEY", "test-paid-only-key")
+	t.Setenv("GEMINI_API_KEY_1", "test-free-key-1")
+	if got := GeminiPaidAPIKey(); got != "test-paid-only-key" {
+		t.Fatalf("unexpected paid key: %q", got)
+	}
+	pool := GeminiAPIKeyPool(nil, "editor")
+	for _, entry := range pool {
+		if entry.Key == "test-paid-only-key" {
+			t.Fatalf("paid key must stay isolated from free pool!")
+		}
+	}
+	blk := formatGoogleGroundedBlock("FAITS : verdict 7 juillet 2026.")
+	if !strings.Contains(blk, "GOOGLE SEARCH") || !strings.Contains(blk, "7 juillet 2026") {
+		t.Fatalf("unexpected grounded block: %q", blk)
+	}
+}

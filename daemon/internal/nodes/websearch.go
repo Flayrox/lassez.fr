@@ -126,10 +126,15 @@ type gnewsRSS struct {
 	} `xml:"channel"`
 }
 
-// EnrichWithWebResearch lance l'agent de recherche web multi-axes (planification sur
-// gros modèle Hydrogen/Helium + Bing/Google News RSS + Wikipédia FR) et retombe sur
-// la recherche simple si nécessaire.
+// EnrichWithWebResearch utilise en priorité le vrai Google Search natif via la clé
+// payante dédiée (GEMINI_PAID_API_KEY) ; sinon repli transparent sur l'agent gratuit
+// (Bing/Google News RSS + Wikipédia FR + plein texte).
 func EnrichWithWebResearch(ctx context.Context, keyPool []NamedAPIKey, clusterTitle, material string, resolver *config.Resolver) string {
+	if paidKey := GeminiPaidAPIKey(); paidKey != "" {
+		if block, err := RunGoogleGroundedResearch(ctx, paidKey, clusterTitle, material, resolver); err == nil && strings.TrimSpace(block) != "" {
+			return block
+		}
+	}
 	if len(keyPool) > 0 {
 		if block := RunResearchAgent(ctx, keyPool, clusterTitle, material, resolver); strings.TrimSpace(block) != "" {
 			return block

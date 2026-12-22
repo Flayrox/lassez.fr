@@ -40,6 +40,13 @@ type NamedAPIKey struct {
 	Key   string
 }
 
+// GeminiPaidAPIKey retourne la clé Gemini payante dédiée (GEMINI_PAID_API_KEY)
+// utilisée exclusivement pour les capacités payantes comme Google Search grounding natif.
+// Elle est volontairement isolée du pool gratuit (GEMINI_API_KEY_1..N) pour limiter les coûts.
+func GeminiPaidAPIKey() string {
+	return strings.TrimSpace(os.Getenv("GEMINI_PAID_API_KEY"))
+}
+
 // envGeminiKeyPool lit les variables d'environnement GEMINI_API_KEY_1..20, dédupliquées.
 func envGeminiKeyPool() []NamedAPIKey {
 	seen := map[string]bool{}

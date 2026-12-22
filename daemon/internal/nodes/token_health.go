@@ -31,12 +31,13 @@ type TokenStatus struct {
 
 var (
 	allowedManagedTokens = map[string]string{
-		"TWITTER_AUTH_TOKEN": "Token X / RSSHub",
-		"DISCORD_BOT_TOKEN":  "Token Bot Discord",
-		"GEMINI_API_KEY_1":   "Clé Gemini #1",
-		"GEMINI_API_KEY_2":   "Clé Gemini #2",
-		"GEMINI_API_KEY_3":   "Clé Gemini #3",
-		"GEMINI_API_KEY_4":   "Clé Gemini #4",
+		"TWITTER_AUTH_TOKEN":  "Token X / RSSHub",
+		"DISCORD_BOT_TOKEN":   "Token Bot Discord",
+		"GEMINI_PAID_API_KEY": "Clé Gemini Payante (Google Search)",
+		"GEMINI_API_KEY_1":    "Clé Gemini #1",
+		"GEMINI_API_KEY_2":    "Clé Gemini #2",
+		"GEMINI_API_KEY_3":    "Clé Gemini #3",
+		"GEMINI_API_KEY_4":    "Clé Gemini #4",
 	}
 
 	discordBotStateMu sync.RWMutex
@@ -75,6 +76,11 @@ func CheckAllTokens(ctx context.Context, resolver *config.Resolver) []TokenStatu
 
 	// 2. GEMINI_API_KEY pool (check léger gratuit via GET /v1beta/models)
 	out = append(out, checkGeminiKeys(ctx, resolver, now))
+
+	// 2b. GEMINI_PAID_API_KEY dédiée Google Search (si renseignée)
+	if paid := GeminiPaidAPIKey(); paid != "" {
+		out = append(out, checkSingleGeminiKey(ctx, "GEMINI_PAID_API_KEY", "Clé Gemini Payante (Google Search)", paid, now))
+	}
 
 	// 3. DISCORD_BOT_TOKEN (présence + état Gateway)
 	out = append(out, checkDiscordBotToken(now))
@@ -122,6 +128,40 @@ func checkRSSHubTwitterToken(ctx context.Context, now string) TokenStatus {
 	if resp.StatusCode >= 400 {
 		st.Status = "warning"
 		st.Message = fmt.Sprintf("Réponse RSSHub inhabituelle (HTTP %d).", resp.StatusCode)
+		return st
+	}
+	return st
+}
+
+func checkSingleGeminiKey(ctx context.Context, envKey, label, apiKey, now string) TokenStatus {
+	st := TokenStatus{
+		Key:           envKey,
+		Label:         label,
+		Status:        "ok",
+		Message:       "Clé payante active (Google Search natif prêt).",
+		LastCheckedAt: now,
+		CanUpdateInUI: true,
+	}
+	client := &http.Client{Timeout: 6 * time.Second}
+	cCtx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(cCtx, http.MethodGet, geminiTestURL+"?pageSize=1", nil)
+	if err != nil {
+		st.Status = "warning"
+		st.Message = "Vérification impossible : " + err.Error()
+		return st
+	}
+	req.Header.Set("x-goog-api-key", apiKey)
+	resp, dErr := client.Do(req)
+	if dErr != nil {
+		st.Status = "warning"
+		st.Message = "Réseau transitoire lors de la vérification."
+		return st
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		st.Status = "error"
+		st.Message = fmt.Sprintf("Clé payante refusée ou révoquée (HTTP %d).", resp.StatusCode)
 		return st
 	}
 	return st
@@ -339,6 +379,11 @@ func UpdateManagedToken(ctx context.Context, resolver *config.Resolver, key, new
 			LastCheckedAt: now,
 			CanUpdateInUI: true,
 		}, nil
+	}
+
+	if k == "GEMINI_PAID_API_KEY" {
+		log.Printf("[Tokens] 🔑 GEMINI_PAID_API_KEY mise à jour dans .env (valeur masquée).")
+		return checkSingleGeminiKey(ctx, k, label, val, now), nil
 	}
 
 	log.Printf("[Tokens] 🔑 %s mis à jour dans .env (valeur masquée).", k)

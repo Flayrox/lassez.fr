@@ -400,6 +400,7 @@ func RunGoogleGroundedResearch(ctx context.Context, paidKey, clusterTitle, mater
 		})
 		cancel()
 		if err == nil && strings.TrimSpace(out) != "" {
+			ClearPaidGeminiError()
 			log.Printf("[ResearchAgent] 🌐 Recherche Google Search native réussie (%s, clé payante dédiée).", model)
 			return formatGoogleGroundedBlock(out), nil
 		}
@@ -409,5 +410,6 @@ func RunGoogleGroundedResearch(ctx context.Context, paidKey, clusterTitle, mater
 	if lastErr == nil {
 		lastErr = fmt.Errorf("réponse vide de Google Search natif")
 	}
+	RecordPaidGeminiError(lastErr)
 	return "", lastErr
 }

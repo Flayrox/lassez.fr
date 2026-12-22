@@ -18,7 +18,7 @@
           @click="openModal(a)"
         >
           <KeyRoundIcon class="mr-1 size-3" />
-          Mettre à jour {{ a.key === 'TWITTER_AUTH_TOKEN' ? 'X' : a.key === 'DISCORD_BOT_TOKEN' ? 'Discord' : 'Gemini' }}
+          Mettre à jour {{ formatKeyLabel(a.key) }}
         </Button>
       </div>
     </div>
@@ -99,6 +99,15 @@ async function fetchHealth() {
   } catch {
     // Ignore silently when daemon is temporarily unreachable.
   }
+}
+
+function formatKeyLabel(key: string): string {
+  if (key === 'TWITTER_AUTH_TOKEN') return 'X'
+  if (key === 'DISCORD_BOT_TOKEN') return 'Discord'
+  if (key === 'GEMINI_PAID_API_KEY') return 'Gemini Payante'
+  const m = /^GEMINI_API_KEY_(\d+)$/.exec(key)
+  if (m) return `Gemini #${m[1]}`
+  return key
 }
 
 function openModal(item: TokenHealthItem) {

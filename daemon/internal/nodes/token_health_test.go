@@ -76,3 +76,34 @@ func TestCheckRSSHubTwitterToken(t *testing.T) {
 		t.Fatalf("expected ok on 200, got %+v", st2)
 	}
 }
+
+func TestRecordAndClearPaidGeminiError(t *testing.T) {
+	ClearPaidGeminiError()
+	RecordPaidGeminiError(os.ErrNotExist) // non-auth/quota error ignored
+	paidGeminiErrMu.RLock()
+	if paidGeminiErrSt != "" {
+		paidGeminiErrMu.RUnlock()
+		t.Fatalf("unrelated error must be ignored")
+	}
+	paidGeminiErrMu.RUnlock()
+
+	RecordPaidGeminiError(httpErrStub("HTTP 429 quota exceeded"))
+	paidGeminiErrMu.RLock()
+	if paidGeminiErrSt != "warning" {
+		paidGeminiErrMu.RUnlock()
+		t.Fatalf("expected warning on 429, got %q", paidGeminiErrSt)
+	}
+	paidGeminiErrMu.RUnlock()
+
+	ClearPaidGeminiError()
+	paidGeminiErrMu.RLock()
+	if paidGeminiErrSt != "" {
+		paidGeminiErrMu.RUnlock()
+		t.Fatalf("expected cleared error state")
+	}
+	paidGeminiErrMu.RUnlock()
+}
+
+type httpErrStub string
+
+func (e httpErrStub) Error() string { return string(e) }

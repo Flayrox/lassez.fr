@@ -48,9 +48,60 @@ var (
 	tokenLastState    = map[string]string{}
 	tokenAlertBackoff = 12 * time.Hour
 
+	paidGeminiErrMu  sync.RWMutex
+	paidGeminiErrMsg string
+	paidGeminiErrSt  string // "warning" | "error"
+	paidGeminiErrAt  time.Time
+
 	rsshubTestURL = "http://127.0.0.1:1200/twitter/user/AlertesInfos"
 	geminiTestURL = "https://generativelanguage.googleapis.com/v1beta/models"
 )
+
+// RecordPaidGeminiError mémorise une erreur runtime (401/403/429) sur la clé payante
+// et déclenche immédiatement une alerte anti-spam dans #alertes-tech.
+func RecordPaidGeminiError(err error) {
+	if err == nil {
+		return
+	}
+	msg := err.Error()
+	low := strings.ToLower(msg)
+	status := ""
+	userMsg := ""
+	switch {
+	case strings.Contains(low, "401") || strings.Contains(low, "403") || strings.Contains(low, "permission_denied") || strings.Contains(low, "unauthenticated"):
+		status = "error"
+		userMsg = "Clé payante refusée ou révoquée lors d'un appel Google Search (" + truncateRunes(msg, 120) + ")."
+	case strings.Contains(low, "429") || strings.Contains(low, "quota") || strings.Contains(low, "billing"):
+		status = "warning"
+		userMsg = "Plafond de budget / quota atteint sur la clé payante Google Search (HTTP 429). Repli auto sur RSS/Wikipédia."
+	default:
+		return
+	}
+	now := time.Now()
+	paidGeminiErrMu.Lock()
+	paidGeminiErrMsg = userMsg
+	paidGeminiErrSt = status
+	paidGeminiErrAt = now
+	paidGeminiErrMu.Unlock()
+
+	go notifyTechAlertIfNeeded(TokenStatus{
+		Key:           "GEMINI_PAID_API_KEY",
+		Label:         "Clé Gemini Payante (Google Search)",
+		Status:        status,
+		Message:       userMsg,
+		LastCheckedAt: now.UTC().Format(time.RFC3339),
+		CanUpdateInUI: true,
+	})
+}
+
+// ClearPaidGeminiError efface l'erreur runtime dès qu'un appel Google Search réussit.
+func ClearPaidGeminiError() {
+	paidGeminiErrMu.Lock()
+	paidGeminiErrMsg = ""
+	paidGeminiErrSt = ""
+	paidGeminiErrAt = time.Time{}
+	paidGeminiErrMu.Unlock()
+}
 
 // SetDiscordBotConnected met à jour l'état Gateway du bot Discord pour le monitoring.
 func SetDiscordBotConnected(online bool) {
@@ -164,6 +215,13 @@ func checkSingleGeminiKey(ctx context.Context, envKey, label, apiKey, now string
 		st.Message = fmt.Sprintf("Clé payante refusée ou révoquée (HTTP %d).", resp.StatusCode)
 		return st
 	}
+	paidGeminiErrMu.RLock()
+	rtSt, rtMsg, rtAt := paidGeminiErrSt, paidGeminiErrMsg, paidGeminiErrAt
+	paidGeminiErrMu.RUnlock()
+	if rtSt != "" && time.Since(rtAt) < 6*time.Hour {
+		st.Status = rtSt
+		st.Message = rtMsg
+	}
 	return st
 }
 
@@ -183,6 +241,7 @@ func checkGeminiKeys(ctx context.Context, resolver *config.Resolver, now string)
 	}
 	valid := 0
 	var badIdx []string
+	firstBadIndex := 0
 	client := &http.Client{Timeout: 6 * time.Second}
 	for _, entry := range pool {
 		cCtx, cancel := context.WithTimeout(ctx, 6*time.Second)
@@ -197,6 +256,9 @@ func checkGeminiKeys(ctx context.Context, resolver *config.Resolver, now string)
 			}
 			_ = resp.Body.Close()
 			if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+				if firstBadIndex == 0 {
+					firstBadIndex = entry.Index
+				}
 				badIdx = append(badIdx, fmt.Sprintf("#%d (HTTP %d)", entry.Index, resp.StatusCode))
 				continue
 			}
@@ -204,6 +266,10 @@ func checkGeminiKeys(ctx context.Context, resolver *config.Resolver, now string)
 		} else {
 			cancel()
 		}
+	}
+	if firstBadIndex > 0 {
+		st.Key = fmt.Sprintf("GEMINI_API_KEY_%d", firstBadIndex)
+		st.Label = fmt.Sprintf("Clé Gemini #%d (Pool)", firstBadIndex)
 	}
 	if len(badIdx) > 0 && valid == 0 {
 		st.Status = "error"
@@ -382,12 +448,45 @@ func UpdateManagedToken(ctx context.Context, resolver *config.Resolver, key, new
 	}
 
 	if k == "GEMINI_PAID_API_KEY" {
+		ClearPaidGeminiError()
 		log.Printf("[Tokens] 🔑 GEMINI_PAID_API_KEY mise à jour dans .env (valeur masquée).")
 		return checkSingleGeminiKey(ctx, k, label, val, now), nil
 	}
 
 	log.Printf("[Tokens] 🔑 %s mis à jour dans .env (valeur masquée).", k)
 	return checkGeminiKeys(ctx, resolver, now), nil
+}
+
+func notifyTechAlertIfNeeded(st TokenStatus) {
+	botTok := strings.TrimSpace(os.Getenv("DISCORD_BOT_TOKEN"))
+	techID := strings.TrimSpace(os.Getenv("DISCORD_TECH_CHANNEL_ID"))
+	if techID == "" {
+		techID = strings.TrimSpace(os.Getenv("DISCORD_DESK_CHANNEL_ID"))
+	}
+	if botTok == "" || techID == "" {
+		return
+	}
+	tokenAlertMu.Lock()
+	prev := tokenLastState[st.Key]
+	lastSent := tokenLastAlertAt[st.Key]
+	tokenLastState[st.Key] = st.Status
+	shouldSend := false
+	if st.Status == "error" || st.Status == "warning" {
+		if prev != st.Status || time.Since(lastSent) >= tokenAlertBackoff {
+			shouldSend = true
+			tokenLastAlertAt[st.Key] = time.Now()
+		}
+	} else if st.Status == "ok" && (prev == "error" || prev == "warning") {
+		shouldSend = true
+		delete(tokenLastAlertAt, st.Key)
+	}
+	tokenAlertMu.Unlock()
+
+	if shouldSend {
+		if err := publish.SendDiscordTechAlert(botTok, techID, st.Key, st.Label, st.Status, st.Message); err != nil {
+			log.Printf("[Tokens] ⚠️ Envoi alerte Discord %s : %v", st.Key, err)
+		}
+	}
 }
 
 // RunTokenHealthMonitor vérifie la santé des tokens toutes les 30 minutes avec anti-spam (12h).
@@ -402,37 +501,8 @@ func RunTokenHealthMonitor(ctx context.Context, resolver *config.Resolver) {
 	}
 
 	runOnce := func() {
-		statuses := CheckAllTokens(ctx, resolver)
-		botTok := strings.TrimSpace(os.Getenv("DISCORD_BOT_TOKEN"))
-		techID := strings.TrimSpace(os.Getenv("DISCORD_TECH_CHANNEL_ID"))
-		if techID == "" {
-			techID = strings.TrimSpace(os.Getenv("DISCORD_DESK_CHANNEL_ID"))
-		}
-		if botTok == "" || techID == "" {
-			return
-		}
-		for _, st := range statuses {
-			tokenAlertMu.Lock()
-			prev := tokenLastState[st.Key]
-			lastSent := tokenLastAlertAt[st.Key]
-			tokenLastState[st.Key] = st.Status
-			shouldSend := false
-			if st.Status == "error" || st.Status == "warning" {
-				if prev != st.Status || time.Since(lastSent) >= tokenAlertBackoff {
-					shouldSend = true
-					tokenLastAlertAt[st.Key] = time.Now()
-				}
-			} else if st.Status == "ok" && (prev == "error" || prev == "warning") {
-				shouldSend = true
-				delete(tokenLastAlertAt, st.Key)
-			}
-			tokenAlertMu.Unlock()
-
-			if shouldSend {
-				if err := publish.SendDiscordTechAlert(botTok, techID, st.Key, st.Label, st.Status, st.Message); err != nil {
-					log.Printf("[Tokens] ⚠️ Envoi alerte Discord %s : %v", st.Key, err)
-				}
-			}
+		for _, st := range CheckAllTokens(ctx, resolver) {
+			notifyTechAlertIfNeeded(st)
 		}
 	}
 

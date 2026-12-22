@@ -160,6 +160,7 @@ func flatten(d map[string]any) map[string]any {
 	set("minPublishDelay", f("publisher", "minDelayMinutes"))
 	set("maxPublishDelay", f("publisher", "maxDelayMinutes"))
 	set("enableAutoPublish", get("publisher", "enableAutoPublish"))
+	set("enableAutoApprove", get("publisher", "enableAutoApprove"))
 	set("quietHoursEnabled", get("publisher", "quietHoursEnabled"))
 	set("quietHoursStart", get("publisher", "quietHoursStart"))
 	set("quietHoursEnd", get("publisher", "quietHoursEnd"))

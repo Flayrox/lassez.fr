@@ -304,11 +304,32 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 					maxTokens:         editorTokens,
 					thinkingBudget:    thinkingBudget,
 					search:            searchWeb,
-					noInlineFallbacks: true, // grounding 429 → rotation clé suivante AVEC Google Search
+					noInlineFallbacks: true,
 					responseSchema:    schemaEditorialist(),
 					vertex:            VertexAIConfig(resolver),
 				})
 				cancel()
+				if err != nil && searchWeb && (isDailyQuotaError(err) || isTransientQuotaOrUnavailableError(err)) {
+					// Free Tier Google AI Studio = 0 quota grounding : on retente aussitôt sans Google Search
+					// avant de mettre la clé en cooldown afin de ne jamais bloquer la rédaction.
+					log.Printf("[Node 4] ⚠️ Clé #%d · %s grounding 429 — repli immédiat sans Google Search.", slot.Key.Index, slot.Model)
+					retryCtx, retryCancel := context.WithTimeout(context.Background(), 240*time.Second)
+					text, err = callGemini(retryCtx, geminiParams{
+						apiKey:            slot.Key.Key,
+						model:             slot.Model,
+						system:            stripGoogleSearch(sb.String()),
+						user:              userPrompt,
+						temperature:       editorTemp,
+						topP:              editorTopP,
+						maxTokens:         editorTokens,
+						thinkingBudget:    thinkingBudget,
+						search:            false,
+						noInlineFallbacks: true,
+						responseSchema:    schemaEditorialist(),
+						vertex:            VertexAIConfig(resolver),
+					})
+					retryCancel()
+				}
 				if err == nil {
 					break
 				}

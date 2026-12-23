@@ -564,12 +564,12 @@ func schemaResearcher() map[string]any {
 // schemaEditorialist — Rédaction : le brouillon complet (schéma des formats).
 func schemaEditorialist() map[string]any {
 	return jsonObj(map[string]any{
-		"angle_editorial":       jsonStr("OBLIGATOIRE AVANT BODY : 1 phrase cash et militante nommant la manœuvre politique, le coupable, le deux poids deux mesures ou la force populaire à défendre (jamais neutre, jamais AFP)."),
+		"angle_editorial":       jsonStr("OBLIGATOIRE AVANT BODY : 1 phrase simple et directe (comprise en 2 secondes par un lycéen) nommant QUI fait QUOI, le coupable ou la vanne sèche ancrée dans un fait réel (jamais neutre, jamais de jargon)."),
 		"taxonomie":             jsonStr("La catégorie choisie (FLASH, CITATION, ALERTE, DÉCRYPTAGE, INFO)"),
 		"geo":                   jsonStr("Zone géographique (france / international)"),
 		"tags":                  jsonArr("Mots-clés et thématiques"),
-		"headline":              jsonStr("Titre percutant au style L'Assez"),
-		"body":                  jsonStr("Corps du post L'Assez construit autour de angle_editorial : si FLASH commence OBLIGATOIREMENT par « 🚨 [émojis] FLASH | » en 220 à 420 caractères max (2-3 phrases courtes, coupe tout détail secondaire) ; si ALERTE commence par « 🔴 ALERTE INFO !\\n\\n[ÉMOJI] SUJET : TITRE MAJUSCULES\\n\\n » en 480 à 750 caractères max (1-2 paragraphes courts). Voix active et mordante. INTERDIT : « Selon X », « D'après X », « , selon X », « relayé par X », construction équilibrée AFP (« Si A..., B dénonce... »), tiret long."),
+		"headline":              jsonStr("Titre viral ultra-clair au style L'Assez : si la personne n'est pas ultra-connue (hors Macron, Mélenchon, Le Pen, Bardella, Attal, Glucksmann, Trump, Musk, Netanyahou), mets SON RÔLE/CAMP EN PREMIER (ex: UNE EURODÉPUTÉE LR, LA MINISTRE DE LA SANTÉ), jamais son nom seul en ouverture."),
+		"body":                  jsonStr("Corps du post en français parlé simple (compréhensible en 2 secondes) : si FLASH commence par « 🚨 [émojis] FLASH | » en 200 à 380 caractères max (fait clair + chiffre choc ou vanne sèche sur un fait réel, jamais sur un drame) ; si ALERTE commence par « 🔴 ALERTE INFO !\\n\\n[ÉMOJI] SUJET : TITRE MAJUSCULES\\n\\n » en 450 à 720 caractères max (attaque par le fait/chiffre choc, 1-2 paragraphes courts). Rôle avant nom pour les peu connus. INTERDIT : jargon TV (« coup de semonce », « mégote », « bouclier », « fustige »), jargon de tribunal (« non-lieu »), « Selon X / D'après X / relayé par X », tiret long."),
 		"image_search_queries":  jsonArr("1 à 3 requêtes d'image selon la méthode des Tirs"),
 		"needs_human_review":    map[string]any{"type": "boolean", "description": "true si le sujet est tiède, peu pertinent, ambigu ou risque d'être mal interprété contre la gauche (nécessite validation humaine dans #desk-contexte)"},
 		"review_reason":         jsonStr("Raison courte en 1 phrase si needs_human_review=true, sinon vide"),

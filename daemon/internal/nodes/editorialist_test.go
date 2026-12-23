@@ -110,24 +110,48 @@ func TestViolatesAgencyVoice(t *testing.T) {
 	}
 }
 
+func TestViolatesJournalese(t *testing.T) {
+	bad := []string{
+		"🚨 🇫🇷 FLASH | Coup de semonce dans les services publics.",
+		"Lecornu mégote sur les salaires.",
+		"Une eurodéputée LR perd son bouclier face à la justice.",
+		"La cour d'appel annule son non-lieu.",
+		"La base lâche la ligne de son parti.",
+	}
+	for _, b := range bad {
+		if r := violatesJournalese(b); r == "" {
+			t.Fatalf("expected journalese violation for %q", b)
+		}
+	}
+	good := []string{
+		"🚨 🇫🇷 FLASH | Les fonctionnaires (profs, soignants, agents des mairies) ont voté pour leurs syndicats : la CGT reste 1re.",
+		"🚨 🇫🇷 FLASH | Une eurodéputée LR est de nouveau poursuivie en justice pour un tweet homophobe.",
+	}
+	for _, g := range good {
+		if r := violatesJournalese(g); r != "" {
+			t.Fatalf("unexpected journalese violation %q for %q", r, g)
+		}
+	}
+}
+
 func TestViolatesLengthBudget(t *testing.T) {
 	if got := violatesLengthBudget("FLASH", strings.Repeat("a", 420)); got != "" {
 		t.Fatalf("420-char FLASH should pass: %q", got)
 	}
-	if got := violatesLengthBudget("FLASH", strings.Repeat("a", 500)); got != "" {
-		t.Fatalf("500-char FLASH should pass soft cap: %q", got)
+	if got := violatesLengthBudget("FLASH", strings.Repeat("a", 455)); got != "" {
+		t.Fatalf("455-char FLASH should pass soft cap: %q", got)
 	}
-	if got := violatesLengthBudget("FLASH", strings.Repeat("a", 580)); got == "" {
-		t.Fatalf("580-char FLASH should be flagged")
+	if got := violatesLengthBudget("FLASH", strings.Repeat("a", 490)); got == "" {
+		t.Fatalf("490-char FLASH should be flagged")
 	}
 	if got := violatesLengthBudget("ALERTE", strings.Repeat("a", 740)); got != "" {
 		t.Fatalf("740-char ALERTE should pass: %q", got)
 	}
-	if got := violatesLengthBudget("ALERTE", strings.Repeat("a", 860)); got != "" {
-		t.Fatalf("860-char ALERTE should pass soft cap: %q", got)
+	if got := violatesLengthBudget("ALERTE", strings.Repeat("a", 810)); got != "" {
+		t.Fatalf("810-char ALERTE should pass soft cap: %q", got)
 	}
-	if got := violatesLengthBudget("ALERTE", strings.Repeat("a", 950)); got == "" {
-		t.Fatalf("950-char ALERTE should be flagged")
+	if got := violatesLengthBudget("ALERTE", strings.Repeat("a", 860)); got == "" {
+		t.Fatalf("860-char ALERTE should be flagged")
 	}
 	if got := violatesLengthBudget("DECRYPTAGE", strings.Repeat("a", 1500)); got != "" {
 		t.Fatalf("DECRYPTAGE should be untouched: %q", got)

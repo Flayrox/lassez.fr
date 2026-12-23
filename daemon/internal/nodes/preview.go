@@ -381,16 +381,20 @@ func PreviewSignalDraft(ctx context.Context, client *store.Client, resolver *con
 	}
 	agencyReason := violatesAgencyVoice(draft.Body)
 	lenReason := violatesLengthBudget(taxonomy, draft.Body)
-	if agencyReason != "" || lenReason != "" {
-		reasons := make([]string, 0, 2)
+	jargonReason := violatesJournalese(draft.Body)
+	if agencyReason != "" || lenReason != "" || jargonReason != "" {
+		reasons := make([]string, 0, 3)
 		if agencyReason != "" {
 			reasons = append(reasons, agencyReason)
 		}
 		if lenReason != "" {
 			reasons = append(reasons, lenReason)
 		}
+		if jargonReason != "" {
+			reasons = append(reasons, jargonReason)
+		}
 		log.Printf("[Preview] ⚠️ Garde-fou déclenché sur #%d (%s) — 1 réécriture immédiate (%s).", signalID, strings.Join(reasons, " ; "), usedSlot.Model)
-		retryPrompt := buildRewritePrompt(userPrompt, agencyReason, lenReason)
+		retryPrompt := buildRewritePrompt(userPrompt, agencyReason, lenReason, jargonReason)
 		globalQuota.limiterForKey(usedSlot.Key.Index, usedSlot.Model).Wait()
 		fixCtx, fixCancel := context.WithTimeout(ctx, 180*time.Second)
 		fixText, fixErr := callGemini(fixCtx, geminiParams{
@@ -415,9 +419,9 @@ func PreviewSignalDraft(ctx context.Context, client *store.Client, resolver *con
 			var fixed draftResult
 			if uErr := json.Unmarshal([]byte(stripMarkdownFences(fixText)), &fixed); uErr != nil {
 				log.Printf("[Preview] ⚠️ Réécriture #%d JSON invalide : %v", signalID, uErr)
-			} else if shouldAcceptRewrite(draft, fixed, agencyReason, lenReason) {
+			} else if shouldAcceptRewrite(draft, fixed, agencyReason, lenReason, jargonReason) {
 				draft = fixed
-				log.Printf("[Preview] ✅ Réécriture #%d retenue (%d car., agence=%q).", signalID, len([]rune(strings.TrimSpace(draft.Body))), violatesAgencyVoice(draft.Body))
+				log.Printf("[Preview] ✅ Réécriture #%d retenue (%d car., agence=%q, jargon=%q).", signalID, len([]rune(strings.TrimSpace(draft.Body))), violatesAgencyVoice(draft.Body), violatesJournalese(draft.Body))
 			} else {
 				log.Printf("[Preview] ⚠️ Réécriture #%d écartée (%d car. -> %d car.).", signalID, len([]rune(strings.TrimSpace(draft.Body))), len([]rune(strings.TrimSpace(fixed.Body))))
 			}

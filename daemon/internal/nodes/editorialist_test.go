@@ -84,3 +84,43 @@ func TestNormalizeDraftLayout(t *testing.T) {
 		t.Fatalf("FLASH should be unchanged: %q", g)
 	}
 }
+
+func TestViolatesAgencyVoice(t *testing.T) {
+	bad := []string{
+		"🚨 🇫🇷 FLASH | Selon l'Élysée, la date est avancée.",
+		"D'après Mediapart, une marche arrive dimanche.",
+		"🚨 🇫🇷 FLASH | Une marche de 800 km arrive dimanche, selon Mediapart.",
+		"🚨 🇫🇷 FLASH | Le scrutin est avancé, selon plusieurs médias dont Le Monde.",
+	}
+	for _, b := range bad {
+		if r := violatesAgencyVoice(b); r == "" {
+			t.Fatalf("expected agency violation for %q", b)
+		}
+	}
+	good := []string{
+		"🚨 🇫🇷 FLASH | Macron avance la présidentielle aux 11 et 25 avril pour esquiver le 1er-Mai.",
+		"🚨 🇫🇷 FLASH | Une marche de 800 km de Marseille à Trappes honore Pengo Bossio Wangi.",
+	}
+	for _, g := range good {
+		if r := violatesAgencyVoice(g); r != "" {
+			t.Fatalf("unexpected agency violation %q for clean text %q", r, g)
+		}
+	}
+}
+
+func TestEnsureFormatPrefix(t *testing.T) {
+	if got := ensureFormatPrefix("FLASH", "france", "Macron recule."); got != "🚨 🇫🇷 FLASH | Macron recule." {
+		t.Fatalf("unexpected france FLASH prefix: %q", got)
+	}
+	if got := ensureFormatPrefix("FLASH", "international", "Trump menace Cuba."); got != "🚨 🌍 FLASH | Trump menace Cuba." {
+		t.Fatalf("unexpected intl FLASH prefix: %q", got)
+	}
+	already := "🚨 🇫🇷🗳️ FLASH | Macron avance la date."
+	if got := ensureFormatPrefix("FLASH", "france", already); got != already {
+		t.Fatalf("already prefixed FLASH modified: %q", got)
+	}
+	alerte := "🔴 ALERTE INFO !\n\nTITRE."
+	if got := ensureFormatPrefix("ALERTE", "france", alerte); got != alerte {
+		t.Fatalf("ALERTE should be untouched: %q", got)
+	}
+}

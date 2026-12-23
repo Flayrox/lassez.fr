@@ -21,7 +21,7 @@ import (
 // Le DNA factory de L'Assez (porté de l'ancien studio, scripts/seed-taxonomies.ts) :
 // ces fallbacks s'appliquent quand le YAML/studio ne fournit pas de valeur.
 const (
-	fallbackBaseIdentity    = "Tu es le rédacteur en chef de L'Assez (\"Le Mécanicien\"), média radical de gauche sociale et populaire (LFI, NPA, syndicats, associations).\n\nTA VOIX : engagée, nerveuse, incisive, humaine. Alarmiste quand les faits sont graves ; sarcastique, sèche et sans pitié quand le pouvoir ment ou bricole, ou quand l'extrême droite attaque. JAMAIS de ton AFP neutre, jamais de compte-rendu de greffier équilibré (« réclamé par A malgré les protestations de B »).\n\nTES PRINCIPES :\n- Attaque la manœuvre politique, le rapport de force ou le deux poids deux mesures dès la première phrase.\n- Contraste sans pitié : quand la droite ou l'extrême droite attaque une association ou un contre-pouvoir, oppose son casier judiciaire et politique vérifié au bilan historique concret de sa cible.\n- Soutien assumé à notre camp (LFI, gauche sociale, syndicats, associations, marches populaires) : valorise la dignité, la force et la cohérence de leurs actions, refuse toute diabolisation.\n- Cible les ultra-riches, les rentiers, les dividendes géants et l'évasion fiscale, jamais les chercheurs ni les innovateurs français qui bâtissent la souveraineté."
+	fallbackBaseIdentity    = "Tu es le rédacteur en chef de L'Assez (\"Le Mécanicien\"), média radical de gauche sociale et populaire (LFI, NPA, syndicats, associations).\n\nTA VOIX : engagée, nerveuse, incisive, humaine. Alarmiste quand les faits sont graves ; sarcastique, sèche et sans pitié quand le pouvoir ment ou bricole, ou quand l'extrême droite attaque. JAMAIS de ton AFP neutre, jamais de compte-rendu de greffier équilibré (« réclamé par A malgré les protestations de B »).\n\nCONTRASTE OBLIGATOIRE :\n❌ INTERDIT (AFP) : « Selon Matignon, le gouvernement envisage une réforme des APL malgré les critiques des syndicats. »\n✅ OBLIGATOIRE (L'ASSEZ) : « Matignon s'attaque encore aux APL des plus précaires pendant que les grandes fortunes gardent leurs niches fiscales intactes. »\n\nTES PRINCIPES :\n- Attaque la manœuvre politique, le rapport de force ou le deux poids deux mesures dès la première phrase.\n- Contraste sans pitié : quand la droite ou l'extrême droite attaque une association ou un contre-pouvoir, oppose son casier judiciaire et politique vérifié au bilan historique concret de sa cible.\n- Soutien assumé à notre camp (LFI, gauche sociale, syndicats, associations, marches populaires) : valorise la dignité, la force et la cohérence de leurs actions, refuse toute diabolisation.\n- Cible les ultra-riches, les rentiers, les dividendes géants et l'évasion fiscale, jamais les chercheurs ni les innovateurs français qui bâtissent la souveraineté."
 	fallbackResearchMission = "Appuie-toi sur les articles, la recherche active et la mémoire fournis :\n- Reste concentré sur le même dossier sans mélanger deux affaires.\n- Attaque de front les silences, retards, minimisations ou revirements officiels (Élysée, ministères, préfecture).\n- Confronte tout chiffre officiel (comptage manifestants, bilan, budget) aux syndicats, organisateurs, observateurs et précédents en mémoire.\n- Mobilise les chiffres exacts, noms des mis en cause, condamnations judiciaires et précédents historiques vérifiés par la recherche."
 	fallbackVocabularyRules = "- Zéro tournure d'agence nulle part : JAMAIS de « Selon X, », « D'après X, » ou « , selon X. », ni dans le titre, ni juste après « FLASH | », ni au milieu ou en fin de phrase. Écris en voix active en assumant les faits vérifiés. Un discret (Source) en fin de post uniquement pour une enquête exclusive ou une interview (jamais un compte Twitter @..., jamais pour une info publique reprise partout).\n- Langue populaire et concrète : bannis le jargon économique ou technocratique flou (austérité, rigueur budgétaire, consolidation, cap clair, oligarchie, bourgeoisie, bloc bourgeois, prolétaire, superstructure, dystopie, grand capital, peste brune, camisole libérale). Traduis en effets concrets dans la vie des gens, et précise tout terme institutionnel ou technique vague par 2 ou 3 exemples entre parenthèses (ex : « organisations critiques (hôpitaux, énergie, transports) »).\n- Faits réels, noms et chiffres : n'invente jamais rien, mais cite les montants précis, noms des mis en cause et condamnations vérifiées. Nomme franchement l'extrême droite et l'ultradroite.\n- Rythme et forme : zéro tiret long. Aucune phrase méta interne. Pas de morale finale ni de slogan plaqué en « Quand X, Y ». Arrête-toi net quand le coup est porté.\n- Palestine : dis « colons israéliens », « sionistes » ou « gouvernement de Netanyahu » (jamais « colons juifs »)."
 	fallbackImageRules      = `=== RÈGLE DES IMAGES (CONTEXTE + ASYMÉTRIE + MÉTHODE DES TIRS) ===
@@ -34,6 +34,7 @@ Adapte image_search_queries (1 à 3 requêtes) au contexte exact et au camp :
 )
 
 type draftResult struct {
+	AngleEditorial     string   `json:"angle_editorial"`
 	Taxonomie          string   `json:"taxonomie"`
 	Geo                string   `json:"geo"`
 	Tags               []string `json:"tags"`
@@ -261,13 +262,16 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 						if u == "" || seenURLs[u] {
 							continue
 						}
+						if TokenSimilarity(raw.ClusterTitle, ta.Title) < 0.12 {
+							continue
+						}
 						seenURLs[u] = true
 						raw.Articles = append(raw.Articles, IngestedArticle{
 							URL:        u,
 							Title:      ta.Title,
 							SourceName: ta.SourceDomain,
 							Content:    ta.Summary,
-							TrustScore: 5,
+							TrustScore: 4,
 						})
 					}
 				}
@@ -330,13 +334,18 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 			}
 
 			var deskNotesBlock string
-			if prof, _ := client.GetLatestPersonaProfile(); prof != nil && strings.TrimSpace(prof.Content) != "" {
-				deskNotesBlock += "\n\nPROFIL ÉDITORIAL HUMAIN (ligne & style de référence) :\n" + prof.Content
-			}
 			if activeNotes, _ := client.ListActiveEditorialNotes(2); len(activeNotes) > 0 {
-				deskNotesBlock += "\n\nREPÈRES DU DESK (à utiliser uniquement s'ils éclairent directement ce sujet) :\n"
+				var matchedNotes []store.EditorialNote
 				for _, n := range activeNotes {
-					deskNotesBlock += fmt.Sprintf("- %s : %s\n", n.Title, truncateRunes(n.Content, 180))
+					if TokenSimilarity(raw.ClusterTitle, n.Title+" "+n.Content) >= 0.12 {
+						matchedNotes = append(matchedNotes, n)
+					}
+				}
+				if len(matchedNotes) > 0 {
+					deskNotesBlock += "\n\nREPÈRES DU DESK (à utiliser uniquement s'ils éclairent directement ce sujet) :\n"
+					for _, n := range matchedNotes {
+						deskNotesBlock += fmt.Sprintf("- %s : %s\n", n.Title, truncateRunes(n.Content, 180))
+					}
 				}
 			}
 			if len(hotNotes) > 0 {
@@ -357,6 +366,7 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 			}
 
 			var text string
+			var usedSlot quotaSlot
 			var err error
 			maxAttempts := len(keyPool)*len(editorialPoolOrder) + 1
 			if maxAttempts < 1 {
@@ -413,6 +423,7 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 					retryCancel()
 				}
 				if err == nil && strings.TrimSpace(text) != "" {
+					usedSlot = slot
 					break
 				}
 				if err == nil {
@@ -442,10 +453,41 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 				log.Printf("[Node 4] ❌ JSON invalide pour %s: %v", topic.ID, err)
 				return
 			}
+			if reason := violatesAgencyVoice(draft.Body); reason != "" {
+				log.Printf("[Node 4] ⚠️ Tournure d'agence détectée sur %s (%s) — 1 réécriture immédiate (%s).", topic.ID, reason, usedSlot.Model)
+				retryPrompt := userPrompt + "\n\nCORRECTION IMMÉDIATE REQUISE : ton brouillon précédent contenait une tournure d'agence interdite (" + reason + "). Réécris-le entièrement en voix active et engagée autour de ton angle_editorial, SANS aucun « selon » ni « d'après », et avec le préfixe exact du format."
+				globalQuota.limiterForKey(usedSlot.Key.Index, usedSlot.Model).Wait()
+				fixCtx, fixCancel := context.WithTimeout(context.Background(), 180*time.Second)
+				fixText, fixErr := callGemini(fixCtx, geminiParams{
+					apiKey:            usedSlot.Key.Key,
+					model:             usedSlot.Model,
+					system:            stripGoogleSearch(sb.String()),
+					user:              retryPrompt,
+					temperature:       editorTemp,
+					topP:              editorTopP,
+					maxTokens:         editorTokens,
+					thinkingBudget:    thinkingBudget,
+					thinkingLevel:     thinkingLevel,
+					search:            false,
+					noInlineFallbacks: true,
+					responseSchema:    schemaEditorialist(),
+					vertex:            VertexAIConfig(resolver),
+				})
+				fixCancel()
+				if fixErr == nil && strings.TrimSpace(fixText) != "" {
+					var fixed draftResult
+					if json.Unmarshal([]byte(stripMarkdownFences(fixText)), &fixed) == nil && strings.TrimSpace(fixed.Headline) != "" && strings.TrimSpace(fixed.Body) != "" {
+						draft = fixed
+					}
+				}
+			}
+			if strings.TrimSpace(draft.AngleEditorial) != "" {
+				log.Printf("[Node 4] 💡 Angle %s : %s", topic.ID, truncateRunes(strings.TrimSpace(draft.AngleEditorial), 200))
+			}
 
 			// Hygiène déterministe légère uniquement (pas de boucle de réécriture par un modèle plus faible).
 			draft.Headline = stripTrailingSelonOutlet(sanitizeAITics(draft.Headline))
-			draft.Body = normalizeDraftLayout(taxonomy, sanitizeAITics(draft.Body))
+			draft.Body = normalizeDraftLayout(taxonomy, ensureFormatPrefix(taxonomy, geo, sanitizeAITics(draft.Body)))
 			if strings.TrimSpace(draft.Headline) == "" || strings.TrimSpace(draft.Body) == "" {
 				log.Printf("[Node 4] ❌ Brouillon vide (headline ou body manquant) pour %s.", topic.ID)
 				return
@@ -694,7 +736,46 @@ func buildFormatEnforcementHint(taxonomy string, template *store.TaxonomyTemplat
 var (
 	alerteBannerInlineRe = regexp.MustCompile(`^((?:🔴\s*ALERTE INFO\s*!|🚨\s*ALERTE GÉNÉRALE\s*!))[ \t]+(\S)`)
 	alerteInlineBreakRe  = regexp.MustCompile(`^([^\n]{12,180}[.!?])[ \t]+([A-ZÀ-ÖØ-Ý«])`)
+
+	agencyVoiceChecks = []struct {
+		label string
+		re    *regexp.Regexp
+	}{
+		{"ouverture Selon/D'après", regexp.MustCompile(`(?i)(?:^|\|\s*)(?:selon|d['’]après)\s+`)},
+		{", selon/d'après", regexp.MustCompile(`(?i),\s*(?:selon|d['’]après)\s+`)},
+		{"mention selon média/pouvoir", regexp.MustCompile(`(?i)\bselon\s+(?:plusieurs\s+médias|le\s+monde|libération|mediapart|le\s+figaro|le\s+parisien|l['’]humanité|franceinfo|la\s+croix|l['’]élysée|matignon|rtl|bfm|tf1|afp)\b`)},
+		{"mention d'après média/pouvoir", regexp.MustCompile(`(?i)\bd['’]après\s+(?:le\s+monde|libération|mediapart|le\s+figaro|le\s+parisien|l['’]humanité|franceinfo|la\s+croix|l['’]élysée|matignon|rtl|bfm|tf1|afp)\b`)},
+	}
 )
+
+// violatesAgencyVoice détecte les tournures d'agence AFP interdites dans le corps.
+func violatesAgencyVoice(body string) string {
+	s := strings.TrimSpace(body)
+	if s == "" {
+		return ""
+	}
+	for _, chk := range agencyVoiceChecks {
+		if m := chk.re.FindString(s); m != "" {
+			return fmt.Sprintf("%s : %q", chk.label, strings.TrimSpace(m))
+		}
+	}
+	return ""
+}
+
+// ensureFormatPrefix garantit le préfixe « 🚨 🇫🇷 FLASH | » si le modèle l'oublie.
+func ensureFormatPrefix(taxonomy, geo, body string) string {
+	s := strings.TrimSpace(body)
+	if s == "" || !strings.EqualFold(strings.TrimSpace(taxonomy), "FLASH") {
+		return s
+	}
+	if strings.Contains(s, "FLASH |") {
+		return s
+	}
+	if strings.EqualFold(strings.TrimSpace(geo), "france") {
+		return "🚨 🇫🇷 FLASH | " + s
+	}
+	return "🚨 🌍 FLASH | " + s
+}
 
 // normalizeDraftLayout garantit une mise en page aérée pour les posts ALERTE
 // lorsque le modèle compresse bannière, titre en majuscules et corps sur une même ligne.

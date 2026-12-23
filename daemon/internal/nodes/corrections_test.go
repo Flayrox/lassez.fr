@@ -46,4 +46,11 @@ func TestRankTopCorrectionsDenseAndLexical(t *testing.T) {
 			t.Fatalf("missing %q in formatted block: %s", want, block)
 		}
 	}
+
+	reasonOnly := FormatCorrectionsBlock([]store.EditorialCorrection{
+		{ID: 11, BeforeHeadline: "PRÉSIDENTIELLE 2027", Reason: "Jamais commencer par Selon l'Élysée."},
+	})
+	if !strings.Contains(reasonOnly, "Sur « PRÉSIDENTIELLE 2027 » : Jamais commencer par Selon l'Élysée.") {
+		t.Fatalf("reason-only correction dropped: %q", reasonOnly)
+	}
 }

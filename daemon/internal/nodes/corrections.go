@@ -79,6 +79,9 @@ func FormatCorrectionsBlock(list []store.EditorialCorrection) string {
 			sb.WriteString(fmt.Sprintf("- Avant : « %s » -> Après : « %s »", before, after))
 		} else if after != "" {
 			sb.WriteString(fmt.Sprintf("- À privilégier : « %s »", after))
+		} else if before != "" && strings.TrimSpace(ec.Reason) != "" {
+			sb.WriteString(fmt.Sprintf("- Sur « %s » : %s\n", before, truncateRunes(strings.TrimSpace(ec.Reason), 240)))
+			continue
 		} else {
 			continue
 		}

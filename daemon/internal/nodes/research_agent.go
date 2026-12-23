@@ -378,7 +378,8 @@ func RunGoogleGroundedResearch(ctx context.Context, paidKey, clusterTitle, mater
 		"- PASSIF / CONDAMNATIONS : condamnations judiciaires, sursis, désinformations avérées ou sanctions visant les médias/responsables cités.\n" +
 		"- PRÉCÉDENTS & RÉCURRENCES : affaires analogues passées (ex: projets d'attentat contre LFI déjà appris dans la presse, sous-estimations répétées de l'Intérieur).\n" +
 		"- CULTURE WEB / MÈMES : si une formule clé ou un slogan du sujet est un mème moqué ou une polémique virale.\n" +
-		"Zéro invention, zéro tiret long (— ou –), max 2000 caractères."
+		"Rédige en notes brutes et directes : n'écris jamais « selon Le Monde », « d'après Mediapart » ou de formulations d'agence, donne les faits, noms et chiffres nus.\n" +
+		"Zéro invention, zéro tiret long, max 2000 caractères."
 	user := fmt.Sprintf("SUJET : %s\n\nEXTRAIT DU DOSSIER :\n%s", strings.TrimSpace(clusterTitle), truncateRunes(strings.TrimSpace(material), 1000))
 
 	var lastErr error

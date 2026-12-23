@@ -564,18 +564,19 @@ func schemaResearcher() map[string]any {
 // schemaEditorialist — Rédaction : le brouillon complet (schéma des formats).
 func schemaEditorialist() map[string]any {
 	return jsonObj(map[string]any{
-		"taxonomie":            jsonStr("La catégorie choisie (FLASH, CITATION, ALERTE, DÉCRYPTAGE, INFO)"),
-		"geo":                  jsonStr("Zone géographique (france / international)"),
-		"tags":                 jsonArr("Mots-clés et thématiques"),
-		"headline":             jsonStr("Titre percutant au style L'Assez"),
-		"body":                 jsonStr("Corps complet du post (respecte le format de la catégorie)"),
-		"image_search_queries": jsonArr("1 à 3 requêtes d'image selon la méthode des Tirs"),
-		"needs_human_review":   map[string]any{"type": "boolean", "description": "true si le sujet est tiède, peu pertinent, ambigu ou risque d'être mal interprété contre la gauche (nécessite validation humaine dans #desk-contexte)"},
-		"review_reason":        jsonStr("Raison courte en 1 phrase si needs_human_review=true, sinon vide"),
+		"angle_editorial":       jsonStr("OBLIGATOIRE AVANT BODY : 1 phrase cash et militante nommant la manœuvre politique, le coupable, le deux poids deux mesures ou la force populaire à défendre (jamais neutre, jamais AFP)."),
+		"taxonomie":             jsonStr("La catégorie choisie (FLASH, CITATION, ALERTE, DÉCRYPTAGE, INFO)"),
+		"geo":                   jsonStr("Zone géographique (france / international)"),
+		"tags":                  jsonArr("Mots-clés et thématiques"),
+		"headline":              jsonStr("Titre percutant au style L'Assez"),
+		"body":                  jsonStr("Corps du post L'Assez construit autour de angle_editorial : si FLASH commence OBLIGATOIREMENT par « 🚨 [émojis] FLASH | », si ALERTE commence par « 🔴 ALERTE INFO !\\n\\n[ÉMOJI] SUJET : TITRE MAJUSCULES\\n\\n ». Voix active et mordante. INTERDIT : « Selon X », « D'après X », « , selon X », construction équilibrée AFP (« Si A..., B dénonce... »), tiret long."),
+		"image_search_queries":  jsonArr("1 à 3 requêtes d'image selon la méthode des Tirs"),
+		"needs_human_review":    map[string]any{"type": "boolean", "description": "true si le sujet est tiède, peu pertinent, ambigu ou risque d'être mal interprété contre la gauche (nécessite validation humaine dans #desk-contexte)"},
+		"review_reason":         jsonStr("Raison courte en 1 phrase si needs_human_review=true, sinon vide"),
 		"needs_video_from_desk": map[string]any{"type": "boolean", "description": "true uniquement si un sujet fort (manif, violences policières, séquence TV/Assemblée) mérite vraiment une vidéo de terrain absente du dossier"},
-		"video_request":        jsonStr("Question courte demandant la vidéo au rédacteur si needs_video_from_desk=true, sinon vide"),
-		"metadata":             jsonObj(map[string]any{"accent_color": jsonStr("Couleur du format")}, []string{"accent_color"}),
-	}, []string{"taxonomie", "geo", "tags", "headline", "body"})
+		"video_request":         jsonStr("Question courte demandant la vidéo au rédacteur si needs_video_from_desk=true, sinon vide"),
+		"metadata":              jsonObj(map[string]any{"accent_color": jsonStr("Couleur du format")}, []string{"accent_color"}),
+	}, []string{"angle_editorial", "taxonomie", "geo", "headline", "body"})
 }
 
 // schemaOrchestrator — Chef de desk : une décision par sujet de la liste

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"regexp"
 	"strconv"
 	"strings"
@@ -226,13 +227,16 @@ func PreviewSignalDraft(ctx context.Context, client *store.Client, resolver *con
 				if u == "" || seenURLs[u] {
 					continue
 				}
+				if TokenSimilarity(raw.ClusterTitle, ta.Title) < 0.12 {
+					continue
+				}
 				seenURLs[u] = true
 				raw.Articles = append(raw.Articles, IngestedArticle{
 					URL:        u,
 					Title:      ta.Title,
 					SourceName: ta.SourceDomain,
 					Content:    ta.Summary,
-					TrustScore: 5,
+					TrustScore: 4,
 				})
 			}
 		}
@@ -278,13 +282,18 @@ func PreviewSignalDraft(ctx context.Context, client *store.Client, resolver *con
 	factualContext := material + webBlock + memoryBlock
 
 	var deskNotesBlock string
-	if prof, _ := client.GetLatestPersonaProfile(); prof != nil && strings.TrimSpace(prof.Content) != "" {
-		deskNotesBlock += "\n\nPROFIL ÉDITORIAL HUMAIN (ligne & style de référence) :\n" + prof.Content
-	}
 	if activeNotes, _ := client.ListActiveEditorialNotes(2); len(activeNotes) > 0 {
-		deskNotesBlock += "\n\nREPÈRES DU DESK (à utiliser uniquement s'ils éclairent directement ce sujet) :\n"
+		var matchedNotes []store.EditorialNote
 		for _, n := range activeNotes {
-			deskNotesBlock += fmt.Sprintf("- %s : %s\n", n.Title, truncateRunes(n.Content, 180))
+			if TokenSimilarity(raw.ClusterTitle, n.Title+" "+n.Content) >= 0.12 {
+				matchedNotes = append(matchedNotes, n)
+			}
+		}
+		if len(matchedNotes) > 0 {
+			deskNotesBlock += "\n\nREPÈRES DU DESK (à utiliser uniquement s'ils éclairent directement ce sujet) :\n"
+			for _, n := range matchedNotes {
+				deskNotesBlock += fmt.Sprintf("- %s : %s\n", n.Title, truncateRunes(n.Content, 180))
+			}
 		}
 	}
 	if len(hotNotes) > 0 {
@@ -317,6 +326,7 @@ func PreviewSignalDraft(ctx context.Context, client *store.Client, resolver *con
 	}
 
 	var text string
+	var usedSlot quotaSlot
 	var callErr error
 	maxAttempts := len(keyPool)*len(editorialPoolOrder) + 1
 	if maxAttempts < 1 {
@@ -348,6 +358,7 @@ func PreviewSignalDraft(ctx context.Context, client *store.Client, resolver *con
 		cancel()
 		if callErr == nil && strings.TrimSpace(text) != "" {
 			res.ModelUsed = slot.Model
+			usedSlot = slot
 			break
 		}
 		if callErr == nil {
@@ -368,8 +379,39 @@ func PreviewSignalDraft(ctx context.Context, client *store.Client, resolver *con
 		res.Error = fmt.Sprintf("JSON invalide : %v", uErr)
 		return res
 	}
+	if reason := violatesAgencyVoice(draft.Body); reason != "" {
+		log.Printf("[Preview] ⚠️ Tournure d'agence détectée sur #%d (%s) — 1 réécriture immédiate (%s).", signalID, reason, usedSlot.Model)
+		retryPrompt := userPrompt + "\n\nCORRECTION IMMÉDIATE REQUISE : ton brouillon précédent contenait une tournure d'agence interdite (" + reason + "). Réécris-le entièrement en voix active et engagée autour de ton angle_editorial, SANS aucun « selon » ni « d'après », et avec le préfixe exact du format."
+		globalQuota.limiterForKey(usedSlot.Key.Index, usedSlot.Model).Wait()
+		fixCtx, fixCancel := context.WithTimeout(ctx, 180*time.Second)
+		fixText, fixErr := callGemini(fixCtx, geminiParams{
+			apiKey:            usedSlot.Key.Key,
+			model:             usedSlot.Model,
+			system:            stripGoogleSearch(sb.String()),
+			user:              retryPrompt,
+			temperature:       editorTemp,
+			topP:              editorTopP,
+			maxTokens:         editorTokens,
+			thinkingBudget:    thinkingBudget,
+			thinkingLevel:     thinkingLevel,
+			search:            false,
+			noInlineFallbacks: true,
+			responseSchema:    schemaEditorialist(),
+			vertex:            VertexAIConfig(resolver),
+		})
+		fixCancel()
+		if fixErr == nil && strings.TrimSpace(fixText) != "" {
+			var fixed draftResult
+			if json.Unmarshal([]byte(stripMarkdownFences(fixText)), &fixed) == nil && strings.TrimSpace(fixed.Headline) != "" && strings.TrimSpace(fixed.Body) != "" {
+				draft = fixed
+			}
+		}
+	}
+	if strings.TrimSpace(draft.AngleEditorial) != "" {
+		log.Printf("[Preview] 💡 Angle #%d : %s", signalID, truncateRunes(strings.TrimSpace(draft.AngleEditorial), 200))
+	}
 	res.Headline = stripTrailingSelonOutlet(sanitizeAITics(draft.Headline))
-	res.Body = normalizeDraftLayout(taxonomy, sanitizeAITics(draft.Body))
+	res.Body = normalizeDraftLayout(taxonomy, ensureFormatPrefix(taxonomy, geo, sanitizeAITics(draft.Body)))
 	if strings.TrimSpace(res.Headline) == "" || strings.TrimSpace(res.Body) == "" {
 		res.Error = "brouillon vide (headline ou body manquant)"
 		return res

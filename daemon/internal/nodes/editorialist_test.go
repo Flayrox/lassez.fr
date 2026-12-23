@@ -91,6 +91,7 @@ func TestViolatesAgencyVoice(t *testing.T) {
 		"D'après Mediapart, une marche arrive dimanche.",
 		"🚨 🇫🇷 FLASH | Une marche de 800 km arrive dimanche, selon Mediapart.",
 		"🚨 🇫🇷 FLASH | Le scrutin est avancé, selon plusieurs médias dont Le Monde.",
+		"🚨 🇫🇷 FLASH | L'annonce rapportée par Le Monde et Libération change la date.",
 	}
 	for _, b := range bad {
 		if r := violatesAgencyVoice(b); r == "" {

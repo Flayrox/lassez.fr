@@ -455,12 +455,13 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 			}
 			if reason := violatesAgencyVoice(draft.Body); reason != "" {
 				log.Printf("[Node 4] ⚠️ Tournure d'agence détectée sur %s (%s) — 1 réécriture immédiate (%s).", topic.ID, reason, usedSlot.Model)
-				retryPrompt := userPrompt + "\n\nCORRECTION IMMÉDIATE REQUISE : ton brouillon précédent contenait une tournure d'agence interdite (" + reason + "). Réécris-le entièrement en voix active et engagée autour de ton angle_editorial, SANS aucun « selon » ni « d'après », et avec le préfixe exact du format."
-				globalQuota.limiterForKey(usedSlot.Key.Index, usedSlot.Model).Wait()
+				retryPrompt := userPrompt + "\n\nCORRECTION IMMÉDIATE REQUISE : ton brouillon précédent contenait une tournure d'agence interdite (" + reason + "). Réécris d'abord un angle_editorial franchement offensif et partisan (jamais un résumé neutre), puis réécris le post en voix active sans aucun « selon », « d'après » ni « rapporté par », sans équilibrer façon AFP (« Tandis que A…, B dénonce… »), et avec le préfixe exact du format."
+				fixSlot := usedSlot
+				globalQuota.limiterForKey(fixSlot.Key.Index, fixSlot.Model).Wait()
 				fixCtx, fixCancel := context.WithTimeout(context.Background(), 180*time.Second)
 				fixText, fixErr := callGemini(fixCtx, geminiParams{
-					apiKey:            usedSlot.Key.Key,
-					model:             usedSlot.Model,
+					apiKey:            fixSlot.Key.Key,
+					model:             fixSlot.Model,
 					system:            stripGoogleSearch(sb.String()),
 					user:              retryPrompt,
 					temperature:       editorTemp,
@@ -474,10 +475,19 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 					vertex:            VertexAIConfig(resolver),
 				})
 				fixCancel()
-				if fixErr == nil && strings.TrimSpace(fixText) != "" {
+				if fixErr != nil || strings.TrimSpace(fixText) == "" {
+					log.Printf("[Node 4] ⚠️ Réécriture %s échouée (%s · clé #%d) : %v", topic.ID, fixSlot.Model, fixSlot.Key.Index, fixErr)
+				} else {
 					var fixed draftResult
-					if json.Unmarshal([]byte(stripMarkdownFences(fixText)), &fixed) == nil && strings.TrimSpace(fixed.Headline) != "" && strings.TrimSpace(fixed.Body) != "" {
+					if uErr := json.Unmarshal([]byte(stripMarkdownFences(fixText)), &fixed); uErr != nil {
+						log.Printf("[Node 4] ⚠️ Réécriture %s JSON invalide : %v", topic.ID, uErr)
+					} else if strings.TrimSpace(fixed.Headline) != "" && strings.TrimSpace(fixed.Body) != "" {
 						draft = fixed
+						if rem := violatesAgencyVoice(draft.Body); rem != "" {
+							log.Printf("[Node 4] ⚠️ Tournure persistante après réécriture sur %s (%s).", topic.ID, rem)
+						} else {
+							log.Printf("[Node 4] ✅ Réécriture %s propre (tournure d'agence éliminée).", topic.ID)
+						}
 					}
 				}
 			}
@@ -745,6 +755,7 @@ var (
 		{", selon/d'après", regexp.MustCompile(`(?i),\s*(?:selon|d['’]après)\s+`)},
 		{"mention selon média/pouvoir", regexp.MustCompile(`(?i)\bselon\s+(?:plusieurs\s+médias|le\s+monde|libération|mediapart|le\s+figaro|le\s+parisien|l['’]humanité|franceinfo|la\s+croix|l['’]élysée|matignon|rtl|bfm|tf1|afp)\b`)},
 		{"mention d'après média/pouvoir", regexp.MustCompile(`(?i)\bd['’]après\s+(?:le\s+monde|libération|mediapart|le\s+figaro|le\s+parisien|l['’]humanité|franceinfo|la\s+croix|l['’]élysée|matignon|rtl|bfm|tf1|afp)\b`)},
+		{"mention rapporté par média", regexp.MustCompile(`(?i)\brapporté(?:e|s|es)?\s+par\s+(?:plusieurs\s+médias|le\s+monde|libération|mediapart|le\s+figaro|le\s+parisien|l['’]humanité|franceinfo|la\s+croix|rtl|bfm|tf1|afp)\b`)},
 	}
 )
 

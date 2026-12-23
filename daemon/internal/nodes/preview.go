@@ -381,7 +381,7 @@ func PreviewSignalDraft(ctx context.Context, client *store.Client, resolver *con
 	}
 	if reason := violatesAgencyVoice(draft.Body); reason != "" {
 		log.Printf("[Preview] ⚠️ Tournure d'agence détectée sur #%d (%s) — 1 réécriture immédiate (%s).", signalID, reason, usedSlot.Model)
-		retryPrompt := userPrompt + "\n\nCORRECTION IMMÉDIATE REQUISE : ton brouillon précédent contenait une tournure d'agence interdite (" + reason + "). Réécris-le entièrement en voix active et engagée autour de ton angle_editorial, SANS aucun « selon » ni « d'après », et avec le préfixe exact du format."
+		retryPrompt := userPrompt + "\n\nCORRECTION IMMÉDIATE REQUISE : ton brouillon précédent contenait une tournure d'agence interdite (" + reason + "). Réécris d'abord un angle_editorial franchement offensif et partisan (jamais un résumé neutre), puis réécris le post en voix active sans aucun « selon », « d'après » ni « rapporté par », sans équilibrer façon AFP (« Tandis que A…, B dénonce… »), et avec le préfixe exact du format."
 		globalQuota.limiterForKey(usedSlot.Key.Index, usedSlot.Model).Wait()
 		fixCtx, fixCancel := context.WithTimeout(ctx, 180*time.Second)
 		fixText, fixErr := callGemini(fixCtx, geminiParams{
@@ -400,10 +400,19 @@ func PreviewSignalDraft(ctx context.Context, client *store.Client, resolver *con
 			vertex:            VertexAIConfig(resolver),
 		})
 		fixCancel()
-		if fixErr == nil && strings.TrimSpace(fixText) != "" {
+		if fixErr != nil || strings.TrimSpace(fixText) == "" {
+			log.Printf("[Preview] ⚠️ Réécriture #%d échouée (%s · clé #%d) : %v", signalID, usedSlot.Model, usedSlot.Key.Index, fixErr)
+		} else {
 			var fixed draftResult
-			if json.Unmarshal([]byte(stripMarkdownFences(fixText)), &fixed) == nil && strings.TrimSpace(fixed.Headline) != "" && strings.TrimSpace(fixed.Body) != "" {
+			if uErr := json.Unmarshal([]byte(stripMarkdownFences(fixText)), &fixed); uErr != nil {
+				log.Printf("[Preview] ⚠️ Réécriture #%d JSON invalide : %v", signalID, uErr)
+			} else if strings.TrimSpace(fixed.Headline) != "" && strings.TrimSpace(fixed.Body) != "" {
 				draft = fixed
+				if rem := violatesAgencyVoice(draft.Body); rem != "" {
+					log.Printf("[Preview] ⚠️ Tournure persistante après réécriture sur #%d (%s).", signalID, rem)
+				} else {
+					log.Printf("[Preview] ✅ Réécriture #%d propre (tournure d'agence éliminée).", signalID)
+				}
 			}
 		}
 	}

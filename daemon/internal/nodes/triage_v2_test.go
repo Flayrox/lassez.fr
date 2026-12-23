@@ -288,14 +288,72 @@ func TestThreadDetailsMergeSplitAndEventClusterCap(t *testing.T) {
 }
 
 func TestTriageThresholdsAboveNoiseFloor(t *testing.T) {
-	if threadAttachThreshold < 0.86 {
-		t.Fatalf("threadAttachThreshold=%.2f too low (noise floor ~0.68)", threadAttachThreshold)
+	if threadAttachThreshold < 0.90 {
+		t.Fatalf("threadAttachThreshold=%.2f too low (noise floor ~0.88)", threadAttachThreshold)
 	}
-	if eventClusterThreshold < 0.82 {
-		t.Fatalf("eventClusterThreshold=%.2f too low (noise floor ~0.68)", eventClusterThreshold)
+	if exactDuplicateThreshold < 0.94 {
+		t.Fatalf("exactDuplicateThreshold=%.2f too low (noise floor ~0.88)", exactDuplicateThreshold)
 	}
-	if centroidUpdateThreshold < 0.90 {
-		t.Fatalf("centroidUpdateThreshold=%.2f too low (risks centroid drift)", centroidUpdateThreshold)
+	if eventClusterThreshold < 0.90 {
+		t.Fatalf("eventClusterThreshold=%.2f too low (noise floor ~0.88)", eventClusterThreshold)
+	}
+	if threadAttachMinLex <= 0 || exactDuplicateMinLex < threadAttachMinLex {
+		t.Fatalf("invalid lexical guards: attach=%.2f dup=%.2f", threadAttachMinLex, exactDuplicateMinLex)
+	}
+}
+
+func TestBlackHoleLexicalGuardPreventsFalseMerge(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	client, err := store.NewLocal(dbPath, func() (map[string]any, error) {
+		return map[string]any{}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+
+	// Thread existant LDH avec vecteur synthétique
+	vec := make([]float32, 768)
+	vec[0] = 1.0
+	emb := EncodeFloat32(vec)
+	tLDH, err := client.CreateStoryThread("Ramassis de gauchistes : Marine Le Pen attaque la LDH", "adhésions", nil, emb)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Le verrou lexical bloque même si le vecteur cosinus est à 1.00 !
+	if TokenSimilarity("Lycéen éborgné à Tours : les parents portent plainte", "Ramassis de gauchistes : Marine Le Pen attaque la LDH") >= threadAttachMinLex {
+		t.Fatalf("expected low lexical overlap between unrelated headlines")
+	}
+
+	res, err := ProcessIncomingArticle(context.Background(), client, nil, IngestedArticle{
+		Title:      "Lycéen éborgné à Tours : les parents portent plainte",
+		Content:    "Les parents de Maël dénoncent une attitude indigne.",
+		SourceName: "Humanite",
+		TrustScore: 9,
+		PubDate:    time.Now().UTC(),
+	}, TriageOptions{
+		SkipEmbedding: true,
+		EvaluateFn: func(ctx context.Context, input string, taxonomies map[string]string, hasThread, inCooldown bool) (*TriageDecision, error) {
+			if hasThread {
+				t.Fatalf("unrelated article must NOT attach to LDH thread")
+			}
+			return &TriageDecision{
+				FitsEditorial: true,
+				FitsProb:      0.9,
+				Score:         85,
+				Action:        "PUBLISH_NOW",
+				Geo:           "france",
+				Taxonomy:      "ALERTE",
+				ModelUsed:     "mock",
+			}, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.ThreadID == tLDH {
+		t.Fatalf("unrelated article merged into LDH thread #%d", tLDH)
 	}
 }
 

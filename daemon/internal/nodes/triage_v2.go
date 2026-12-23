@@ -12,10 +12,11 @@ import (
 )
 
 const (
-	exactDuplicateThreshold    = 0.90
-	centroidUpdateThreshold    = 0.90
-	threadAttachThreshold      = 0.86
-	eventClusterThreshold      = 0.82
+	exactDuplicateThreshold    = 0.94
+	exactDuplicateMinLex       = 0.25
+	threadAttachThreshold      = 0.91
+	threadAttachMinLex         = 0.12
+	eventClusterThreshold      = 0.91
 	eventClusterWindow         = 36 * time.Hour
 	eventClusterMaxDrafts24h   = 2
 	defaultStagingWindow       = 10 * time.Minute
@@ -179,16 +180,22 @@ func ProcessIncomingArticle(
 	queryBlob := EncodeFloat32(queryVec)
 
 	// Recherche du dossier (story_thread) actif/staging/muté le plus proche sur 14 jours.
+	// Verrou hybride : quand on compare par embedding, on exige aussi un minimum de mots
+	// significatifs communs sur le titre pour éviter les trous noirs dus au plancher 0.81-0.88.
 	threads, _ := client.GetActiveStoryThreads(time.Now().AddDate(0, 0, -14), 500)
 	var matchedThread *store.StoryThread
 	bestSim := 0.0
+	bestLex := 0.0
 	for i := range threads {
 		t := &threads[i]
+		titleSim := TokenSimilarity(article.Title, t.CanonicalTitle)
 		var sim float64
 		if len(queryVec) > 0 && len(t.Embedding) > 0 {
+			if titleSim < threadAttachMinLex {
+				continue
+			}
 			sim = CosineSimilarity(queryVec, DecodeFloat32(t.Embedding))
 		} else {
-			titleSim := TokenSimilarity(article.Title, t.CanonicalTitle)
 			fullSim := TokenSimilarity(article.Title+" "+cleanedContent, t.CanonicalTitle+" "+t.Summary)
 			if titleSim > fullSim {
 				sim = titleSim
@@ -198,6 +205,7 @@ func ProcessIncomingArticle(
 		}
 		if sim > bestSim {
 			bestSim = sim
+			bestLex = titleSim
 			matchedThread = t
 		}
 	}
@@ -222,8 +230,12 @@ func ProcessIncomingArticle(
 		}
 	}
 
-	// Doublon quasi-exact (>= 0.90) sans flag update explicite -> fusion silencieuse (0 appel IA).
-	if matchedThread != nil && bestSim >= exactDuplicateThreshold && !article.IsUpdate {
+	// Doublon quasi-exact (>= 0.94 + recouvrement lexical >= 0.25) sans flag update explicite -> fusion silencieuse (0 appel IA).
+	isExactDup := bestSim >= exactDuplicateThreshold
+	if isExactDup && len(queryVec) > 0 && bestLex < exactDuplicateMinLex {
+		isExactDup = false
+	}
+	if matchedThread != nil && isExactDup && !article.IsUpdate {
 		_, distinctCount, _ := client.AddThreadArticle(store.ThreadArticle{
 			ThreadID:     matchedThread.ID,
 			ArticleHash:  article.ContentHash,
@@ -233,11 +245,7 @@ func ProcessIncomingArticle(
 			Summary:      truncateRunes(cleanedContent, 600),
 			PublishedAt:  pubISO,
 		}, article.SourceName+": "+article.Title)
-
-		if len(queryVec) > 0 {
-			updated := UpdateCentroidL2(DecodeFloat32(matchedThread.Embedding), queryVec, matchedThread.SourceCount)
-			_ = client.UpdateThreadEmbedding(matchedThread.ID, EncodeFloat32(updated))
-		}
+		// Embedding d'origine volontairement gelé pour empêcher la dérive vers un trou noir.
 		// Si un dossier STAGING vient de recevoir une 2e source distincte -> promotion immédiate !
 		if matchedThread.Status == "STAGING" && distinctCount >= stagingFastTrackMinOutlets {
 			_, _ = client.PromoteThreadSignals(matchedThread.ID, effectiveTargetStatus(opts))
@@ -472,10 +480,7 @@ func ProcessIncomingArticle(
 			Summary:      truncateRunes(cleanedContent, 600),
 			PublishedAt:  pubISO,
 		}, article.SourceName+": "+article.Title)
-		if len(queryVec) > 0 && bestSim >= centroidUpdateThreshold {
-			updated := UpdateCentroidL2(DecodeFloat32(matchedThread.Embedding), queryVec, matchedThread.SourceCount)
-			_ = client.UpdateThreadEmbedding(threadID, EncodeFloat32(updated))
-		}
+		// Embedding d'origine volontairement gelé pour empêcher la dérive vers un trou noir.
 	} else {
 		// Si nouveau thread, on le rattache au méga-événement ou on en crée un si embedding disponible.
 		if eventClusterID == 0 && len(queryVec) > 0 {
@@ -661,6 +666,9 @@ func findMatchingEventCluster(client *store.Client, queryVec []float32, title, c
 	for _, ec := range clusters {
 		var sim float64
 		if len(queryVec) > 0 && len(ec.Centroid) > 0 {
+			if TokenSimilarity(title, ec.CanonicalTitle) < threadAttachMinLex {
+				continue
+			}
 			sim = CosineSimilarity(queryVec, DecodeFloat32(ec.Centroid))
 		} else {
 			sim = TokenSimilarity(title+" "+content, ec.CanonicalTitle)

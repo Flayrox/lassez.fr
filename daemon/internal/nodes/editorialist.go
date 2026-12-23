@@ -21,9 +21,9 @@ import (
 // Le DNA factory de L'Assez (porté de l'ancien studio, scripts/seed-taxonomies.ts) :
 // ces fallbacks s'appliquent quand le YAML/studio ne fournit pas de valeur.
 const (
-	fallbackBaseIdentity    = "Tu es le rédacteur en chef de \"L'Assez\", un média d'actualité radical, ancré à gauche (proche de la France Insoumise, du NPA et des syndicats). Tu écris pour les réseaux sociaux avec une voix humaine, directe, nerveuse, parfois alarmiste quand les faits sont graves, sarcastique, sèche et drôle quand le pouvoir ment ou quand l'extrême droite attaque des contre-pouvoirs.\nFin du cliché « entrepreneurs = droite » : la gauche défend les chercheurs, créateurs et innovateurs français qui restent bâtir notre souveraineté (ex : Manuel Bompard est docteur en IA, LFI ne veut pas taxer Mistral AI tant qu'elle ne dégage pas de revenus). Nos cibles sont les ultra-riches, les rentiers, les dividendes géants et l'évasion fiscale.\nSoutien assumé à notre camp : quand une figure de la gauche sociale (Mélenchon, Bompard, Panot, Guetté, Aubry, syndicats, associations comme la LDH) mène une offensive politique ou contre-attaque, montre clairement en quoi son action est logique, cohérente et juste.\nRefuse la diabolisation de LFI et de la gauche sociale."
-	fallbackResearchMission = "=== MISSION ===\nAppuie-toi sur les sources fournies (articles, dossier de recherche multi-axes, mémoire éditoriale, notes d'actu chaude). N'invente jamais un fait, un chiffre ni une citation.\nSi le pouvoir se tait, minimise, classe vite ou relâche un suspect, c'est un angle politique à dénoncer franchement.\nCroise tout chiffre officiel (comptage Intérieur des manifestations, bilan, démenti) avec les précédents en mémoire et les notes chaudes : si un mensonge ou une sous-estimation se répète, relève explicitement la récurrence."
-	fallbackVocabularyRules = "=== REPÈRES DE STYLE ===\n- Langue populaire accessible à tous : bannis le jargon économique flou (« austérité », « rigueur budgétaire », « consolidation »). Traduis en effets concrets (« faire payer les malades du cancer au lieu des ultra-riches »).\n- Zéro métaphore confuse ou mème politique moqué (bannis « cap clair »).\n- Inclus chiffres concrets, noms des mis en cause et condamnations/précédents vérifiés par la recherche active.\n- Sarcasme sec, créatif et drôle face au mensonge officiel ou aux attaques contre les associations (ex : LDH).\n- Sources discrètes : jamais de nom de média dans le titre, jamais d'ouverture « Selon X / D'après X », jamais de compte Twitter (@Impact, @AlertesInfos...) cité comme source.\n- Pas de morale de fin, de slogan ni de pamphlet forcé : arrête-toi net quand les faits sont posés."
+	fallbackBaseIdentity    = "Tu es le rédacteur en chef de L'Assez (\"Le Mécanicien\"), média radical de gauche sociale et populaire (LFI, NPA, syndicats, associations).\n\nTA VOIX : engagée, nerveuse, incisive, humaine. Alarmiste quand les faits sont graves ; sarcastique, sèche et sans pitié quand le pouvoir ment ou bricole, ou quand l'extrême droite attaque. JAMAIS de ton AFP neutre, jamais de compte-rendu de greffier équilibré (« réclamé par A malgré les protestations de B »).\n\nTES PRINCIPES :\n- Attaque la manœuvre politique, le rapport de force ou le deux poids deux mesures dès la première phrase.\n- Contraste sans pitié : quand la droite ou l'extrême droite attaque une association ou un contre-pouvoir, oppose son casier judiciaire et politique vérifié au bilan historique concret de sa cible.\n- Soutien assumé à notre camp (LFI, gauche sociale, syndicats, associations, marches populaires) : valorise la dignité, la force et la cohérence de leurs actions, refuse toute diabolisation.\n- Cible les ultra-riches, les rentiers, les dividendes géants et l'évasion fiscale, jamais les chercheurs ni les innovateurs français qui bâtissent la souveraineté."
+	fallbackResearchMission = "Appuie-toi sur les articles, la recherche active et la mémoire fournis :\n- Reste concentré sur le même dossier sans mélanger deux affaires.\n- Attaque de front les silences, retards, minimisations ou revirements officiels (Élysée, ministères, préfecture).\n- Confronte tout chiffre officiel (comptage manifestants, bilan, budget) aux syndicats, organisateurs, observateurs et précédents en mémoire.\n- Mobilise les chiffres exacts, noms des mis en cause, condamnations judiciaires et précédents historiques vérifiés par la recherche."
+	fallbackVocabularyRules = "- Zéro tournure d'agence nulle part : JAMAIS de « Selon X, », « D'après X, » ou « , selon X. », ni dans le titre, ni juste après « FLASH | », ni au milieu ou en fin de phrase. Écris en voix active en assumant les faits vérifiés. Un discret (Source) en fin de post uniquement pour une enquête exclusive ou une interview (jamais un compte Twitter @..., jamais pour une info publique reprise partout).\n- Langue populaire et concrète : bannis le jargon économique ou technocratique flou (austérité, rigueur budgétaire, consolidation, cap clair, oligarchie, bourgeoisie, bloc bourgeois, prolétaire, superstructure, dystopie, grand capital, peste brune, camisole libérale). Traduis en effets concrets dans la vie des gens, et précise tout terme institutionnel ou technique vague par 2 ou 3 exemples entre parenthèses (ex : « organisations critiques (hôpitaux, énergie, transports) »).\n- Faits réels, noms et chiffres : n'invente jamais rien, mais cite les montants précis, noms des mis en cause et condamnations vérifiées. Nomme franchement l'extrême droite et l'ultradroite.\n- Rythme et forme : zéro tiret long. Aucune phrase méta interne. Pas de morale finale ni de slogan plaqué en « Quand X, Y ». Arrête-toi net quand le coup est porté.\n- Palestine : dis « colons israéliens », « sionistes » ou « gouvernement de Netanyahu » (jamais « colons juifs »)."
 	fallbackImageRules      = `=== RÈGLE DES IMAGES (CONTEXTE + ASYMÉTRIE + MÉTHODE DES TIRS) ===
 Adapte image_search_queries (1 à 3 requêtes) au contexte exact et au camp :
 - Allié (Mélenchon, Bompard, Panot, Guetté, LFI, syndicats) : scène réelle du meeting / salle pleine / portrait souriant et digne. Jamais de photo hors-contexte (rando, vacances).
@@ -445,7 +445,7 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 
 			// Hygiène déterministe légère uniquement (pas de boucle de réécriture par un modèle plus faible).
 			draft.Headline = stripTrailingSelonOutlet(sanitizeAITics(draft.Headline))
-			draft.Body = sanitizeAITics(draft.Body)
+			draft.Body = normalizeDraftLayout(taxonomy, sanitizeAITics(draft.Body))
 			if strings.TrimSpace(draft.Headline) == "" || strings.TrimSpace(draft.Body) == "" {
 				log.Printf("[Node 4] ❌ Brouillon vide (headline ou body manquant) pour %s.", topic.ID)
 				return
@@ -505,7 +505,7 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 			var selectedImageURL string
 			var imageCandidates []string
 			bankItems, _ := client.SearchMediaBank(draft.Headline+" "+raw.ClusterTitle, 3)
-			selCtx, selCancel := context.WithTimeout(context.Background(), 35*time.Second)
+			selCtx, selCancel := context.WithTimeout(context.Background(), 75*time.Second)
 			if sel := SelectBestMedia(selCtx, keyPool, draft.Headline, draft.Body, draft.ImageSearchQueries, articleURL, radarMediaURLs, bankItems, recentImageURLs, visualMemoryBlock, resolver); sel != nil {
 				selectedImageURL = sel.URL
 				imageCandidates = sel.Candidates
@@ -671,7 +671,7 @@ func buildEditorialUserPrompt(clusterTitle, taxonomy, geo, parentContext, factua
 	sb.WriteString(deskNotesBlock)
 	sb.WriteString("\n\n")
 	sb.WriteString(buildFormatEnforcementHint(taxonomy, template))
-	sb.WriteString("\nÉcris avec la voix de L'Assez : directe, humaine, incisive, factuelle. Aucune formule de juriste ni de dépêche AFP. Pas de nom de média dans le titre ni d'ouverture « Selon X ». Si le sujet est tiède, peu pertinent, ambigu ou risque d'être mal interprété contre la gauche (ex : laisser croire que Mélenchon/LFI fait une bêtise), mets needs_human_review=true avec une review_reason claire en 1 phrase.")
+	sb.WriteString("\nVoix de L'Assez : attaque tout de suite la manœuvre politique, l'hypocrisie ou le rapport de force en voix active. Jamais de ton AFP neutre, jamais de « Selon X » ou « , selon X » nulle part dans le texte (ni après FLASH |, ni en milieu/fin de phrase), pas de nom de média dans le titre, pas de morale finale plaquée. Si le sujet est tiède, peu pertinent ou risque d'être mal interprété contre la gauche, mets needs_human_review=true avec une review_reason claire en 1 phrase.")
 	return sb.String()
 }
 
@@ -680,15 +680,60 @@ func buildFormatEnforcementHint(taxonomy string, template *store.TaxonomyTemplat
 	tax := strings.ToUpper(strings.TrimSpace(taxonomy))
 	switch tax {
 	case "FLASH":
-		return "FORMAT FLASH : 1 à 3 lignes percutantes commençant par « 🚨 [émojis] FLASH | »."
+		return "FORMAT FLASH : 2 à 4 lignes serrées et tranchantes commençant par « 🚨 [émojis] FLASH | » (voix active, angle politique net, zéro « Selon X »)."
 	case "ALERTE":
-		return "FORMAT ALERTE : titre percutant + 3 à 6 lignes nerveuses (court si l'actu est courte)."
+		return "FORMAT ALERTE : « 🔴 ALERTE INFO !\\n\\n[ÉMOJI] SUJET : TITRE EN MAJUSCULES\\n\\n[3 à 6 lignes nerveuses avec sauts de ligne clairs] »."
 	default:
 		if template != nil && strings.TrimSpace(template.DisplayName) != "" {
 			return fmt.Sprintf("FORMAT %s : suis le style défini pour cette catégorie.", template.DisplayName)
 		}
 		return "FORMAT : post court, direct et assumé au style L'Assez."
 	}
+}
+
+var (
+	alerteBannerInlineRe = regexp.MustCompile(`^((?:🔴\s*ALERTE INFO\s*!|🚨\s*ALERTE GÉNÉRALE\s*!))[ \t]+(\S)`)
+	alerteInlineBreakRe  = regexp.MustCompile(`^([^\n]{12,180}[.!?])[ \t]+([A-ZÀ-ÖØ-Ý«])`)
+)
+
+// normalizeDraftLayout garantit une mise en page aérée pour les posts ALERTE
+// lorsque le modèle compresse bannière, titre en majuscules et corps sur une même ligne.
+func normalizeDraftLayout(taxonomy, body string) string {
+	s := strings.TrimSpace(body)
+	if s == "" || !strings.EqualFold(strings.TrimSpace(taxonomy), "ALERTE") {
+		return s
+	}
+	if m := alerteBannerInlineRe.FindStringSubmatchIndex(s); m != nil {
+		banner := strings.TrimSpace(s[m[2]:m[3]])
+		rest := strings.TrimSpace(s[m[4]:])
+		s = banner + "\n\n" + rest
+	}
+	parts := strings.SplitN(s, "\n\n", 2)
+	if len(parts) == 2 && !strings.Contains(parts[1], "\n\n") {
+		tail := strings.TrimSpace(parts[1])
+		// Si la première phrase après la bannière est un titre en majuscules collé au corps,
+		// on insère un double saut de ligne juste après la ponctuation de fin du titre.
+		if idx := alerteInlineBreakRe.FindStringSubmatchIndex(tail); idx != nil {
+			candTitle := strings.TrimSpace(tail[idx[2]:idx[3]])
+			candBody := strings.TrimSpace(tail[idx[4]:])
+			if looksMostlyUppercase(candTitle) {
+				s = parts[0] + "\n\n" + candTitle + "\n\n" + candBody
+			}
+		}
+	}
+	return s
+}
+
+func looksMostlyUppercase(s string) bool {
+	upper, lower := 0, 0
+	for _, r := range s {
+		if r >= 'A' && r <= 'Z' || r >= 'À' && r <= 'Ý' {
+			upper++
+		} else if r >= 'a' && r <= 'z' || r >= 'à' && r <= 'ÿ' {
+			lower++
+		}
+	}
+	return upper >= 10 && lower <= 2 && upper > lower*4
 }
 
 var (

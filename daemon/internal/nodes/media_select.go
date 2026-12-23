@@ -28,6 +28,20 @@ const (
 	mediaSelectHTTPTimeout = 10 * time.Second
 )
 
+var (
+	// mediaSelectModels fixe la cascade vision gratuite : Flash Lite en priorité
+	// (500 RPD/clé), puis escalade automatique vers 3.8 Flash / Helium / Hydrogen
+	// en cas de 503, 429 ou JSON invalide.
+	mediaSelectModels = []string{
+		mediaSelectModel,
+		"gemini-3.8-flash",
+		"gemini-helium",
+		"gemini-4-hydrogen",
+	}
+	mediaSelectRESTBase   = geminiRESTBase
+	mediaSelectRetryDelay = 400 * time.Millisecond
+)
+
 // MediaSelection représente l'illustration choisie et la liste complète
 // des candidates propres (utilisée par les boutons Discord 🔄 Autre image).
 type MediaSelection struct {
@@ -505,53 +519,9 @@ func SelectBestMedia(ctx context.Context, keyPool []NamedAPIKey, headline, body 
 			map[string]any{"inlineData": map[string]any{"mimeType": th.mime, "data": base64.StdEncoding.EncodeToString(th.data)}},
 		)
 	}
-	payload, err := json.Marshal(map[string]any{
-		"contents": []any{map[string]any{"parts": parts}},
-		"generationConfig": map[string]any{
-			"temperature":      0.1,
-			"maxOutputTokens":  160,
-			"responseMimeType": "application/json",
-		},
-	})
-	if err != nil {
-		return &MediaSelection{URL: validURLs[0], Candidates: validURLs}
-	}
-
-	key, ok := ReserveModelSlot(keyPool, mediaSelectModel)
+	bestIdx, reason, _, ok := selectMediaWithFallback(ctx, keyPool, parts, len(validURLs))
 	if !ok {
-		return &MediaSelection{URL: validURLs[0], Candidates: validURLs}
-	}
-	endpoint := fmt.Sprintf("%s/models/%s:generateContent?key=%s", geminiRESTBase, url.PathEscape(mediaSelectModel), url.QueryEscape(key.Key))
-	cCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
-	defer cancel()
-	globalQuota.limiterForKey(key.Index, mediaSelectModel).Wait()
-	req, err := http.NewRequestWithContext(cCtx, http.MethodPost, endpoint, bytes.NewReader(payload))
-	if err != nil {
-		globalQuota.releaseKey(key.Index, mediaSelectModel)
-		return &MediaSelection{URL: validURLs[0], Candidates: validURLs}
-	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := geminiHTTPClient.Do(req)
-	if err != nil {
-		globalQuota.releaseKey(key.Index, mediaSelectModel)
-		return &MediaSelection{URL: validURLs[0], Candidates: validURLs}
-	}
-	respBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
-	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		errMsg := fmt.Errorf("media select HTTP %d", resp.StatusCode)
-		if isDailyQuotaError(errMsg) || isTransientQuotaOrUnavailableError(errMsg) {
-			globalQuota.recordSlotFailure(key.Index, mediaSelectModel, errMsg)
-		} else {
-			globalQuota.releaseKey(key.Index, mediaSelectModel)
-		}
-		log.Printf("[MediaSelect] ⚠️ Flash Lite HTTP %d — repli première candidate propre.", resp.StatusCode)
-		return &MediaSelection{URL: validURLs[0], Candidates: validURLs}
-	}
-	rawText := extractVisionText(respBytes)
-	bestIdx, reason, parseErr := parseMediaChoiceJSON(rawText, len(validURLs))
-	if parseErr != nil {
-		log.Printf("[MediaSelect] ⚠️ Parsing sélection média impossible (%v) — repli.", parseErr)
+		log.Printf("[MediaSelect] ⚠️ Tous les modèles vision ont échoué — repli première candidate propre.")
 		return &MediaSelection{URL: validURLs[0], Candidates: validURLs}
 	}
 	if bestIdx == -1 {
@@ -559,4 +529,105 @@ func SelectBestMedia(ctx context.Context, keyPool []NamedAPIKey, headline, body 
 		return &MediaSelection{URL: "", Candidates: validURLs, Reason: reason}
 	}
 	return &MediaSelection{URL: validURLs[bestIdx], Candidates: validURLs, Reason: reason}
+}
+
+func selectMediaWithFallback(ctx context.Context, keyPool []NamedAPIKey, parts []any, numURLs int) (int, string, string, bool) {
+	if len(keyPool) == 0 || numURLs <= 0 {
+		return 0, "", "", false
+	}
+	for _, model := range mediaSelectModels {
+		maxAttempts := 1
+		if !isGemini4Model(model) {
+			maxAttempts = 2
+			if len(keyPool) < maxAttempts {
+				maxAttempts = len(keyPool)
+			}
+		}
+
+		genCfg := map[string]any{
+			"temperature":      0.1,
+			"maxOutputTokens":  256,
+			"responseMimeType": "application/json",
+		}
+		if isGemini4Model(model) {
+			genCfg["maxOutputTokens"] = 4096
+			genCfg["thinkingConfig"] = map[string]any{"thinkingLevel": "low"}
+		}
+		payload, err := json.Marshal(map[string]any{
+			"contents":         []any{map[string]any{"parts": parts}},
+			"generationConfig": genCfg,
+		})
+		if err != nil {
+			continue
+		}
+
+		triedKeys := map[int]bool{}
+		for attempt := 0; attempt < maxAttempts; attempt++ {
+			if ctx.Err() != nil {
+				return 0, "", "", false
+			}
+			key, ok := globalQuota.reserveModelSlot(keyPool, model, triedKeys)
+			if !ok {
+				break
+			}
+			triedKeys[key.Index] = true
+
+			endpoint := fmt.Sprintf("%s/models/%s:generateContent?key=%s", mediaSelectRESTBase, url.PathEscape(model), url.QueryEscape(key.Key))
+			cCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+			globalQuota.limiterForKey(key.Index, model).Wait()
+			req, err := http.NewRequestWithContext(cCtx, http.MethodPost, endpoint, bytes.NewReader(payload))
+			if err != nil {
+				cancel()
+				globalQuota.releaseKey(key.Index, model)
+				continue
+			}
+			req.Header.Set("Content-Type", "application/json")
+			resp, err := geminiHTTPClient.Do(req)
+			if err != nil {
+				cancel()
+				globalQuota.releaseKey(key.Index, model)
+				log.Printf("[MediaSelect] ⚠️ %s (clé #%d) erreur réseau (%v) — essai suivant.", model, key.Index, err)
+				sleepMediaSelectRetry(ctx, attempt+1 < maxAttempts)
+				continue
+			}
+			respBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+			_ = resp.Body.Close()
+			cancel()
+
+			if resp.StatusCode != http.StatusOK {
+				errMsg := fmt.Errorf("media select HTTP %d: %s", resp.StatusCode, truncateRunes(string(respBytes), 120))
+				if isDailyQuotaError(errMsg) || isTransientQuotaOrUnavailableError(errMsg) {
+					globalQuota.recordSlotFailure(key.Index, model, errMsg)
+				} else {
+					globalQuota.releaseKey(key.Index, model)
+				}
+				log.Printf("[MediaSelect] ⚠️ %s (clé #%d) HTTP %d — nouvel essai / modèle suivant.", model, key.Index, resp.StatusCode)
+				sleepMediaSelectRetry(ctx, attempt+1 < maxAttempts)
+				continue
+			}
+
+			rawText := extractVisionText(respBytes)
+			bestIdx, reason, parseErr := parseMediaChoiceJSON(rawText, numURLs)
+			if parseErr != nil {
+				log.Printf("[MediaSelect] ⚠️ %s (clé #%d) JSON invalide (%v) — essai suivant.", model, key.Index, parseErr)
+				sleepMediaSelectRetry(ctx, attempt+1 < maxAttempts)
+				continue
+			}
+			log.Printf("[MediaSelect] ✅ Sélection via %s (clé #%d) → index %d (%s)", model, key.Index, bestIdx, reason)
+			return bestIdx, reason, model, true
+		}
+	}
+	return 0, "", "", false
+}
+
+func sleepMediaSelectRetry(ctx context.Context, shouldSleep bool) {
+	if !shouldSleep || mediaSelectRetryDelay <= 0 {
+		return
+	}
+	t := time.NewTimer(mediaSelectRetryDelay)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+	case <-t.C:
+	}
 }

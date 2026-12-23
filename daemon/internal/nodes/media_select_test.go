@@ -1,7 +1,15 @@
 package nodes
 
 import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/Flayrox/lassez.fr/daemon/internal/store"
 )
@@ -96,5 +104,151 @@ func TestFilterRecentlyUsedImages(t *testing.T) {
 	sorted := sortBankItemsFreshFirst(bank, recent)
 	if len(sorted) != 2 || sorted[0].PublicURL != "https://img.example/4.jpg" {
 		t.Fatalf("expected fresh bank item first, got %+v", sorted)
+	}
+}
+
+func setupMediaSelectTestEnv(t *testing.T, handler http.HandlerFunc) {
+	t.Helper()
+	srv := httptest.NewServer(handler)
+	oldBase := mediaSelectRESTBase
+	oldDelay := mediaSelectRetryDelay
+
+	globalQuota.mu.Lock()
+	oldCounts := globalQuota.counts
+	oldCooldowns := globalQuota.cooldowns
+	oldHits := globalQuota.model503Hits
+	oldModelCD := globalQuota.modelCooldowns
+	oldLimiters := globalQuota.limiters
+	oldStore := globalQuota.store
+	globalQuota.counts = map[string]int{}
+	globalQuota.cooldowns = map[string]time.Time{}
+	globalQuota.model503Hits = map[string][]time.Time{}
+	globalQuota.modelCooldowns = map[string]time.Time{}
+	globalQuota.limiters = map[string]*geminiRateLimiter{}
+	globalQuota.store = nil
+	globalQuota.mu.Unlock()
+
+	mediaSelectRESTBase = srv.URL
+	mediaSelectRetryDelay = 0
+	t.Cleanup(func() {
+		srv.Close()
+		mediaSelectRESTBase = oldBase
+		mediaSelectRetryDelay = oldDelay
+		globalQuota.mu.Lock()
+		globalQuota.counts = oldCounts
+		globalQuota.cooldowns = oldCooldowns
+		globalQuota.model503Hits = oldHits
+		globalQuota.modelCooldowns = oldModelCD
+		globalQuota.limiters = oldLimiters
+		globalQuota.store = oldStore
+		globalQuota.mu.Unlock()
+	})
+}
+
+func visionOKBody(jsonText string) string {
+	b, _ := json.Marshal(map[string]any{
+		"candidates": []any{
+			map[string]any{
+				"content": map[string]any{
+					"parts": []any{map[string]any{"text": jsonText}},
+				},
+			},
+		},
+	})
+	return string(b)
+}
+
+func TestSelectMediaWithFallback_RetrySameModelDifferentKey(t *testing.T) {
+	var mu sync.Mutex
+	var calls []string
+	setupMediaSelectTestEnv(t, func(w http.ResponseWriter, r *http.Request) {
+		key := r.URL.Query().Get("key")
+		mu.Lock()
+		calls = append(calls, r.URL.Path+"?key="+key)
+		mu.Unlock()
+		if key == "k1" {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"error":{"code":503,"message":"overloaded"}}`))
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(visionOKBody(`{"best_index": 2, "reason": "ok"}`)))
+	})
+	keys := []NamedAPIKey{{Index: 1, Key: "k1"}, {Index: 2, Key: "k2"}}
+	idx, reason, model, ok := selectMediaWithFallback(context.Background(), keys, []any{map[string]any{"text": "pick"}}, 3)
+	if !ok || idx != 2 || reason != "ok" || model != "gemini-3.5-flash-lite" {
+		t.Fatalf("unexpected result: ok=%v idx=%d reason=%q model=%q calls=%v", ok, idx, reason, model, calls)
+	}
+	if len(calls) != 2 || !strings.Contains(calls[0], "key=k1") || !strings.Contains(calls[1], "key=k2") {
+		t.Fatalf("expected retry on k2 after k1 503, got calls=%v", calls)
+	}
+}
+
+func TestSelectMediaWithFallback_EscalateToNextModel(t *testing.T) {
+	var mu sync.Mutex
+	var models []string
+	setupMediaSelectTestEnv(t, func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		models = append(models, r.URL.Path)
+		mu.Unlock()
+		if strings.Contains(r.URL.Path, "gemini-3.5-flash-lite") {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"error":{"code":503}}`))
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(visionOKBody(`{"best_index": 1, "reason": "flash 3.8"}`)))
+	})
+	keys := []NamedAPIKey{{Index: 1, Key: "k1"}, {Index: 2, Key: "k2"}}
+	idx, reason, model, ok := selectMediaWithFallback(context.Background(), keys, []any{map[string]any{"text": "pick"}}, 3)
+	if !ok || idx != 1 || reason != "flash 3.8" || model != "gemini-3.8-flash" {
+		t.Fatalf("unexpected escalation: ok=%v idx=%d reason=%q model=%q models=%v", ok, idx, reason, model, models)
+	}
+}
+
+func TestSelectMediaWithFallback_EscalateToGemini4WithThinkingConfig(t *testing.T) {
+	var capturedCfg map[string]any
+	setupMediaSelectTestEnv(t, func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "gemini-3.5-flash-lite") || strings.Contains(r.URL.Path, "gemini-3.8-flash") {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"error":{"code":503}}`))
+			return
+		}
+		bodyBytes, _ := io.ReadAll(r.Body)
+		var reqMap map[string]any
+		_ = json.Unmarshal(bodyBytes, &reqMap)
+		capturedCfg, _ = reqMap["generationConfig"].(map[string]any)
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(visionOKBody(`{"best_index": 0, "reason": "helium"}`)))
+	})
+	keys := []NamedAPIKey{{Index: 1, Key: "k1"}, {Index: 2, Key: "k2"}}
+	idx, reason, model, ok := selectMediaWithFallback(context.Background(), keys, []any{map[string]any{"text": "pick"}}, 3)
+	if !ok || idx != 0 || reason != "helium" || model != "gemini-helium" {
+		t.Fatalf("unexpected gemini4 escalation: ok=%v idx=%d reason=%q model=%q", ok, idx, reason, model)
+	}
+	th, _ := capturedCfg["thinkingConfig"].(map[string]any)
+	if th["thinkingLevel"] != "low" {
+		t.Fatalf("expected thinkingLevel=low for gemini-helium, got %#v", capturedCfg)
+	}
+	if maxTok, _ := capturedCfg["maxOutputTokens"].(float64); maxTok < 2048 {
+		t.Fatalf("expected maxOutputTokens >= 2048 for gemini-helium, got %v", maxTok)
+	}
+}
+
+func TestSelectMediaWithFallback_InvalidJSONRetriesNextModel(t *testing.T) {
+	attempt := 0
+	setupMediaSelectTestEnv(t, func(w http.ResponseWriter, r *http.Request) {
+		attempt++
+		w.WriteHeader(http.StatusOK)
+		if attempt == 1 {
+			_, _ = w.Write([]byte(visionOKBody(`not json at all`)))
+			return
+		}
+		_, _ = w.Write([]byte(visionOKBody(`{"best_index": 2, "reason": "recovered"}`)))
+	})
+	keys := []NamedAPIKey{{Index: 1, Key: "k1"}}
+	idx, reason, model, ok := selectMediaWithFallback(context.Background(), keys, []any{map[string]any{"text": "pick"}}, 3)
+	if !ok || idx != 2 || reason != "recovered" || model != "gemini-3.8-flash" {
+		t.Fatalf("unexpected recovery: ok=%v idx=%d reason=%q model=%q attempts=%d", ok, idx, reason, model, attempt)
 	}
 }

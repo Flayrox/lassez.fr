@@ -61,4 +61,26 @@ func TestBuildEditorialUserPrompt(t *testing.T) {
 	if strings.Contains(got, "CONSIGNE FINALE (IMPÉRATIVE)") {
 		t.Fatalf("bloated negative rule wall should be gone: %q", got)
 	}
+	if !strings.Contains(got, "Selon X") {
+		t.Fatalf("anti-Selon X instruction should be present: %q", got)
+	}
+}
+
+func TestNormalizeDraftLayout(t *testing.T) {
+	collapsed := "🔴 ALERTE INFO ! 🇨🇺 CUBA : LES ÉTATS-UNIS DÉPLOIENT LEURS MARINES AUX ABORDS DE GUANTÁNAMO. Le Commandement Sud américain a confirmé le 22 décembre des manœuvres."
+	got := normalizeDraftLayout("ALERTE", collapsed)
+	want := "🔴 ALERTE INFO !\n\n🇨🇺 CUBA : LES ÉTATS-UNIS DÉPLOIENT LEURS MARINES AUX ABORDS DE GUANTÁNAMO.\n\nLe Commandement Sud américain a confirmé le 22 décembre des manœuvres."
+	if got != want {
+		t.Fatalf("normalizeDraftLayout collapsed:\ngot:  %q\nwant: %q", got, want)
+	}
+
+	already := "🔴 ALERTE INFO !\n\n🇨🇺 CUBA : TITRE.\n\nCorps déjà propre."
+	if g := normalizeDraftLayout("ALERTE", already); g != already {
+		t.Fatalf("already formatted ALERTE should be unchanged: %q", g)
+	}
+
+	flash := "🚨 🇫🇷 FLASH | Une phrase courte et directe."
+	if g := normalizeDraftLayout("FLASH", flash); g != flash {
+		t.Fatalf("FLASH should be unchanged: %q", g)
+	}
 }

@@ -274,12 +274,17 @@ func (inst *instance) run(ctx context.Context) {
 		})
 	})
 
-	// 1c. Backfill des embeddings manquants (corrections), bot Discord et santé des tokens.
+	// 1c. Backfill des embeddings manquants (corrections & posts modèles), bot Discord et santé des tokens.
 	go safeRun("correctionsBackfill:"+inst.meta.ID, inst.log, func() {
 		if n, err := nodes.BackfillMissingCorrectionEmbeddings(ctx, inst.client, inst.resolver); err != nil {
 			inst.log.Warn("Corrections", "⚠️ Backfill embeddings : "+err.Error())
 		} else if n > 0 {
 			inst.log.Info("Corrections", fmt.Sprintf("🧠 %d vecteur(s) manquant(s) calculé(s).", n))
+		}
+		if n, err := nodes.BackfillMissingPositiveExampleEmbeddings(ctx, inst.client, inst.resolver); err != nil {
+			inst.log.Warn("Modèles", "⚠️ Backfill embeddings : "+err.Error())
+		} else if n > 0 {
+			inst.log.Info("Modèles", fmt.Sprintf("⭐ %d post(s) modèle(s) vectorisé(s).", n))
 		}
 	})
 	if tok := strings.TrimSpace(os.Getenv("DISCORD_BOT_TOKEN")); tok != "" {

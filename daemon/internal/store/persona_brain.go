@@ -77,6 +77,18 @@ type EditorialCorrection struct {
 	CreatedAt      string `json:"created_at"`
 }
 
+// PositiveExample représente un post validé « ⭐ Post modèle » sur Discord,
+// utilisé en Dynamic Few-Shot (Top-2 du même format) pour guider le style du rédacteur.
+type PositiveExample struct {
+	ID        int64  `json:"id"`
+	SignalID  int64  `json:"signal_id"`
+	Taxonomy  string `json:"taxonomy"`
+	Headline  string `json:"headline"`
+	Body      string `json:"body"`
+	Embedding []byte `json:"-"`
+	CreatedAt string `json:"created_at"`
+}
+
 // MediaBankItem représente une image locale vérifiée (uploadée via Discord ou thread dédié)
 // utilisée comme source d'illustration prioritaire et réutilisable par le bot.
 type MediaBankItem struct {
@@ -189,6 +201,17 @@ func (c *Client) initPersonaBrainSchema() error {
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_media_bank_subject ON daemon_media_bank(subject COLLATE NOCASE)`,
 		`CREATE INDEX IF NOT EXISTS idx_media_bank_camp ON daemon_media_bank(camp, id DESC)`,
+		`CREATE TABLE IF NOT EXISTS daemon_positive_examples (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			signal_id INTEGER DEFAULT 0,
+			taxonomy TEXT NOT NULL DEFAULT 'FLASH',
+			headline TEXT NOT NULL,
+			body TEXT NOT NULL,
+			embedding BLOB,
+			created_at TEXT NOT NULL
+		)`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_positive_examples_signal_id
+			ON daemon_positive_examples(signal_id) WHERE signal_id > 0`,
 	}
 	for _, s := range stmts {
 		if _, err := c.db.Exec(s); err != nil {
@@ -620,6 +643,120 @@ func (c *Client) ListCorrectionsMissingEmbeddings(limit int) ([]EditorialCorrect
 			return nil, err
 		}
 		out = append(out, ec)
+	}
+	return out, rows.Err()
+}
+
+// UpsertPositiveExample insère ou met à jour un post modèle validé (dédup par signal_id > 0).
+func (c *Client) UpsertPositiveExample(ex PositiveExample) (int64, error) {
+	tax := strings.ToUpper(strings.TrimSpace(ex.Taxonomy))
+	if tax == "" {
+		tax = "FLASH"
+	}
+	headline := strings.TrimSpace(ex.Headline)
+	body := strings.TrimSpace(ex.Body)
+	createdAt := strings.TrimSpace(ex.CreatedAt)
+	if createdAt == "" {
+		createdAt = time.Now().UTC().Format(time.RFC3339)
+	}
+	if ex.SignalID > 0 {
+		var existingID int64
+		err := c.db.QueryRow(`SELECT id FROM daemon_positive_examples WHERE signal_id = ?`, ex.SignalID).Scan(&existingID)
+		if err == nil && existingID > 0 {
+			if len(ex.Embedding) > 0 {
+				_, uErr := c.db.Exec(
+					`UPDATE daemon_positive_examples SET taxonomy = ?, headline = ?, body = ?, embedding = ?, created_at = ? WHERE id = ?`,
+					tax, headline, body, ex.Embedding, createdAt, existingID,
+				)
+				return existingID, uErr
+			}
+			_, uErr := c.db.Exec(
+				`UPDATE daemon_positive_examples SET taxonomy = ?, headline = ?, body = ?, created_at = ? WHERE id = ?`,
+				tax, headline, body, createdAt, existingID,
+			)
+			return existingID, uErr
+		}
+	}
+	res, err := c.db.Exec(
+		`INSERT INTO daemon_positive_examples (signal_id, taxonomy, headline, body, embedding, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?)`,
+		ex.SignalID, tax, headline, body, ex.Embedding, createdAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+// ListPositiveExamples retourne les posts modèles validés (filtrés optionnellement par format).
+func (c *Client) ListPositiveExamples(taxonomy string, limit int) ([]PositiveExample, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+	var (
+		rows *sql.Rows
+		err  error
+	)
+	if t := strings.ToUpper(strings.TrimSpace(taxonomy)); t != "" {
+		rows, err = c.db.Query(
+			`SELECT id, signal_id, taxonomy, headline, body, embedding, created_at
+			 FROM daemon_positive_examples
+			 WHERE UPPER(taxonomy) = ?
+			 ORDER BY id DESC LIMIT ?`, t, limit,
+		)
+	} else {
+		rows, err = c.db.Query(
+			`SELECT id, signal_id, taxonomy, headline, body, embedding, created_at
+			 FROM daemon_positive_examples
+			 ORDER BY id DESC LIMIT ?`, limit,
+		)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []PositiveExample{}
+	for rows.Next() {
+		var ex PositiveExample
+		if err := rows.Scan(&ex.ID, &ex.SignalID, &ex.Taxonomy, &ex.Headline, &ex.Body, &ex.Embedding, &ex.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, ex)
+	}
+	return out, rows.Err()
+}
+
+// UpdatePositiveExampleEmbedding met à jour le vecteur d'un post modèle validé.
+func (c *Client) UpdatePositiveExampleEmbedding(id int64, emb []byte) error {
+	if len(emb) == 0 {
+		return nil
+	}
+	_, err := c.db.Exec(`UPDATE daemon_positive_examples SET embedding = ? WHERE id = ?`, emb, id)
+	return err
+}
+
+// ListPositiveExamplesWithoutEmbedding retourne les posts modèles dont le vecteur manque encore.
+func (c *Client) ListPositiveExamplesWithoutEmbedding(limit int) ([]PositiveExample, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	rows, err := c.db.Query(
+		`SELECT id, signal_id, taxonomy, headline, body, embedding, created_at
+		 FROM daemon_positive_examples
+		 WHERE embedding IS NULL OR length(embedding) = 0
+		 ORDER BY id ASC LIMIT ?`, limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []PositiveExample{}
+	for rows.Next() {
+		var ex PositiveExample
+		if err := rows.Scan(&ex.ID, &ex.SignalID, &ex.Taxonomy, &ex.Headline, &ex.Body, &ex.Embedding, &ex.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, ex)
 	}
 	return out, rows.Err()
 }

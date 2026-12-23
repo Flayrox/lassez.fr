@@ -18,6 +18,7 @@ func TestParseCustomIDAndModalID(t *testing.T) {
 		raw, wantAct, wantID string
 	}{
 		{"img_next:349", "img_next", "349"},
+		{"post_ok:371", "post_ok", "371"},
 		{"note_open:351", "note_open", "351"},
 		{"desk_pub:42", "desk_pub", "42"},
 		{"desk_edit:42", "desk_edit", "42"},
@@ -385,5 +386,56 @@ func TestDeskVideoReplyHelpers(t *testing.T) {
 	_ = json.Unmarshal(sig.FinalDraft, &d)
 	if d["needs_video_from_desk"] != false {
 		t.Fatalf("expected needs_video_from_desk cleared, got %v", d["needs_video_from_desk"])
+	}
+}
+
+func TestHandlePostOkButton(t *testing.T) {
+	dir := t.TempDir()
+	client, err := store.NewLocal(filepath.Join(dir, "test.db"), func() (map[string]any, error) {
+		return map[string]any{}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+
+	draft, _ := json.Marshal(map[string]any{
+		"taxonomie": "FLASH",
+		"headline":  "🗳️ FONCTION PUBLIQUE : LA CGT EN TÊTE",
+		"body":      "🚨 🇫🇷 FLASH | Plus de 2,4 millions de fonctionnaires ont voté.",
+	})
+	id, err := client.InsertChildSignal(&store.Signal{
+		RawData:    []byte(`{"clusterTitle":"Fonction publique"}`),
+		FinalDraft: draft,
+		Tags:       []byte(`[]`),
+		Status:     "PUBLISHED",
+		Taxonomy:   "FLASH",
+		Geo:        "france",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := jsonInt(id)
+	res, err := handleButtonAction(client, "post_ok", sid)
+	if err != nil {
+		t.Fatalf("handleButtonAction post_ok failed: %v", err)
+	}
+	if res.PositiveExampleID <= 0 || !strings.Contains(res.FooterText, "modèle") || !res.KeepButtons {
+		t.Fatalf("unexpected button result: %+v", res)
+	}
+	list, err := client.ListPositiveExamples("FLASH", 10)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("expected 1 saved positive example, got %d (err=%v)", len(list), err)
+	}
+	if list[0].Headline != "🗳️ FONCTION PUBLIQUE : LA CGT EN TÊTE" {
+		t.Fatalf("unexpected headline: %q", list[0].Headline)
+	}
+	// Clicking again should upsert (no duplicate row)
+	if _, err := handleButtonAction(client, "post_ok", sid); err != nil {
+		t.Fatalf("second post_ok failed: %v", err)
+	}
+	list2, _ := client.ListPositiveExamples("FLASH", 10)
+	if len(list2) != 1 {
+		t.Fatalf("expected upsert deduplication, got %d rows", len(list2))
 	}
 }

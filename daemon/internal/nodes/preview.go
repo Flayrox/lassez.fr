@@ -252,11 +252,12 @@ func PreviewSignalDraft(ctx context.Context, client *store.Client, resolver *con
 		memVectors, _ = client.GetMemoryWithEmbeddings(memWindowDays(resolver), 5000)
 	}
 	corrections, _ := client.ListEditorialCorrections(100)
+	posExamples, _ := client.ListPositiveExamples("", 100)
 	hotNotes, _ := client.ListActiveHotContext(6)
 
 	var queryVec []float32
 	queryText := ""
-	if len(memVectors) > 0 || len(corrections) > 0 {
+	if len(memVectors) > 0 || len(corrections) > 0 || len(posExamples) > 0 {
 		queryText = cleanForEmbedding(orTitle(raw.ClusterTitle) + "\n" + truncateRunes(material, 1200))
 		if queryText != "" {
 			embCtx, embCancel := context.WithTimeout(ctx, 12*time.Second)
@@ -301,6 +302,17 @@ func PreviewSignalDraft(ctx context.Context, client *store.Client, resolver *con
 	}
 	if len(corrections) > 0 {
 		deskNotesBlock += FormatCorrectionsBlock(RankTopCorrections(queryVec, queryText, corrections, 2))
+	}
+	if len(posExamples) > 0 {
+		var sameTax []store.PositiveExample
+		for _, ex := range posExamples {
+			if strings.EqualFold(ex.Taxonomy, taxonomy) && ex.SignalID != signalID {
+				sameTax = append(sameTax, ex)
+			}
+		}
+		if topPos := RankTopPositiveExamples(queryVec, queryText, sameTax, 2); len(topPos) > 0 {
+			deskNotesBlock += FormatPositiveExamplesBlock(topPos)
+		}
 	}
 
 	geo := topic.Geo

@@ -172,6 +172,10 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 	if err != nil {
 		log.Printf("[Node 4] ⚠️ Cahier de corrections illisible : %v", err)
 	}
+	posExamples, err := client.ListPositiveExamples("", 100)
+	if err != nil {
+		log.Printf("[Node 4] ⚠️ Posts modèles illisibles : %v", err)
+	}
 	hotNotes, err := client.ListActiveHotContext(6)
 	if err != nil {
 		log.Printf("[Node 4] ⚠️ Notes d'actu chaude illisibles : %v", err)
@@ -288,7 +292,7 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 			memoryBlock := ""
 			var queryVec []float32
 			queryText := ""
-			if len(memVectors) > 0 || len(corrections) > 0 {
+			if len(memVectors) > 0 || len(corrections) > 0 || len(posExamples) > 0 {
 				queryText = cleanForEmbedding(orTitle(raw.ClusterTitle) + "\n" + truncateRunes(material, 1200))
 				if queryText != "" {
 					embCtx, embCancel := context.WithTimeout(context.Background(), 12*time.Second)
@@ -353,6 +357,18 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 			}
 			if len(corrections) > 0 {
 				deskNotesBlock += FormatCorrectionsBlock(RankTopCorrections(queryVec, queryText, corrections, 2))
+			}
+			if len(posExamples) > 0 {
+				curSigID, _ := strconv.ParseInt(string(topic.ID), 10, 64)
+				var sameTax []store.PositiveExample
+				for _, ex := range posExamples {
+					if strings.EqualFold(ex.Taxonomy, taxonomy) && (curSigID <= 0 || ex.SignalID != curSigID) {
+						sameTax = append(sameTax, ex)
+					}
+				}
+				if topPos := RankTopPositiveExamples(queryVec, queryText, sameTax, 2); len(topPos) > 0 {
+					deskNotesBlock += FormatPositiveExamplesBlock(topPos)
+				}
 			}
 
 			userPrompt := buildEditorialUserPrompt(orTitle(raw.ClusterTitle), taxonomy, geo, parentContext, factualContext, deskNotesBlock, template)

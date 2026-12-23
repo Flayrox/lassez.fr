@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -277,7 +278,7 @@ func parseCustomID(raw string) (action, targetID string, ok bool) {
 		return "", "", false
 	}
 	switch parts[0] {
-	case "img_ok", "img_next", "img_drop", "note_open",
+	case "img_ok", "post_ok", "img_next", "img_drop", "note_open",
 		"desk_pub", "desk_edit", "desk_drop", "desk_photo",
 		"token_update_open":
 		return parts[0], parts[1], true
@@ -301,10 +302,12 @@ func parseModalID(raw string) (kind, targetID string, ok bool) {
 }
 
 type buttonResult struct {
-	NewImageURL string
-	RemoveImage bool
-	FooterText  string
-	KeepButtons bool
+	NewImageURL         string
+	RemoveImage         bool
+	FooterText          string
+	KeepButtons         bool
+	PositiveExampleID   int64
+	PositiveExampleText string
 }
 
 // handleButtonAction applique l'action métier en base SQLite (testable sans Gateway).
@@ -348,8 +351,42 @@ func handleButtonAction(client *store.Client, action, signalID string) (buttonRe
 		})
 		return buttonResult{
 			NewImageURL: currentImg,
-			FooterText:  "✅ Visuel validé",
+			FooterText:  "🖼️ Image validée",
 			KeepButtons: true,
+		}, nil
+
+	case "post_ok":
+		body, _ := draftMap["body"].(string)
+		tax, _ := draftMap["taxonomie"].(string)
+		if strings.TrimSpace(tax) == "" {
+			tax = sig.Taxonomy
+		}
+		if strings.TrimSpace(tax) == "" {
+			tax = "FLASH"
+		}
+		if strings.TrimSpace(headline) == "" || strings.TrimSpace(body) == "" {
+			return buttonResult{
+				NewImageURL: currentImg,
+				FooterText:  "Texte vide — impossible d'enregistrer",
+				KeepButtons: true,
+			}, nil
+		}
+		sigIDInt, _ := strconv.ParseInt(strings.TrimSpace(signalID), 10, 64)
+		exID, uErr := client.UpsertPositiveExample(store.PositiveExample{
+			SignalID: sigIDInt,
+			Taxonomy: tax,
+			Headline: headline,
+			Body:     body,
+		})
+		if uErr != nil {
+			return buttonResult{FooterText: "Erreur sauvegarde modèle", KeepButtons: true}, uErr
+		}
+		return buttonResult{
+			NewImageURL:         currentImg,
+			FooterText:          "⭐ Post enregistré comme modèle pour le rédacteur",
+			KeepButtons:         true,
+			PositiveExampleID:   exID,
+			PositiveExampleText: strings.TrimSpace(headline) + "\n" + strings.TrimSpace(body),
 		}, nil
 
 	case "img_next":
@@ -920,6 +957,20 @@ func registerHandlers(dg *discordgo.Session, ctx context.Context, cfg Config, cl
 				Data: data,
 			}); err != nil {
 				log.Printf("[DiscordBot] ⚠️ InteractionRespond: %v", err)
+			}
+			if res.PositiveExampleID > 0 && strings.TrimSpace(res.PositiveExampleText) != "" {
+				exID, exTxt := res.PositiveExampleID, res.PositiveExampleText
+				go func() {
+					keyPool := nodes.GeminiAPIKeyPool(resolver, "editor")
+					if len(keyPool) == 0 {
+						return
+					}
+					embCtx, cancel := context.WithTimeout(ctx, 12*time.Second)
+					defer cancel()
+					if vec, embErr := nodes.ComputeEmbeddingPool(embCtx, keyPool, exTxt); embErr == nil && len(vec) > 0 {
+						_ = client.UpdatePositiveExampleEmbedding(exID, nodes.EncodeFloat32(vec))
+					}
+				}()
 			}
 
 		case discordgo.InteractionModalSubmit:

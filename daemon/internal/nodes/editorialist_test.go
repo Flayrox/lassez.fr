@@ -92,6 +92,7 @@ func TestViolatesAgencyVoice(t *testing.T) {
 		"🚨 🇫🇷 FLASH | Une marche de 800 km arrive dimanche, selon Mediapart.",
 		"🚨 🇫🇷 FLASH | Le scrutin est avancé, selon plusieurs médias dont Le Monde.",
 		"🚨 🇫🇷 FLASH | L'annonce rapportée par Le Monde et Libération change la date.",
+		"🚨 🇫🇷 FLASH | Un communiqué publié le 23 décembre et relayé par L'Humanité annonce un soutien.",
 	}
 	for _, b := range bad {
 		if r := violatesAgencyVoice(b); r == "" {
@@ -106,6 +107,30 @@ func TestViolatesAgencyVoice(t *testing.T) {
 		if r := violatesAgencyVoice(g); r != "" {
 			t.Fatalf("unexpected agency violation %q for clean text %q", r, g)
 		}
+	}
+}
+
+func TestViolatesLengthBudget(t *testing.T) {
+	if got := violatesLengthBudget("FLASH", strings.Repeat("a", 420)); got != "" {
+		t.Fatalf("420-char FLASH should pass: %q", got)
+	}
+	if got := violatesLengthBudget("FLASH", strings.Repeat("a", 500)); got != "" {
+		t.Fatalf("500-char FLASH should pass soft cap: %q", got)
+	}
+	if got := violatesLengthBudget("FLASH", strings.Repeat("a", 580)); got == "" {
+		t.Fatalf("580-char FLASH should be flagged")
+	}
+	if got := violatesLengthBudget("ALERTE", strings.Repeat("a", 740)); got != "" {
+		t.Fatalf("740-char ALERTE should pass: %q", got)
+	}
+	if got := violatesLengthBudget("ALERTE", strings.Repeat("a", 860)); got != "" {
+		t.Fatalf("860-char ALERTE should pass soft cap: %q", got)
+	}
+	if got := violatesLengthBudget("ALERTE", strings.Repeat("a", 950)); got == "" {
+		t.Fatalf("950-char ALERTE should be flagged")
+	}
+	if got := violatesLengthBudget("DECRYPTAGE", strings.Repeat("a", 1500)); got != "" {
+		t.Fatalf("DECRYPTAGE should be untouched: %q", got)
 	}
 }
 

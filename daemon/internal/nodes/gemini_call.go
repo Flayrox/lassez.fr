@@ -569,7 +569,7 @@ func schemaEditorialist() map[string]any {
 		"geo":                   jsonStr("Zone géographique (france / international)"),
 		"tags":                  jsonArr("Mots-clés et thématiques"),
 		"headline":              jsonStr("Titre percutant au style L'Assez"),
-		"body":                  jsonStr("Corps du post L'Assez construit autour de angle_editorial : si FLASH commence OBLIGATOIREMENT par « 🚨 [émojis] FLASH | », si ALERTE commence par « 🔴 ALERTE INFO !\\n\\n[ÉMOJI] SUJET : TITRE MAJUSCULES\\n\\n ». Voix active et mordante. INTERDIT : « Selon X », « D'après X », « , selon X », construction équilibrée AFP (« Si A..., B dénonce... »), tiret long."),
+		"body":                  jsonStr("Corps du post L'Assez construit autour de angle_editorial : si FLASH commence OBLIGATOIREMENT par « 🚨 [émojis] FLASH | » en 220 à 420 caractères max (2-3 phrases courtes, coupe tout détail secondaire) ; si ALERTE commence par « 🔴 ALERTE INFO !\\n\\n[ÉMOJI] SUJET : TITRE MAJUSCULES\\n\\n » en 480 à 750 caractères max (1-2 paragraphes courts). Voix active et mordante. INTERDIT : « Selon X », « D'après X », « , selon X », « relayé par X », construction équilibrée AFP (« Si A..., B dénonce... »), tiret long."),
 		"image_search_queries":  jsonArr("1 à 3 requêtes d'image selon la méthode des Tirs"),
 		"needs_human_review":    map[string]any{"type": "boolean", "description": "true si le sujet est tiède, peu pertinent, ambigu ou risque d'être mal interprété contre la gauche (nécessite validation humaine dans #desk-contexte)"},
 		"review_reason":         jsonStr("Raison courte en 1 phrase si needs_human_review=true, sinon vide"),

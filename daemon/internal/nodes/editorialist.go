@@ -23,7 +23,7 @@ import (
 const (
 	fallbackBaseIdentity    = "Tu es le rédacteur en chef de L'Assez (\"Le Mécanicien\"), média radical de gauche sociale et populaire (LFI, NPA, syndicats, associations).\n\nTA VOIX : engagée, nerveuse, incisive, humaine. Alarmiste quand les faits sont graves ; sarcastique, sèche et sans pitié quand le pouvoir ment ou bricole, ou quand l'extrême droite attaque. JAMAIS de ton AFP neutre, jamais de compte-rendu de greffier équilibré (« réclamé par A malgré les protestations de B »).\n\nCONTRASTE OBLIGATOIRE :\n❌ INTERDIT (AFP) : « Selon Matignon, le gouvernement envisage une réforme des APL malgré les critiques des syndicats. »\n✅ OBLIGATOIRE (L'ASSEZ) : « Matignon s'attaque encore aux APL des plus précaires pendant que les grandes fortunes gardent leurs niches fiscales intactes. »\n\nTES PRINCIPES :\n- Attaque la manœuvre politique, le rapport de force ou le deux poids deux mesures dès la première phrase.\n- Contraste sans pitié : quand la droite ou l'extrême droite attaque une association ou un contre-pouvoir, oppose son casier judiciaire et politique vérifié au bilan historique concret de sa cible.\n- Soutien assumé à notre camp (LFI, gauche sociale, syndicats, associations, marches populaires) : valorise la dignité, la force et la cohérence de leurs actions, refuse toute diabolisation.\n- Cible les ultra-riches, les rentiers, les dividendes géants et l'évasion fiscale, jamais les chercheurs ni les innovateurs français qui bâtissent la souveraineté."
 	fallbackResearchMission = "Appuie-toi sur les articles, la recherche active et la mémoire fournis :\n- Reste concentré sur le même dossier sans mélanger deux affaires.\n- Attaque de front les silences, retards, minimisations ou revirements officiels (Élysée, ministères, préfecture).\n- Confronte tout chiffre officiel (comptage manifestants, bilan, budget) aux syndicats, organisateurs, observateurs et précédents en mémoire.\n- Mobilise les chiffres exacts, noms des mis en cause, condamnations judiciaires et précédents historiques vérifiés par la recherche."
-	fallbackVocabularyRules = "- Zéro tournure d'agence nulle part : JAMAIS de « Selon X, », « D'après X, » ou « , selon X. », ni dans le titre, ni juste après « FLASH | », ni au milieu ou en fin de phrase. Écris en voix active en assumant les faits vérifiés. Un discret (Source) en fin de post uniquement pour une enquête exclusive ou une interview (jamais un compte Twitter @..., jamais pour une info publique reprise partout).\n- Langue populaire et concrète : bannis le jargon économique ou technocratique flou (austérité, rigueur budgétaire, consolidation, cap clair, oligarchie, bourgeoisie, bloc bourgeois, prolétaire, superstructure, dystopie, grand capital, peste brune, camisole libérale). Traduis en effets concrets dans la vie des gens, et précise tout terme institutionnel ou technique vague par 2 ou 3 exemples entre parenthèses (ex : « organisations critiques (hôpitaux, énergie, transports) »).\n- Faits réels, noms et chiffres : n'invente jamais rien, mais cite les montants précis, noms des mis en cause et condamnations vérifiées. Nomme franchement l'extrême droite et l'ultradroite.\n- Rythme et forme : zéro tiret long. Aucune phrase méta interne. Pas de morale finale ni de slogan plaqué en « Quand X, Y ». Arrête-toi net quand le coup est porté.\n- Palestine : dis « colons israéliens », « sionistes » ou « gouvernement de Netanyahu » (jamais « colons juifs »)."
+	fallbackVocabularyRules = "- Zéro tournure d'agence nulle part : JAMAIS de « Selon X, », « D'après X, », « , selon X. » ni « relayé par X », ni dans le titre, ni juste après « FLASH | », ni au milieu ou en fin de phrase. Écris en voix active en assumant les faits vérifiés. Un discret (Source) en fin de post uniquement pour une enquête exclusive ou une interview (jamais un compte Twitter @..., jamais pour une info publique reprise partout).\n- Densité maximale : coupe impitoyablement les détails secondaires (listes exhaustives de scores, sous-chronologies). Garde le fait central, l'angle politique et 1 à 2 chiffres ou noms qui frappent. L'essentiel doit cogner dès les 260 premiers caractères.\n- Langue populaire et concrète : bannis le jargon économique ou technocratique flou (austérité, rigueur budgétaire, consolidation, cap clair, oligarchie, bourgeoisie, bloc bourgeois, prolétaire, superstructure, dystopie, grand capital, peste brune, camisole libérale). Traduis en effets concrets dans la vie des gens, et précise tout terme institutionnel ou technique vague par 2 ou 3 exemples entre parenthèses (ex : « organisations critiques (hôpitaux, énergie, transports) »).\n- Faits réels, noms et chiffres : n'invente jamais rien, mais cite les montants précis, noms des mis en cause et condamnations vérifiées. Nomme franchement l'extrême droite et l'ultradroite.\n- Rythme et forme : zéro tiret long. Aucune phrase méta interne. Pas de morale finale ni de slogan plaqué en « Quand X, Y ». Arrête-toi net quand le coup est porté.\n- Palestine : dis « colons israéliens », « sionistes » ou « gouvernement de Netanyahu » (jamais « colons juifs »)."
 	fallbackImageRules      = `=== RÈGLE DES IMAGES (CONTEXTE + ASYMÉTRIE + MÉTHODE DES TIRS) ===
 Adapte image_search_queries (1 à 3 requêtes) au contexte exact et au camp :
 - Allié (Mélenchon, Bompard, Panot, Guetté, LFI, syndicats) : scène réelle du meeting / salle pleine / portrait souriant et digne. Jamais de photo hors-contexte (rando, vacances).
@@ -453,9 +453,19 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 				log.Printf("[Node 4] ❌ JSON invalide pour %s: %v", topic.ID, err)
 				return
 			}
-			if reason := violatesAgencyVoice(draft.Body); reason != "" {
-				log.Printf("[Node 4] ⚠️ Tournure d'agence détectée sur %s (%s) — 1 réécriture immédiate (%s).", topic.ID, reason, usedSlot.Model)
-				retryPrompt := userPrompt + "\n\nCORRECTION IMMÉDIATE REQUISE : ton brouillon précédent contenait une tournure d'agence interdite (" + reason + "). Réécris d'abord un angle_editorial franchement offensif et partisan (jamais un résumé neutre), puis réécris le post en voix active sans aucun « selon », « d'après » ni « rapporté par », sans équilibrer façon AFP (« Tandis que A…, B dénonce… »), et avec le préfixe exact du format."
+			agencyReason := violatesAgencyVoice(draft.Body)
+			lenReason := violatesLengthBudget(taxonomy, draft.Body)
+			if agencyReason != "" || lenReason != "" {
+				reasons := make([]string, 0, 2)
+				if agencyReason != "" {
+					reasons = append(reasons, agencyReason)
+				}
+				if lenReason != "" {
+					reasons = append(reasons, lenReason)
+				}
+				joined := strings.Join(reasons, " ; ")
+				log.Printf("[Node 4] ⚠️ Garde-fou déclenché sur %s (%s) — 1 réécriture immédiate (%s).", topic.ID, joined, usedSlot.Model)
+				retryPrompt := buildRewritePrompt(userPrompt, agencyReason, lenReason)
 				fixSlot := usedSlot
 				globalQuota.limiterForKey(fixSlot.Key.Index, fixSlot.Model).Wait()
 				fixCtx, fixCancel := context.WithTimeout(context.Background(), 180*time.Second)
@@ -481,18 +491,16 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 					var fixed draftResult
 					if uErr := json.Unmarshal([]byte(stripMarkdownFences(fixText)), &fixed); uErr != nil {
 						log.Printf("[Node 4] ⚠️ Réécriture %s JSON invalide : %v", topic.ID, uErr)
-					} else if strings.TrimSpace(fixed.Headline) != "" && strings.TrimSpace(fixed.Body) != "" {
+					} else if shouldAcceptRewrite(draft, fixed, agencyReason, lenReason) {
 						draft = fixed
-						if rem := violatesAgencyVoice(draft.Body); rem != "" {
-							log.Printf("[Node 4] ⚠️ Tournure persistante après réécriture sur %s (%s).", topic.ID, rem)
-						} else {
-							log.Printf("[Node 4] ✅ Réécriture %s propre (tournure d'agence éliminée).", topic.ID)
-						}
+						log.Printf("[Node 4] ✅ Réécriture %s retenue (%d car., agence=%q).", topic.ID, len([]rune(strings.TrimSpace(draft.Body))), violatesAgencyVoice(draft.Body))
+					} else {
+						log.Printf("[Node 4] ⚠️ Réécriture %s écartée (pas d'amélioration nette : %d car. -> %d car.).", topic.ID, len([]rune(strings.TrimSpace(draft.Body))), len([]rune(strings.TrimSpace(fixed.Body))))
 					}
 				}
 			}
 			if strings.TrimSpace(draft.AngleEditorial) != "" {
-				log.Printf("[Node 4] 💡 Angle %s : %s", topic.ID, truncateRunes(strings.TrimSpace(draft.AngleEditorial), 200))
+				log.Printf("[Node 4] 💡 Angle %s (%d car.) : %s", topic.ID, len([]rune(strings.TrimSpace(draft.Body))), truncateRunes(strings.TrimSpace(draft.AngleEditorial), 200))
 			}
 
 			// Hygiène déterministe légère uniquement (pas de boucle de réécriture par un modèle plus faible).
@@ -732,9 +740,9 @@ func buildFormatEnforcementHint(taxonomy string, template *store.TaxonomyTemplat
 	tax := strings.ToUpper(strings.TrimSpace(taxonomy))
 	switch tax {
 	case "FLASH":
-		return "FORMAT FLASH : 2 à 4 lignes serrées et tranchantes commençant par « 🚨 [émojis] FLASH | » (voix active, angle politique net, zéro « Selon X »)."
+		return "FORMAT FLASH : 220 à 420 caractères max (2 à 3 phrases courtes) commençant par « 🚨 [émojis] FLASH | ». Garde 1 angle + 1 à 2 chiffres/noms chocs, coupe le secondaire, zéro « Selon X »."
 	case "ALERTE":
-		return "FORMAT ALERTE : « 🔴 ALERTE INFO !\\n\\n[ÉMOJI] SUJET : TITRE EN MAJUSCULES\\n\\n[3 à 6 lignes nerveuses avec sauts de ligne clairs] »."
+		return "FORMAT ALERTE : 480 à 750 caractères max (« 🔴 ALERTE INFO !\\n\\n[ÉMOJI] SUJET : TITRE EN MAJUSCULES\\n\\n[1 à 2 paragraphes courts et nerveux] »)."
 	default:
 		if template != nil && strings.TrimSpace(template.DisplayName) != "" {
 			return fmt.Sprintf("FORMAT %s : suis le style défini pour cette catégorie.", template.DisplayName)
@@ -753,11 +761,62 @@ var (
 	}{
 		{"ouverture Selon/D'après", regexp.MustCompile(`(?i)(?:^|\|\s*)(?:selon|d['’]après)\s+`)},
 		{", selon/d'après", regexp.MustCompile(`(?i),\s*(?:selon|d['’]après)\s+`)},
-		{"mention selon média/pouvoir", regexp.MustCompile(`(?i)\bselon\s+(?:plusieurs\s+médias|le\s+monde|libération|mediapart|le\s+figaro|le\s+parisien|l['’]humanité|franceinfo|la\s+croix|l['’]élysée|matignon|rtl|bfm|tf1|afp)\b`)},
-		{"mention d'après média/pouvoir", regexp.MustCompile(`(?i)\bd['’]après\s+(?:le\s+monde|libération|mediapart|le\s+figaro|le\s+parisien|l['’]humanité|franceinfo|la\s+croix|l['’]élysée|matignon|rtl|bfm|tf1|afp)\b`)},
-		{"mention rapporté par média", regexp.MustCompile(`(?i)\brapporté(?:e|s|es)?\s+par\s+(?:plusieurs\s+médias|le\s+monde|libération|mediapart|le\s+figaro|le\s+parisien|l['’]humanité|franceinfo|la\s+croix|rtl|bfm|tf1|afp)\b`)},
+		{"mention selon média/pouvoir", regexp.MustCompile(`(?i)\bselon\s+(?:plusieurs\s+médias|le\s+monde|libération|mediapart|le\s+figaro|le\s+parisien|l['’]humanité|franceinfo|la\s+croix|l['’]élysée|matignon|rtl|bfm|tf1|afp)(?:[\s,.;:!?)]|$)`)},
+		{"mention d'après média/pouvoir", regexp.MustCompile(`(?i)\bd['’]après\s+(?:le\s+monde|libération|mediapart|le\s+figaro|le\s+parisien|l['’]humanité|franceinfo|la\s+croix|l['’]élysée|matignon|rtl|bfm|tf1|afp)(?:[\s,.;:!?)]|$)`)},
+		{"mention rapporté par média", regexp.MustCompile(`(?i)\brapporté(?:e|s|es)?\s+par\s+(?:plusieurs\s+médias|le\s+monde|libération|mediapart|le\s+figaro|le\s+parisien|l['’]humanité|franceinfo|la\s+croix|rtl|bfm|tf1|afp)(?:[\s,.;:!?)]|$)`)},
+		{"mention relayé par média", regexp.MustCompile(`(?i)\brelayé(?:e|s|es)?\s+par\s+(?:plusieurs\s+médias|le\s+monde|libération|mediapart|le\s+figaro|le\s+parisien|l['’]humanité|franceinfo|la\s+croix|rtl|bfm|tf1|afp)(?:[\s,.;:!?)]|$)`)},
 	}
 )
+
+const (
+	flashSoftMaxChars  = 520
+	alerteSoftMaxChars = 880
+)
+
+// violatesLengthBudget signale un FLASH ou une ALERTE nettement trop long(ue)
+// pour les réseaux sociaux (avec une marge au-dessus des cibles prompt 420 / 750).
+func violatesLengthBudget(taxonomy, body string) string {
+	n := len([]rune(strings.TrimSpace(body)))
+	switch strings.ToUpper(strings.TrimSpace(taxonomy)) {
+	case "FLASH":
+		if n > flashSoftMaxChars {
+			return fmt.Sprintf("FLASH trop long (%d caractères, max conseillé 420)", n)
+		}
+	case "ALERTE":
+		if n > alerteSoftMaxChars {
+			return fmt.Sprintf("ALERTE trop longue (%d caractères, max conseillé 750)", n)
+		}
+	}
+	return ""
+}
+
+func buildRewritePrompt(userPrompt, agencyReason, lenReason string) string {
+	parts := make([]string, 0, 2)
+	if agencyReason != "" {
+		parts = append(parts, "tournure d'agence interdite ("+agencyReason+") : réécris d'abord un angle_editorial franchement offensif et partisan, puis rédige en voix active sans aucun « selon », « d'après », « rapporté par » ni « relayé par », sans équilibrer façon AFP")
+	}
+	if lenReason != "" {
+		parts = append(parts, "texte trop long ("+lenReason+") : coupe tout détail secondaire et resserre en 250-420 caractères max pour un FLASH (500-740 pour une ALERTE) en gardant le fait choc, l'angle politique et 1-2 chiffres/noms clés")
+	}
+	return userPrompt + "\n\nCORRECTION IMMÉDIATE REQUISE : " + strings.Join(parts, " ; ") + ". Respecte aussi le préfixe exact du format."
+}
+
+func shouldAcceptRewrite(orig, fixed draftResult, agencyReason, lenReason string) bool {
+	if strings.TrimSpace(fixed.Headline) == "" || strings.TrimSpace(fixed.Body) == "" {
+		return false
+	}
+	origLen := len([]rune(strings.TrimSpace(orig.Body)))
+	fixedLen := len([]rune(strings.TrimSpace(fixed.Body)))
+	fixedAgency := violatesAgencyVoice(fixed.Body)
+
+	if agencyReason == "" && lenReason != "" {
+		return fixedLen < origLen && fixedAgency == ""
+	}
+	if agencyReason != "" {
+		return fixedAgency == "" || fixedLen < origLen
+	}
+	return true
+}
 
 // violatesAgencyVoice détecte les tournures d'agence AFP interdites dans le corps.
 func violatesAgencyVoice(body string) string {

@@ -379,9 +379,18 @@ func PreviewSignalDraft(ctx context.Context, client *store.Client, resolver *con
 		res.Error = fmt.Sprintf("JSON invalide : %v", uErr)
 		return res
 	}
-	if reason := violatesAgencyVoice(draft.Body); reason != "" {
-		log.Printf("[Preview] ⚠️ Tournure d'agence détectée sur #%d (%s) — 1 réécriture immédiate (%s).", signalID, reason, usedSlot.Model)
-		retryPrompt := userPrompt + "\n\nCORRECTION IMMÉDIATE REQUISE : ton brouillon précédent contenait une tournure d'agence interdite (" + reason + "). Réécris d'abord un angle_editorial franchement offensif et partisan (jamais un résumé neutre), puis réécris le post en voix active sans aucun « selon », « d'après » ni « rapporté par », sans équilibrer façon AFP (« Tandis que A…, B dénonce… »), et avec le préfixe exact du format."
+	agencyReason := violatesAgencyVoice(draft.Body)
+	lenReason := violatesLengthBudget(taxonomy, draft.Body)
+	if agencyReason != "" || lenReason != "" {
+		reasons := make([]string, 0, 2)
+		if agencyReason != "" {
+			reasons = append(reasons, agencyReason)
+		}
+		if lenReason != "" {
+			reasons = append(reasons, lenReason)
+		}
+		log.Printf("[Preview] ⚠️ Garde-fou déclenché sur #%d (%s) — 1 réécriture immédiate (%s).", signalID, strings.Join(reasons, " ; "), usedSlot.Model)
+		retryPrompt := buildRewritePrompt(userPrompt, agencyReason, lenReason)
 		globalQuota.limiterForKey(usedSlot.Key.Index, usedSlot.Model).Wait()
 		fixCtx, fixCancel := context.WithTimeout(ctx, 180*time.Second)
 		fixText, fixErr := callGemini(fixCtx, geminiParams{
@@ -406,18 +415,16 @@ func PreviewSignalDraft(ctx context.Context, client *store.Client, resolver *con
 			var fixed draftResult
 			if uErr := json.Unmarshal([]byte(stripMarkdownFences(fixText)), &fixed); uErr != nil {
 				log.Printf("[Preview] ⚠️ Réécriture #%d JSON invalide : %v", signalID, uErr)
-			} else if strings.TrimSpace(fixed.Headline) != "" && strings.TrimSpace(fixed.Body) != "" {
+			} else if shouldAcceptRewrite(draft, fixed, agencyReason, lenReason) {
 				draft = fixed
-				if rem := violatesAgencyVoice(draft.Body); rem != "" {
-					log.Printf("[Preview] ⚠️ Tournure persistante après réécriture sur #%d (%s).", signalID, rem)
-				} else {
-					log.Printf("[Preview] ✅ Réécriture #%d propre (tournure d'agence éliminée).", signalID)
-				}
+				log.Printf("[Preview] ✅ Réécriture #%d retenue (%d car., agence=%q).", signalID, len([]rune(strings.TrimSpace(draft.Body))), violatesAgencyVoice(draft.Body))
+			} else {
+				log.Printf("[Preview] ⚠️ Réécriture #%d écartée (%d car. -> %d car.).", signalID, len([]rune(strings.TrimSpace(draft.Body))), len([]rune(strings.TrimSpace(fixed.Body))))
 			}
 		}
 	}
 	if strings.TrimSpace(draft.AngleEditorial) != "" {
-		log.Printf("[Preview] 💡 Angle #%d : %s", signalID, truncateRunes(strings.TrimSpace(draft.AngleEditorial), 200))
+		log.Printf("[Preview] 💡 Angle #%d (%d car.) : %s", signalID, len([]rune(strings.TrimSpace(draft.Body))), truncateRunes(strings.TrimSpace(draft.AngleEditorial), 200))
 	}
 	res.Headline = stripTrailingSelonOutlet(sanitizeAITics(draft.Headline))
 	res.Body = normalizeDraftLayout(taxonomy, ensureFormatPrefix(taxonomy, geo, sanitizeAITics(draft.Body)))

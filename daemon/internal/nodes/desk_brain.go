@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,11 +26,13 @@ type DeskActorUpdate struct {
 }
 
 type DeskInformalLead struct {
-	Title       string `json:"title"`
-	SearchQuery string `json:"search_query"`
-	Taxonomy    string `json:"taxonomy"`
-	Geo         string `json:"geo"`
-	Rationale   string `json:"rationale"`
+	Title            string `json:"title"`
+	SearchQuery      string `json:"search_query"`
+	Taxonomy         string `json:"taxonomy"`
+	Geo              string `json:"geo"`
+	Rationale        string `json:"rationale"`
+	IsNewDevelopment bool   `json:"is_new_development"`
+	NewFact          string `json:"new_fact"`
 }
 
 // DeskBrainReport synthétise un cycle réflexif complet du Cerveau de Desk.
@@ -113,11 +116,13 @@ func schemaDeskBrain() map[string]any {
 				"items": map[string]any{
 					"type": "OBJECT",
 					"properties": map[string]any{
-						"title":        map[string]any{"type": "STRING"},
-						"search_query": map[string]any{"type": "STRING"},
-						"taxonomy":     map[string]any{"type": "STRING", "enum": []string{"FLASH", "ALERTE"}},
-						"geo":          map[string]any{"type": "STRING", "enum": []string{"france", "international"}},
-						"rationale":    map[string]any{"type": "STRING"},
+						"title":              map[string]any{"type": "STRING"},
+						"search_query":       map[string]any{"type": "STRING"},
+						"taxonomy":           map[string]any{"type": "STRING", "enum": []string{"FLASH", "ALERTE"}},
+						"geo":                map[string]any{"type": "STRING", "enum": []string{"france", "international"}},
+						"rationale":          map[string]any{"type": "STRING"},
+						"is_new_development": map[string]any{"type": "BOOLEAN", "description": "true UNIQUEMENT si le sujet figure déjà dans DERNIERS SIGNAUX mais apporte un fait nouveau concret (nouvelle décision, condamnation, chiffre, démission, réaction majeure)."},
+						"new_fact":           map[string]any{"type": "STRING", "description": "1 phrase résumant le fait nouveau si is_new_development=true, sinon vide."},
 					},
 					"required": []string{"title", "search_query", "taxonomy", "geo", "rationale"},
 				},
@@ -168,8 +173,10 @@ func RunDeskBrain(ctx context.Context, client *store.Client, resolver *config.Re
 	}
 
 	// ── Temps 2 : réflexion panoramique méta sur les signaux + radar humain ──
-	signals, _ := client.ListSignals("", "", "", 35)
-	personaItems, _ := client.ListPersonaMemory(30)
+	now := time.Now().UTC()
+	signals, _ := client.ListSignals("", "", "", 80)
+	personaItemsRaw, _ := client.ListPersonaMemory(50)
+	personaItems := filterRecentRadarItems(personaItemsRaw, now)
 	actors, _ := client.ListActors(30)
 	existingNotes, _ := client.ListActiveEditorialNotes(5)
 	hotNotes, _ := client.ListActiveHotContext(6)
@@ -177,10 +184,15 @@ func RunDeskBrain(ctx context.Context, client *store.Client, resolver *config.Re
 
 	var sb strings.Builder
 	sb.WriteString("=== DERNIERS SIGNAUX & SUJETS DU DESK ===\n")
+	shownSigs := 0
 	for _, s := range signals {
+		if shownSigs >= 45 {
+			break
+		}
 		title := strings.TrimSpace(s.SourceTitle)
 		if title != "" {
-			sb.WriteString(fmt.Sprintf("- [%s | %s] %s\n", s.Status, s.TypeOuverture, truncateRunes(title, 150)))
+			sb.WriteString(fmt.Sprintf("- [#%d | %s | %s] %s\n", s.ID, s.Status, s.TypeOuverture, truncateRunes(title, 150)))
+			shownSigs++
 		}
 	}
 	if len(actors) > 0 {
@@ -190,9 +202,17 @@ func RunDeskBrain(ctx context.Context, client *store.Client, resolver *config.Re
 		}
 	}
 	if len(personaItems) > 0 {
-		sb.WriteString("\n=== RADAR HUMAIN (@xnaowb & COMPTES SUIVIS : tweets, citations, scènes visuelles) ===\n")
+		sb.WriteString("\n=== RADAR HUMAIN (< 48h : @xnaowb & COMPTES SUIVIS : tweets, citations, scènes visuelles) ===\n")
 		for _, p := range personaItems {
-			line := fmt.Sprintf("- [%s | @%s] %s", p.Kind, p.Author, truncateRunes(p.Content, 260))
+			ts := strings.TrimSpace(p.PublishedAt)
+			if ts == "" {
+				ts = strings.TrimSpace(p.CreatedAt)
+			}
+			dayTag := dateOnly(ts)
+			if dayTag == "" {
+				dayTag = "récent"
+			}
+			line := fmt.Sprintf("- [%s | %s | @%s] %s", dayTag, p.Kind, p.Author, truncateRunes(p.Content, 260))
 			if qt := strings.TrimSpace(p.QuotedText); qt != "" {
 				line += " | CITÉ : " + truncateRunes(qt, 240)
 			}
@@ -232,7 +252,7 @@ func RunDeskBrain(ctx context.Context, client *store.Client, resolver *config.Re
 			"2. Propose 0 à 2 nouvelles tâches de veille concrètes (avec une requête courte exploitable sur Bing News) pour suivre l'évolution d'un dossier clé ou vérifier une hypothèse.\n"+
 			"3. Si le RADAR HUMAIN contient au moins 5 éléments (%d actuellement), mets à jour persona_profile_update en 3-4 phrases sèches résumant sa ligne, ses obsessions et son ton ; sinon laisse vide.\n"+
 			"4. Dans actor_updates, ajoute ou mets à jour (0 à 3) les comptes @handle politiques, militants, journalistes ou médias nouveaux/importants repérés dans les tweets cités ou le radar.\n"+
-			"5. Dans informal_leads, propose 0 ou 1 sujet MAXIMUM UNIQUEMENT s'il s'agit d'un buzz majeur de vraie politique, de luttes sociales, de violences d'État ou de géopolitique (absent de DERNIERS SIGNAUX). EXCLUSIONS STRICTES : aucun drama TikTok ou d'influenceurs, aucun people, aucun fait divers isolé. Dans rationale, écris UNIQUEMENT des faits politiques bruts et concrets (qui dit/fait quoi et quel est l'enjeu) : JAMAIS de jargon interne ni de commentaire méta (« relayé par @... », « dans le radar humain », « reste éclipsé dans les signaux publiés »).\n"+
+			"5. Dans informal_leads, propose 0 ou 1 sujet MAXIMUM UNIQUEMENT s'il s'agit d'un buzz majeur de vraie politique, de luttes sociales, de violences d'État ou de géopolitique. NE RE-PROPOSE JAMAIS un sujet déjà présent dans DERNIERS SIGNAUX sauf s'il y a un FAIT NOUVEAU concret (décision de justice, démission, nouveau chiffre, réaction officielle) : dans ce cas mets is_new_development=true et remplis new_fact en 1 phrase. EXCLUSIONS STRICTES : aucun drama TikTok ou d'influenceurs, aucun people, aucun fait divers isolé. Dans rationale, écris UNIQUEMENT des faits politiques bruts et concrets (qui dit/fait quoi et quel est l'enjeu) : JAMAIS de jargon interne ni de commentaire méta (« relayé par @... », « dans le radar humain », « reste éclipsé dans les signaux publiés »).\n"+
 			"6. Dans desk_question, pose 0 ou 1 question courte au rédacteur en chef UNIQUEMENT si un contexte précis manque (chiffre douteux de l'Intérieur, sujet chaud du radar à confirmer, angle à trancher) ; sinon laisse vide.",
 		sb.String(), personaCount,
 	)
@@ -289,39 +309,65 @@ func RunDeskBrain(ctx context.Context, client *store.Client, resolver *config.Re
 	if len(report.InformalLeads) > 0 {
 		lead := report.InformalLeads[0]
 		if strings.TrimSpace(lead.Title) != "" && strings.TrimSpace(lead.SearchQuery) != "" {
-			foreignCount, foreignSamples := FetchGDELTInternationalBuzz(ctx, lead.SearchQuery)
-			buzzNote := sanitizeDeskRationale(lead.Rationale)
-			if pressBlock := fetchAndFormatBingNewsWithClient(ctx, httpClient, bingNewsRSSBase, []string{lead.SearchQuery}); strings.TrimSpace(pressBlock) != "" {
-				buzzNote += "\n\n" + truncateRunes(strings.TrimSpace(pressBlock), 2200)
-			} else if gBlock := fetchAndFormatGoogleNewsWithClient(ctx, httpClient, googleNewsRSSBase, []string{lead.SearchQuery}); strings.TrimSpace(gBlock) != "" {
-				buzzNote += "\n\n" + truncateRunes(strings.TrimSpace(gBlock), 2200)
-			}
-			if foreignCount >= 2 {
-				buzzNote += fmt.Sprintf("\n[BUZZ INTERNATIONAL GDELT : repris par %d médias étrangers : %s]", foreignCount, strings.Join(foreignSamples, " | "))
-			}
-			tax := normalizeDeskLeadTaxonomy(lead.Taxonomy)
-			geo := normalizeDeskLeadGeo(lead.Geo)
-			srcName := extractDeskLeadSource(lead.Title, lead.Rationale)
-			rawJSON, _ := json.Marshal(map[string]any{
-				"clusterTitle": lead.Title,
-				"articles": []map[string]any{
-					{
-						"title":       lead.Title,
-						"source_name": srcName,
-						"trust_score": 7,
-						"content":     buzzNote,
+			matchedID, matchedTitle, matched := matchRecentSignal(lead, signals, now)
+			if matched && (!lead.IsNewDevelopment || strings.TrimSpace(lead.NewFact) == "") {
+				log.Printf("[DeskBrain] ⏭️ Sujet informel ignoré (déjà couvert par #%d « %s » sans fait nouveau) : %s", matchedID, truncateRunes(matchedTitle, 80), lead.Title)
+			} else {
+				foreignCount, foreignSamples := FetchGDELTInternationalBuzz(ctx, lead.SearchQuery)
+				buzzNote := sanitizeDeskRationale(lead.Rationale)
+				if matched {
+					buzzNote = "FAIT NOUVEAU / ÉVOLUTION : " + strings.TrimSpace(lead.NewFact) + "\n\n" + buzzNote
+				}
+				if pressBlock := fetchAndFormatBingNewsWithClient(ctx, httpClient, bingNewsRSSBase, []string{lead.SearchQuery}); strings.TrimSpace(pressBlock) != "" {
+					buzzNote += "\n\n" + truncateRunes(strings.TrimSpace(pressBlock), 2200)
+				} else if gBlock := fetchAndFormatGoogleNewsWithClient(ctx, httpClient, googleNewsRSSBase, []string{lead.SearchQuery}); strings.TrimSpace(gBlock) != "" {
+					buzzNote += "\n\n" + truncateRunes(strings.TrimSpace(gBlock), 2200)
+				}
+				if foreignCount >= 2 {
+					buzzNote += fmt.Sprintf("\n[BUZZ INTERNATIONAL GDELT : repris par %d médias étrangers : %s]", foreignCount, strings.Join(foreignSamples, " | "))
+				}
+				tax := normalizeDeskLeadTaxonomy(lead.Taxonomy)
+				geo := normalizeDeskLeadGeo(lead.Geo)
+				srcName := extractDeskLeadSource(lead.Title, lead.Rationale)
+				rawJSON, _ := json.Marshal(map[string]any{
+					"clusterTitle": lead.Title,
+					"articles": []map[string]any{
+						{
+							"title":       lead.Title,
+							"source_name": srcName,
+							"trust_score": 7,
+							"content":     buzzNote,
+						},
 					},
-				},
-			})
-			_ = client.InsertRawSignal(&store.Signal{
-				RawData:     rawJSON,
-				Tags:        json.RawMessage("[\"radar\",\"viral\"]"),
-				Status:      "RESEARCHED",
-				Taxonomy:    tax,
-				Geo:         geo,
-				TriageScore: 72,
-			})
-			log.Printf("[DeskBrain] 🔥 Sujet informel promu en RESEARCHED : %s (médias étrangers GDELT: %d)", lead.Title, foreignCount)
+				})
+				if matched {
+					pid := matchedID
+					childID, cErr := client.InsertChildSignal(&store.Signal{
+						RawData:        rawJSON,
+						Tags:           json.RawMessage("[\"radar\",\"viral\",\"update\"]"),
+						Status:         "RESEARCHED",
+						Taxonomy:       tax,
+						Geo:            geo,
+						TriageScore:    72,
+						ParentSignalID: &pid,
+						IsUpdate:       true,
+					})
+					if cErr == nil && childID > 0 {
+						_ = client.UpdateSignal(store.ID(strconv.FormatInt(childID, 10)), map[string]any{"is_update": true})
+						log.Printf("[DeskBrain] 🔄 Évolution promue en MISE À JOUR du signal #%d (#%d) : %s", matchedID, childID, lead.Title)
+					}
+				} else {
+					_ = client.InsertRawSignal(&store.Signal{
+						RawData:     rawJSON,
+						Tags:        json.RawMessage("[\"radar\",\"viral\"]"),
+						Status:      "RESEARCHED",
+						Taxonomy:    tax,
+						Geo:         geo,
+						TriageScore: 72,
+					})
+					log.Printf("[DeskBrain] 🔥 Sujet informel promu en RESEARCHED : %s (médias étrangers GDELT: %d)", lead.Title, foreignCount)
+				}
+			}
 		}
 	}
 	for _, au := range report.ActorUpdates {
@@ -416,6 +462,75 @@ func parseDeskBrainOutput(raw string) (*DeskBrainReport, error) {
 	r.PersonaProfileUpdate = sanitizeAITics(strings.TrimSpace(r.PersonaProfileUpdate))
 	r.DeskQuestion = sanitizeAITics(strings.TrimSpace(r.DeskQuestion))
 	return &r, nil
+}
+
+func parseFlexTimestamp(raw string) (time.Time, bool) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return time.Time{}, false
+	}
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02T15:04:05", "2006-01-02 15:04:05"} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t.UTC(), true
+		}
+	}
+	return time.Time{}, false
+}
+
+// filterRecentRadarItems exclut les logs internes Discord (discord_bot) et les posts radar de plus de 48h.
+func filterRecentRadarItems(items []store.PersonaMemoryEntry, now time.Time) []store.PersonaMemoryEntry {
+	cutoff := now.Add(-48 * time.Hour)
+	out := make([]store.PersonaMemoryEntry, 0, len(items))
+	for _, it := range items {
+		if strings.EqualFold(strings.TrimSpace(it.Source), "discord_bot") {
+			continue
+		}
+		tsRaw := strings.TrimSpace(it.PublishedAt)
+		if tsRaw == "" {
+			tsRaw = strings.TrimSpace(it.CreatedAt)
+		}
+		if t, ok := parseFlexTimestamp(tsRaw); ok && t.Before(cutoff) {
+			continue
+		}
+		out = append(out, it)
+	}
+	return out
+}
+
+// matchRecentSignal détecte si un sujet informel recoupé correspond déjà à un signal
+// actif des 7 derniers jours (en ignorant REJECTED/ARCHIVED).
+func matchRecentSignal(lead DeskInformalLead, recent []store.StudioSignal, now time.Time) (int64, string, bool) {
+	probe := strings.TrimSpace(lead.Title + " " + lead.SearchQuery)
+	if probe == "" {
+		return 0, "", false
+	}
+	cutoff := now.Add(-7 * 24 * time.Hour)
+	bestSim := 0.0
+	var bestID int64
+	bestTitle := ""
+	for _, s := range recent {
+		st := strings.ToUpper(strings.TrimSpace(s.Status))
+		if st == "REJECTED" || st == "ARCHIVED" {
+			continue
+		}
+		if t, ok := parseFlexTimestamp(s.CreatedAt); ok && t.Before(cutoff) {
+			continue
+		}
+		cand := strings.TrimSpace(s.SourceTitle)
+		if cand == "" {
+			continue
+		}
+		sim := TokenSimilarity(probe, cand)
+		if sim >= 0.28 && sim > bestSim {
+			bestSim = sim
+			bestID = s.ID
+			bestTitle = cand
+		}
+	}
+	if bestID > 0 {
+		return bestID, bestTitle, true
+	}
+	return 0, "", false
 }
 
 var deskHandleRe = regexp.MustCompile(`@[A-Za-z0-9_]{2,32}`)

@@ -686,7 +686,7 @@ func formatWebSearchBlock(items []webSearchItem) string {
 	writeGroup("Faits et réactions :", actu)
 	writeGroup("Antécédents liés :", prev)
 	if primarySource != "" {
-		sb.WriteString("\nSource principale (1 seule mention discrète en fin de paragraphe si utile) : " + primarySource + "\n")
+		sb.WriteString("\nSource exclusive éventuelle (UNIQUEMENT en parenthèse finale « (Nom) » si enquête exclusive, JAMAIS dans la phrase ni dans le titre) : " + primarySource + "\n")
 	}
 	return sb.String()
 }

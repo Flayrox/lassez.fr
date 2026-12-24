@@ -80,7 +80,7 @@ func PreviewArticleDraft(ctx context.Context, resolver *config.Resolver, article
 
 	var text string
 	var err error
-	for _, pref := range []string{"gemini-4-hydrogen", "gemini-helium", "gemini-3.8-flash"} {
+	for _, pref := range []string{"gemini-helium", "gemini-4-hydrogen", "gemini-3.8-flash"} {
 		k, m, ok := ReserveSlot(keyPool, pref)
 		if !ok {
 			continue
@@ -332,13 +332,12 @@ func PreviewSignalDraft(ctx context.Context, client *store.Client, resolver *con
 		thinkingLevel = strings.TrimSpace(v)
 	}
 
-	prefModel := "gemini-4-hydrogen"
+	prefModel := "gemini-helium"
 	if m := modelForFormat(resolver, taxonomy); m != "" {
 		prefModel = m
 	}
 
 	var text string
-	var usedSlot quotaSlot
 	var callErr error
 	maxAttempts := len(keyPool)*len(editorialPoolOrder) + 1
 	if maxAttempts < 1 {
@@ -370,7 +369,6 @@ func PreviewSignalDraft(ctx context.Context, client *store.Client, resolver *con
 		cancel()
 		if callErr == nil && strings.TrimSpace(text) != "" {
 			res.ModelUsed = slot.Model
-			usedSlot = slot
 			break
 		}
 		if callErr == nil {
@@ -405,38 +403,60 @@ func PreviewSignalDraft(ctx context.Context, client *store.Client, resolver *con
 		if jargonReason != "" {
 			reasons = append(reasons, jargonReason)
 		}
-		log.Printf("[Preview] ⚠️ Garde-fou déclenché sur #%d (%s) — 1 réécriture immédiate (%s).", signalID, strings.Join(reasons, " ; "), usedSlot.Model)
+		log.Printf("[Preview] ⚠️ Garde-fou déclenché sur #%d (%s) — réécriture multi-clés (max 2 essais).", signalID, strings.Join(reasons, " ; "))
 		retryPrompt := buildRewritePrompt(userPrompt, agencyReason, lenReason, jargonReason)
-		globalQuota.limiterForKey(usedSlot.Key.Index, usedSlot.Model).Wait()
-		fixCtx, fixCancel := context.WithTimeout(ctx, 180*time.Second)
-		fixText, fixErr := callGemini(fixCtx, geminiParams{
-			apiKey:            usedSlot.Key.Key,
-			model:             usedSlot.Model,
-			system:            stripGoogleSearch(sb.String()),
-			user:              retryPrompt,
-			temperature:       editorTemp,
-			topP:              editorTopP,
-			maxTokens:         editorTokens,
-			thinkingBudget:    thinkingBudget,
-			thinkingLevel:     thinkingLevel,
-			search:            false,
-			noInlineFallbacks: true,
-			responseSchema:    schemaEditorialist(),
-			vertex:            VertexAIConfig(resolver),
-		})
-		fixCancel()
-		if fixErr != nil || strings.TrimSpace(fixText) == "" {
-			log.Printf("[Preview] ⚠️ Réécriture #%d échouée (%s · clé #%d) : %v", signalID, usedSlot.Model, usedSlot.Key.Index, fixErr)
-		} else {
+		rewritten := false
+		for rTry := 0; rTry < 2; rTry++ {
+			fixSlot, ok := globalQuota.reserveEditorialSlot(keyPool, prefModel)
+			if !ok {
+				log.Printf("[Preview] ⚠️ Aucun slot libre pour réécrire #%d (essai %d/2).", signalID, rTry+1)
+				break
+			}
+			globalQuota.limiterForKey(fixSlot.Key.Index, fixSlot.Model).Wait()
+			fixCtx, fixCancel := context.WithTimeout(ctx, 180*time.Second)
+			fixText, fixErr := callGemini(fixCtx, geminiParams{
+				apiKey:            fixSlot.Key.Key,
+				model:             fixSlot.Model,
+				system:            stripGoogleSearch(sb.String()),
+				user:              retryPrompt,
+				temperature:       editorTemp,
+				topP:              editorTopP,
+				maxTokens:         editorTokens,
+				thinkingBudget:    thinkingBudget,
+				thinkingLevel:     thinkingLevel,
+				search:            false,
+				noInlineFallbacks: true,
+				responseSchema:    schemaEditorialist(),
+				vertex:            VertexAIConfig(resolver),
+			})
+			fixCancel()
+			if fixErr != nil || strings.TrimSpace(fixText) == "" {
+				if fixErr == nil {
+					fixErr = fmt.Errorf("réponse vide de %s", fixSlot.Model)
+				}
+				if isDailyQuotaError(fixErr) || isTransientQuotaOrUnavailableError(fixErr) {
+					globalQuota.recordSlotFailure(fixSlot.Key.Index, fixSlot.Model, fixErr)
+				} else {
+					globalQuota.releaseKey(fixSlot.Key.Index, fixSlot.Model)
+				}
+				log.Printf("[Preview] ⚠️ Réécriture #%d essai %d/2 échouée (%s · clé #%d) : %v — rotation slot.", signalID, rTry+1, fixSlot.Model, fixSlot.Key.Index, fixErr)
+				continue
+			}
 			var fixed draftResult
 			if uErr := json.Unmarshal([]byte(stripMarkdownFences(fixText)), &fixed); uErr != nil {
-				log.Printf("[Preview] ⚠️ Réécriture #%d JSON invalide : %v", signalID, uErr)
-			} else if shouldAcceptRewrite(draft, fixed, agencyReason, lenReason, jargonReason) {
-				draft = fixed
-				log.Printf("[Preview] ✅ Réécriture #%d retenue (%d car., agence=%q, jargon=%q).", signalID, len([]rune(strings.TrimSpace(draft.Body))), violatesAgencyVoice(draft.Body), violatesJournalese(draft.Body))
-			} else {
-				log.Printf("[Preview] ⚠️ Réécriture #%d écartée (%d car. -> %d car.).", signalID, len([]rune(strings.TrimSpace(draft.Body))), len([]rune(strings.TrimSpace(fixed.Body))))
+				log.Printf("[Preview] ⚠️ Réécriture #%d essai %d/2 JSON invalide : %v", signalID, rTry+1, uErr)
+				continue
 			}
+			if shouldAcceptRewrite(draft, fixed, agencyReason, lenReason, jargonReason) {
+				draft = fixed
+				rewritten = true
+				log.Printf("[Preview] ✅ Réécriture #%d retenue via %s (clé #%d · %d car., agence=%q, jargon=%q).", signalID, fixSlot.Model, fixSlot.Key.Index, len([]rune(strings.TrimSpace(draft.Body))), violatesAgencyVoice(draft.Body), violatesJournalese(draft.Body))
+				break
+			}
+			log.Printf("[Preview] ⚠️ Réécriture #%d essai %d/2 écartée (%d car. -> %d car.).", signalID, rTry+1, len([]rune(strings.TrimSpace(draft.Body))), len([]rune(strings.TrimSpace(fixed.Body))))
+		}
+		if !rewritten {
+			log.Printf("[Preview] ⚠️ Réécriture #%d non retenue après rotation.", signalID)
 		}
 	}
 	if strings.TrimSpace(draft.AngleEditorial) != "" {
@@ -451,7 +471,7 @@ func PreviewSignalDraft(ctx context.Context, client *store.Client, resolver *con
 	return res
 }
 
-var trailingSelonRe = regexp.MustCompile(`(?i)\s*(?:,|\s-\s*|\|)\s*(?:selon|d['’]après)\s+[^.!?\n]{2,40}\s*$`)
+var trailingSelonRe = regexp.MustCompile(`(?i)\s*(?:,|\s-\s*|\|)\s*(?:selon|d['’]après|révèle(?:nt)?|rapporte(?:nt)?)\s+[^.!?\n]{2,40}\s*$`)
 
 // stripTrailingSelonOutlet retire de façon déterministe un suffixe d'agence type
 // « , SELON RTL » en fin de titre, sans jamais relancer un modèle plus faible.

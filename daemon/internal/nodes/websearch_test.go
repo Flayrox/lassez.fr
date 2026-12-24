@@ -109,8 +109,8 @@ func TestDedupeAndFormatWebSearch(t *testing.T) {
 	if strings.Contains(block, "confiance=") {
 		t.Fatalf("inline trust metadata clutter should be removed: %s", block)
 	}
-	if !strings.Contains(block, "Source principale") {
-		t.Fatalf("missing single primary source line: %s", block)
+	if !strings.Contains(block, "Source exclusive éventuelle") {
+		t.Fatalf("missing single exclusive source line: %s", block)
 	}
 }
 

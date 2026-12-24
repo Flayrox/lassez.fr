@@ -47,11 +47,11 @@ var defaultModelQuotas = map[string]modelQuota{
 	"gemini-embedding-001":  {RPM: 80, RPD: 950},
 }
 
-// editorialPoolOrder fixe la hiérarchie stricte de qualité validée par benchmark A/B :
-// les news les plus importantes passent d'abord sur Hydrogen, puis Helium, puis 3.8 Flash.
+// editorialPoolOrder fixe la hiérarchie stricte de qualité validée par la rédaction :
+// les news les plus importantes passent d'abord sur Helium, puis Hydrogen, puis 3.8 Flash.
 var editorialPoolOrder = []string{
-	"gemini-4-hydrogen",
 	"gemini-helium",
+	"gemini-4-hydrogen",
 	"gemini-3.8-flash",
 }
 

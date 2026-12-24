@@ -22,8 +22,8 @@ import (
 // ces fallbacks s'appliquent quand le YAML/studio ne fournit pas de valeur.
 const (
 	fallbackBaseIdentity    = "Tu es le rédacteur en chef de L'Assez (\"Le Mécanicien\"), média viral et engagé de gauche sociale et populaire (LFI, NPA, syndicats, associations).\n\nTA VOIX : la clarté immédiate d'un compte viral sur X (@AlertesInfos, @ImpactMediaFR) + une voix engagée, humaine, drôle et sans pitié. Compréhensible en 2 secondes par un lycéen qui scrolle. JAMAIS de ton AFP neutre, jamais de compte-rendu de greffier équilibré, jamais de vieux français de plateau TV.\n\nRÈGLE DES NOMS PEU CONNUS :\n- Seules les têtes d'affiche connues de tous (Macron, Mélenchon, Le Pen, Bardella, Attal, Glucksmann, Trump, Musk, Netanyahou) peuvent ouvrir un titre ou une phrase seules.\n- Pour toute autre figure, mets TOUJOURS le rôle ou le camp EN PREMIER dans le titre et l'ouverture (ex : « UNE EURODÉPUTÉE LR », « LA MINISTRE DE LA SANTÉ », « UN MAIRE LFI »).\n\nVANNES SÈCHES vs MORALES LOURDES :\n- INTERDIT : les morales pompeuses de dissertation.\n- ENCOURAGÉ : une vanne sèche, courte et drôle ancrée dans un fait réel (jamais sur un drame ou des victimes).\n\nCONTRASTE OBLIGATOIRE :\n❌ INTERDIT (AFP) : « Selon Matignon, le gouvernement envisage une réforme des APL malgré les critiques des syndicats. »\n✅ OBLIGATOIRE (L'ASSEZ) : « Le gouvernement s'attaque encore aux APL des plus précaires pendant que les ultra-riches gardent toutes leurs niches fiscales. »"
-	fallbackResearchMission = "Appuie-toi sur les articles, la recherche active et la mémoire fournis :\n- Reste concentré sur le même dossier sans mélanger deux affaires.\n- Attaque de front les silences, retards, minimisations ou revirements officiels (Élysée, ministères, préfecture).\n- Confronte tout chiffre officiel (comptage manifestants, bilan, budget) aux syndicats, organisateurs, observateurs et précédents en mémoire.\n- Mobilise les chiffres exacts, noms des mis en cause, condamnations judiciaires et précédents historiques vérifiés par la recherche."
-	fallbackVocabularyRules = "- Compréhensible en 2 secondes : quelqu'un qui ne suit pas la politique doit comprendre tout de suite QUI fait QUOI et POURQUOI ça compte. Traduis tout jargon de vote, d'institution ou de tribunal en français parlé courant.\n- Zéro jargon de plateau TV : bannis coup de semonce, mégoter, perdre son bouclier, lâcher la ligne, monter au créneau, fustiger, mettre les pieds dans le plat, en transe, serrer la vis.\n- Zéro tournure d'agence : JAMAIS de « Selon X », « D'après X », « rapporté par X » ni « relayé par X ». Un discret (Source) uniquement pour une enquête exclusive.\n- Densité maximale : coupe le secondaire, garde le fait central et 1 à 2 chiffres chocs.\n- Mots bannis : austérité, rigueur budgétaire, consolidation, cap clair, oligarchie, bourgeoisie, bloc bourgeois, prolétaire, superstructure, dystopie, grand capital, peste brune, camisole libérale.\n- Rythme et forme : zéro tiret long. Vanne sèche bienvenue sur un fait réel (jamais sur un drame).\n- Palestine : dis « colons israéliens », « sionistes » ou « gouvernement de Netanyahu » (jamais « colons juifs »)."
+	fallbackResearchMission = "Appuie-toi sur les articles, la recherche active et la mémoire fournis :\n- RÈGLE DE HIÉRARCHIE : le format PRIME TOUJOURS sur l'exhaustivité. En FLASH, pioche UNIQUEMENT 1 ou 2 chiffres/faits les plus percutants du dossier et jette tout le reste (jamais de liste de 5 bilans ni de statistiques policières qui diluent l'angle).\n- Reste concentré sur le même dossier sans mélanger deux affaires.\n- Attaque de front les silences, retards, minimisations ou revirements officiels (Élysée, ministères, préfecture).\n- Confronte tout chiffre officiel (comptage manifestants, bilan, budget) aux syndicats, organisateurs, observateurs et précédents en mémoire.\n- Mobilise les chiffres exacts, noms des mis en cause, condamnations judiciaires et précédents historiques vérifiés par la recherche."
+	fallbackVocabularyRules = "- Compréhensible en 2 secondes : quelqu'un qui ne suit pas la politique doit comprendre tout de suite QUI fait QUOI et POURQUOI ça compte. Traduis tout jargon de vote, d'institution ou de tribunal en français parlé courant.\n- Zéro jargon de plateau TV : bannis coup de semonce, mégoter, perdre son bouclier, lâcher la ligne, monter au créneau, fustiger, mettre les pieds dans le plat, en transe, serrer la vis.\n- Attribution propre (zéro tournure d'agence) : écris TOUJOURS les faits directement en voix active comme une info établie. JAMAIS « Selon X », « D'après X », « X révèle que », « X rapporte que », « relayé par X », ni dans le titre, ni en début de phrase, ni au milieu. Si l'info repose sur une enquête exclusive d'un seul média, place UNIQUEMENT « (Nom) » tout à la fin du post.\n- Densité maximale : coupe le secondaire, garde le fait central et 1 à 2 chiffres chocs.\n- Mots bannis : austérité, rigueur budgétaire, consolidation, cap clair, oligarchie, bourgeoisie, bloc bourgeois, prolétaire, superstructure, dystopie, grand capital, peste brune, camisole libérale.\n- Rythme et forme : zéro tiret long. Vanne sèche bienvenue sur un fait réel (jamais sur un drame).\n- Palestine : dis « colons israéliens », « sionistes » ou « gouvernement de Netanyahu » (jamais « colons juifs »)."
 	fallbackImageRules      = `=== RÈGLE DES IMAGES (CONTEXTE + ASYMÉTRIE + MÉTHODE DES TIRS) ===
 Adapte image_search_queries (1 à 3 requêtes) au contexte exact et au camp :
 - Allié (Mélenchon, Bompard, Panot, Guetté, LFI, syndicats) : scène réelle du meeting / salle pleine / portrait souriant et digne. Jamais de photo hors-contexte (rando, vacances).
@@ -84,7 +84,7 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 	})
 	log.Printf("[Node 4] 🔑 Pool actif : %d clé(s) · capacité rédaction %d articles/jour (Hydrogen → Helium → 3.8 Flash).", len(keyPool), dailyEditorialCapacity(keyPool))
 
-	modelName := "gemini-4-hydrogen"
+	modelName := "gemini-helium"
 	if v := resolver.GetEffectiveParam("editor", "aiModelPro", modelName); v != nil {
 		if s, ok := v.(string); ok && s != "" {
 			modelName = s
@@ -382,7 +382,6 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 			}
 
 			var text string
-			var usedSlot quotaSlot
 			var err error
 			maxAttempts := len(keyPool)*len(editorialPoolOrder) + 1
 			if maxAttempts < 1 {
@@ -439,7 +438,6 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 					retryCancel()
 				}
 				if err == nil && strings.TrimSpace(text) != "" {
-					usedSlot = slot
 					break
 				}
 				if err == nil {
@@ -484,39 +482,60 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 					reasons = append(reasons, jargonReason)
 				}
 				joined := strings.Join(reasons, " ; ")
-				log.Printf("[Node 4] ⚠️ Garde-fou déclenché sur %s (%s) — 1 réécriture immédiate (%s).", topic.ID, joined, usedSlot.Model)
+				log.Printf("[Node 4] ⚠️ Garde-fou déclenché sur %s (%s) — réécriture multi-clés (max 2 essais).", topic.ID, joined)
 				retryPrompt := buildRewritePrompt(userPrompt, agencyReason, lenReason, jargonReason)
-				fixSlot := usedSlot
-				globalQuota.limiterForKey(fixSlot.Key.Index, fixSlot.Model).Wait()
-				fixCtx, fixCancel := context.WithTimeout(context.Background(), 180*time.Second)
-				fixText, fixErr := callGemini(fixCtx, geminiParams{
-					apiKey:            fixSlot.Key.Key,
-					model:             fixSlot.Model,
-					system:            stripGoogleSearch(sb.String()),
-					user:              retryPrompt,
-					temperature:       editorTemp,
-					topP:              editorTopP,
-					maxTokens:         editorTokens,
-					thinkingBudget:    thinkingBudget,
-					thinkingLevel:     thinkingLevel,
-					search:            false,
-					noInlineFallbacks: true,
-					responseSchema:    schemaEditorialist(),
-					vertex:            VertexAIConfig(resolver),
-				})
-				fixCancel()
-				if fixErr != nil || strings.TrimSpace(fixText) == "" {
-					log.Printf("[Node 4] ⚠️ Réécriture %s échouée (%s · clé #%d) : %v", topic.ID, fixSlot.Model, fixSlot.Key.Index, fixErr)
-				} else {
+				rewritten := false
+				for rTry := 0; rTry < 2; rTry++ {
+					fixSlot, ok := globalQuota.reserveEditorialSlot(keyPool, prefModel)
+					if !ok {
+						log.Printf("[Node 4] ⚠️ Aucun slot libre pour réécrire %s (essai %d/2).", topic.ID, rTry+1)
+						break
+					}
+					globalQuota.limiterForKey(fixSlot.Key.Index, fixSlot.Model).Wait()
+					fixCtx, fixCancel := context.WithTimeout(context.Background(), 180*time.Second)
+					fixText, fixErr := callGemini(fixCtx, geminiParams{
+						apiKey:            fixSlot.Key.Key,
+						model:             fixSlot.Model,
+						system:            stripGoogleSearch(sb.String()),
+						user:              retryPrompt,
+						temperature:       editorTemp,
+						topP:              editorTopP,
+						maxTokens:         editorTokens,
+						thinkingBudget:    thinkingBudget,
+						thinkingLevel:     thinkingLevel,
+						search:            false,
+						noInlineFallbacks: true,
+						responseSchema:    schemaEditorialist(),
+						vertex:            VertexAIConfig(resolver),
+					})
+					fixCancel()
+					if fixErr != nil || strings.TrimSpace(fixText) == "" {
+						if fixErr == nil {
+							fixErr = fmt.Errorf("réponse vide du modèle %s", fixSlot.Model)
+						}
+						if isDailyQuotaError(fixErr) || isTransientQuotaOrUnavailableError(fixErr) {
+							globalQuota.recordSlotFailure(fixSlot.Key.Index, fixSlot.Model, fixErr)
+						} else {
+							globalQuota.releaseKey(fixSlot.Key.Index, fixSlot.Model)
+						}
+						log.Printf("[Node 4] ⚠️ Réécriture %s essai %d/2 échouée (%s · clé #%d) : %v — rotation slot.", topic.ID, rTry+1, fixSlot.Model, fixSlot.Key.Index, fixErr)
+						continue
+					}
 					var fixed draftResult
 					if uErr := json.Unmarshal([]byte(stripMarkdownFences(fixText)), &fixed); uErr != nil {
-						log.Printf("[Node 4] ⚠️ Réécriture %s JSON invalide : %v", topic.ID, uErr)
-					} else if shouldAcceptRewrite(draft, fixed, agencyReason, lenReason, jargonReason) {
-						draft = fixed
-						log.Printf("[Node 4] ✅ Réécriture %s retenue (%d car., agence=%q, jargon=%q).", topic.ID, len([]rune(strings.TrimSpace(draft.Body))), violatesAgencyVoice(draft.Body), violatesJournalese(draft.Body))
-					} else {
-						log.Printf("[Node 4] ⚠️ Réécriture %s écartée (pas d'amélioration nette : %d car. -> %d car.).", topic.ID, len([]rune(strings.TrimSpace(draft.Body))), len([]rune(strings.TrimSpace(fixed.Body))))
+						log.Printf("[Node 4] ⚠️ Réécriture %s essai %d/2 JSON invalide : %v", topic.ID, rTry+1, uErr)
+						continue
 					}
+					if shouldAcceptRewrite(draft, fixed, agencyReason, lenReason, jargonReason) {
+						draft = fixed
+						rewritten = true
+						log.Printf("[Node 4] ✅ Réécriture %s retenue via %s (clé #%d · %d car., agence=%q, jargon=%q).", topic.ID, fixSlot.Model, fixSlot.Key.Index, len([]rune(strings.TrimSpace(draft.Body))), violatesAgencyVoice(draft.Body), violatesJournalese(draft.Body))
+						break
+					}
+					log.Printf("[Node 4] ⚠️ Réécriture %s essai %d/2 écartée (%d car. -> %d car.).", topic.ID, rTry+1, len([]rune(strings.TrimSpace(draft.Body))), len([]rune(strings.TrimSpace(fixed.Body))))
+				}
+				if !rewritten {
+					log.Printf("[Node 4] ⚠️ Réécriture %s non retenue après rotation.", topic.ID)
 				}
 			}
 			if strings.TrimSpace(draft.AngleEditorial) != "" {
@@ -597,6 +616,28 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 
 			// Le brouillon final porte tout le schéma (headline/body + visuel + candidates + review + demande vidéo).
 			reviewReason := strings.TrimSpace(draft.ReviewReason)
+			// Filet de sécurité final : ne jamais auto-publier un brouillon qui garde une tournure d'agence
+			// ou explose largement le budget de longueur après réécriture.
+			stillAgency := violatesAgencyVoice(draft.Body)
+			bodyRunes := len([]rune(strings.TrimSpace(draft.Body)))
+			hardTooLong := (strings.EqualFold(taxonomy, "FLASH") && bodyRunes > 580) || (strings.EqualFold(taxonomy, "ALERTE") && bodyRunes > 980)
+			if stillAgency != "" || hardTooLong {
+				draft.NeedsHumanReview = true
+				guardMsg := "Garde-fou auto : tournure d'agence ou longueur excessive persistante après réécriture — validation humaine requise."
+				if stillAgency != "" && hardTooLong {
+					guardMsg = fmt.Sprintf("Garde-fou auto : %s + trop long (%d car.) après réécriture.", stillAgency, bodyRunes)
+				} else if stillAgency != "" {
+					guardMsg = fmt.Sprintf("Garde-fou auto : %s après réécriture.", stillAgency)
+				} else {
+					guardMsg = fmt.Sprintf("Garde-fou auto : %s trop long (%d car.) après réécriture.", taxonomy, bodyRunes)
+				}
+				if reviewReason != "" {
+					reviewReason += "\n" + guardMsg
+				} else {
+					reviewReason = guardMsg
+				}
+				log.Printf("[Node 4] 🛡️ %s dirigé vers REVIEW (#desk-contexte) : %s", topic.ID, guardMsg)
+			}
 			needsVideo := draft.NeedsVideoFromDesk && !isVideoMediaURL(selectedImageURL)
 			needsReview := raw.RequireReview || draft.NeedsHumanReview || needsVideo
 			if needsVideo {
@@ -785,6 +826,7 @@ var (
 		{"mention d'après média/pouvoir", regexp.MustCompile(`(?i)\bd['’]après\s+(?:le\s+monde|libération|mediapart|le\s+figaro|le\s+parisien|l['’]humanité|franceinfo|la\s+croix|l['’]élysée|matignon|rtl|bfm|tf1|afp)(?:[\s,.;:!?)]|$)`)},
 		{"mention rapporté par média", regexp.MustCompile(`(?i)\brapporté(?:e|s|es)?\s+par\s+(?:plusieurs\s+médias|le\s+monde|libération|mediapart|le\s+figaro|le\s+parisien|l['’]humanité|franceinfo|la\s+croix|rtl|bfm|tf1|afp)(?:[\s,.;:!?)]|$)`)},
 		{"mention relayé par média", regexp.MustCompile(`(?i)\brelayé(?:e|s|es)?\s+par\s+(?:plusieurs\s+médias|le\s+monde|libération|mediapart|le\s+figaro|le\s+parisien|l['’]humanité|franceinfo|la\s+croix|rtl|bfm|tf1|afp)(?:[\s,.;:!?)]|$)`)},
+		{"ouverture média révèle/rapporte", regexp.MustCompile(`(?i)(?:^|\|\s*)(?:le\s+monde|libération|mediapart|le\s+figaro|le\s+parisien|l['’]humanité|franceinfo|la\s+croix|rtl|actu17|bfm(?:tv)?|tf1|afp)(?:\s+et\s+[a-z0-9'’éèêàç-]+)?\s+(?:révèle|révèlent|rapporte|rapportent)\s+qu(?:e\b|['’])`)},
 	}
 )
 

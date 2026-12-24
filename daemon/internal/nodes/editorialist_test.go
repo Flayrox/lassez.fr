@@ -38,6 +38,8 @@ func TestStripTrailingSelonOutlet(t *testing.T) {
 		{"UN SANS-ABRI TUÉ PAR LA VOITURE DU GARDE DU CORPS DE MACRON, SELON RTL", "UN SANS-ABRI TUÉ PAR LA VOITURE DU GARDE DU CORPS DE MACRON"},
 		{"Projet d'attentat déjoué - selon Sud Ouest", "Projet d'attentat déjoué"},
 		{"Réforme des retraites | d'après Le Monde", "Réforme des retraites"},
+		{"UN VISITEUR NON INVITÉ PROCHE DU RN, RÉVÈLE MEDIAPART", "UN VISITEUR NON INVITÉ PROCHE DU RN"},
+		{"Scrutin avancé, rapporte Le Monde", "Scrutin avancé"},
 		{"Égalité salariale : deux poids, deux mesures", "Égalité salariale : deux poids, deux mesures"},
 	}
 	for _, tc := range cases {
@@ -93,6 +95,8 @@ func TestViolatesAgencyVoice(t *testing.T) {
 		"🚨 🇫🇷 FLASH | Le scrutin est avancé, selon plusieurs médias dont Le Monde.",
 		"🚨 🇫🇷 FLASH | L'annonce rapportée par Le Monde et Libération change la date.",
 		"🚨 🇫🇷 FLASH | Un communiqué publié le 23 décembre et relayé par L'Humanité annonce un soutien.",
+		"🚨 🇫🇷 FLASH | Mediapart révèle que l'homme venu sans invitation est proche du RN.",
+		"🚨 🇫🇷 FLASH | RTL et Actu17 révèlent qu'un gendarme a été remis en liberté.",
 	}
 	for _, b := range bad {
 		if r := violatesAgencyVoice(b); r == "" {

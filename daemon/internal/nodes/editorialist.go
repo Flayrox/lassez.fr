@@ -183,6 +183,13 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 				posExamples: posExamples,
 				hotNotes:    hotNotes,
 			})
+			if len(bundle.appliedCorrections) > 0 {
+				ids := make([]string, 0, len(bundle.appliedCorrections))
+				for _, ec := range bundle.appliedCorrections {
+					ids = append(ids, fmt.Sprintf("#%d", ec.ID))
+				}
+				log.Printf("[Node 4] 📝 Corrections passées appliquées à %s : %s", topic.ID, strings.Join(ids, ", "))
+			}
 			raw.Articles = bundle.articles
 			if strings.TrimSpace(bundle.material+bundle.webBlock) == "" {
 				log.Printf("[Node 4] ⏭️ Matière vide pour %s — rejet propre sans broder.", topic.ID)

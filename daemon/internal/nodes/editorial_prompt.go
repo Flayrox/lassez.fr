@@ -168,12 +168,13 @@ type editorialContextInput struct {
 }
 
 type editorialContextBundle struct {
-	articles       []IngestedArticle
-	material       string
-	webBlock       string
-	memoryBlock    string
-	factualContext string
-	deskNotesBlock string
+	articles           []IngestedArticle
+	material           string
+	webBlock           string
+	memoryBlock        string
+	factualContext     string
+	deskNotesBlock     string
+	appliedCorrections []store.EditorialCorrection
 }
 
 // hydrateEditorialContext rassemble en un seul endroit la matière première,
@@ -275,8 +276,17 @@ func hydrateEditorialContext(ctx context.Context, client *store.Client, resolver
 	if len(in.hotNotes) > 0 {
 		deskNotesBlock += FormatHotContextBlock(in.hotNotes)
 	}
+	var appliedCorrections []store.EditorialCorrection
 	if len(in.corrections) > 0 {
-		deskNotesBlock += FormatCorrectionsBlock(RankTopCorrections(queryVec, queryText, in.corrections, 2))
+		textCorrections := make([]store.EditorialCorrection, 0, len(in.corrections))
+		for _, ec := range in.corrections {
+			if isVisualFeedbackCorrection(ec) {
+				continue
+			}
+			textCorrections = append(textCorrections, ec)
+		}
+		appliedCorrections = RankTopCorrections(queryVec, queryText, textCorrections, 2)
+		deskNotesBlock += FormatCorrectionsBlock(appliedCorrections)
 	}
 	if len(in.posExamples) > 0 {
 		var sameTax []store.PositiveExample
@@ -291,12 +301,13 @@ func hydrateEditorialContext(ctx context.Context, client *store.Client, resolver
 	}
 
 	return editorialContextBundle{
-		articles:       articles,
-		material:       material,
-		webBlock:       webBlock,
-		memoryBlock:    memoryBlock,
-		factualContext: material + webBlock + memoryBlock,
-		deskNotesBlock: deskNotesBlock,
+		articles:           articles,
+		material:           material,
+		webBlock:           webBlock,
+		memoryBlock:        memoryBlock,
+		factualContext:     material + webBlock + memoryBlock,
+		deskNotesBlock:     deskNotesBlock,
+		appliedCorrections: appliedCorrections,
 	}
 }
 

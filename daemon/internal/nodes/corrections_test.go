@@ -53,4 +53,40 @@ func TestRankTopCorrectionsDenseAndLexical(t *testing.T) {
 	if !strings.Contains(reasonOnly, "Sur « PRÉSIDENTIELLE 2027 » : Jamais commencer par Selon l'Élysée.") {
 		t.Fatalf("reason-only correction dropped: %q", reasonOnly)
 	}
+
+	// Retour avec titre inchangé (pas de nouveau titre) : pas de faux « Avant -> Après ».
+	sameHeadline := FormatCorrectionsBlock([]store.EditorialCorrection{
+		{ID: 13, BeforeHeadline: "PANTIN : DEUX BÉBÉS DÉFENESTRÉS", AfterHeadline: "PANTIN : DEUX BÉBÉS DÉFENESTRÉS", Reason: "Parle des chiffres récents des féminicides."},
+	})
+	if strings.Contains(sameHeadline, "Avant") {
+		t.Fatalf("unchanged headline must not print Avant/Après: %q", sameHeadline)
+	}
+	if !strings.Contains(sameHeadline, "Sur « PANTIN : DEUX BÉBÉS DÉFENESTRÉS » : Parle des chiffres récents des féminicides.") {
+		t.Fatalf("unchanged-headline reason dropped: %q", sameHeadline)
+	}
+}
+
+func TestIsVisualFeedbackCorrection(t *testing.T) {
+	visual := store.EditorialCorrection{
+		BeforeHeadline: "CUBA : TRUMP MENACE L'ÎLE", AfterHeadline: "CUBA : TRUMP MENACE L'ÎLE",
+		BeforeBody: "corps", AfterBody: "corps",
+		Reason: "Image un peu bof, il faut une image de Cuba.",
+	}
+	if !isVisualFeedbackCorrection(visual) {
+		t.Fatalf("expected visual-only image feedback to be detected")
+	}
+	editorial := store.EditorialCorrection{
+		BeforeHeadline: "CUBA : TRUMP MENACE L'ÎLE", AfterHeadline: "CUBA : TRUMP MENACE L'ÎLE",
+		Reason: "Parle des chiffres récents des féminicides.",
+	}
+	if isVisualFeedbackCorrection(editorial) {
+		t.Fatalf("writing feedback must not be treated as visual-only")
+	}
+	newTitle := store.EditorialCorrection{
+		BeforeHeadline: "Ancien titre", AfterHeadline: "Nouveau titre",
+		Reason: "Image bof",
+	}
+	if isVisualFeedbackCorrection(newTitle) {
+		t.Fatalf("feedback with a new headline must not be treated as visual-only")
+	}
 }

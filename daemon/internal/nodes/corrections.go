@@ -75,22 +75,45 @@ func FormatCorrectionsBlock(list []store.EditorialCorrection) string {
 	for _, ec := range list {
 		before := truncateRunes(strings.TrimSpace(ec.BeforeHeadline), 180)
 		after := truncateRunes(strings.TrimSpace(ec.AfterHeadline), 180)
-		if before != "" && after != "" {
+		reason := strings.TrimSpace(ec.Reason)
+		switch {
+		case before != "" && after != "" && before != after:
 			sb.WriteString(fmt.Sprintf("- Avant : « %s » -> Après : « %s »", before, after))
-		} else if after != "" {
-			sb.WriteString(fmt.Sprintf("- À privilégier : « %s »", after))
-		} else if before != "" && strings.TrimSpace(ec.Reason) != "" {
-			sb.WriteString(fmt.Sprintf("- Sur « %s » : %s\n", before, truncateRunes(strings.TrimSpace(ec.Reason), 240)))
+		case before != "" && reason != "":
+			// Retour sans nouveau titre : la raison est la vraie règle, le
+			// titre sert seulement de contexte (évite « Avant X -> Après X »).
+			sb.WriteString(fmt.Sprintf("- Sur « %s » : %s\n", before, truncateRunes(reason, 240)))
 			continue
-		} else {
+		case after != "":
+			sb.WriteString(fmt.Sprintf("- À privilégier : « %s »", after))
+		default:
 			continue
 		}
-		if r := strings.TrimSpace(ec.Reason); r != "" {
-			sb.WriteString(fmt.Sprintf(" (Raison : %s)", truncateRunes(r, 180)))
+		if reason != "" {
+			sb.WriteString(fmt.Sprintf(" (Raison : %s)", truncateRunes(reason, 180)))
 		}
 		sb.WriteString("\n")
 	}
 	return sb.String()
+}
+
+// isVisualFeedbackCorrection indique un retour qui ne porte que sur le visuel
+// (titre et corps inchangés, raison qui parle d'image/photo) : il est déjà
+// transmis au sélecteur d'images, inutile de le passer à la rédaction.
+func isVisualFeedbackCorrection(ec store.EditorialCorrection) bool {
+	if strings.TrimSpace(ec.BeforeHeadline) != strings.TrimSpace(ec.AfterHeadline) {
+		return false
+	}
+	if strings.TrimSpace(ec.BeforeBody) != strings.TrimSpace(ec.AfterBody) {
+		return false
+	}
+	low := strings.ToLower(ec.Reason)
+	for _, kw := range []string{"image", "photo", "visuel", "illustration"} {
+		if strings.Contains(low, kw) {
+			return true
+		}
+	}
+	return false
 }
 
 // FormatHotContextBlock formate les notes d'actu chaude (7 jours) comme post-it de rédac

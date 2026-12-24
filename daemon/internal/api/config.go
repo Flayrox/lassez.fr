@@ -31,12 +31,12 @@ var configWriteMu sync.Mutex
 // allowedModels — liste blanche serveur des modèles IA actifs. Empêche tout
 // client périmé ou patch mal formé de réintroduire un modèle mort (ex: 3.7-flash).
 var allowedModels = map[string]bool{
-	"gemini-decision-2":    true,
-	"gemini-helium":        true,
-	"gemini-4-hydrogen":    true,
-	"gemini-3.8-flash":     true,
+	"gemini-decision-2":     true,
+	"gemini-helium":         true,
+	"gemini-4-hydrogen":     true,
+	"gemini-3.8-flash":      true,
 	"gemini-3.5-flash-lite": true,
-	"gemini-embedding-001": true,
+	"gemini-embedding-001":  true,
 }
 
 func configETag(path string) (string, error) {

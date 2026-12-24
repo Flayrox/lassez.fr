@@ -244,3 +244,17 @@ func buildSourceMaterial(articles []IngestedArticle) string {
 	}
 	return sb.String()
 }
+
+func orSource(s string) string {
+	if s == "" {
+		return "Inconnue"
+	}
+	return s
+}
+
+func orBias(s string) string {
+	if s == "" {
+		return "Inconnu"
+	}
+	return s
+}

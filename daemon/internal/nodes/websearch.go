@@ -77,16 +77,16 @@ var (
 
 	// Quarantaine (score -10, confiance=faible) : jamais scrapés en plein texte.
 	quarantinedDomains = map[string]bool{
-		"cnews.fr":            true,
-		"lejdd.fr":            true,
+		"cnews.fr":             true,
+		"lejdd.fr":             true,
 		"valeursactuelles.com": true,
-		"europe1.fr":          true,
-		"bvoltaire.fr":        true,
-		"fdesouche.com":       true,
-		"frontieresmedia.fr":  true,
-		"google.com":          true,
-		"msn.com":             true,
-		"bing.com":            true,
+		"europe1.fr":           true,
+		"bvoltaire.fr":         true,
+		"fdesouche.com":        true,
+		"frontieresmedia.fr":   true,
+		"google.com":           true,
+		"msn.com":              true,
+		"bing.com":             true,
 	}
 
 	paywalledFrenchDomains = map[string]bool{

@@ -51,9 +51,9 @@ type MediaSelection struct {
 }
 
 var (
-	ogImageRe = regexp.MustCompile(`(?is)<meta[^>]+(?:property|name)\s*=\s*["'](?:og:image|twitter:image)["'][^>]+content\s*=\s*["']([^"']+)["']`)
-	ogImageAltRe = regexp.MustCompile(`(?is)<meta[^>]+content\s*=\s*["']([^"']+)["'][^>]+(?:property|name)\s*=\s*["'](?:og:image|twitter:image)["']`)
-	bingMurlRe = regexp.MustCompile(`(?i)&quot;murl&quot;:&quot;(https?://[^&]+?)&quot;`)
+	ogImageRe     = regexp.MustCompile(`(?is)<meta[^>]+(?:property|name)\s*=\s*["'](?:og:image|twitter:image)["'][^>]+content\s*=\s*["']([^"']+)["']`)
+	ogImageAltRe  = regexp.MustCompile(`(?is)<meta[^>]+content\s*=\s*["']([^"']+)["'][^>]+(?:property|name)\s*=\s*["'](?:og:image|twitter:image)["']`)
+	bingMurlRe    = regexp.MustCompile(`(?i)&quot;murl&quot;:&quot;(https?://[^&]+?)&quot;`)
 	bingMurlRawRe = regexp.MustCompile(`(?i)"murl"\s*:\s*"(https?://[^"]+)"`)
 
 	watermarkKeywords = []string{

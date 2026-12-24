@@ -147,7 +147,11 @@ func TestOrderedSchemaAndBestPracticeBodyFields(t *testing.T) {
 func TestBuildGeminiBodyVertex(t *testing.T) {
 	body := buildGeminiBody(geminiParams{
 		apiKey: "K", model: "gemini-x", system: "S", user: "U", search: true,
-		responseSchema: schemaResearcher(),
+		responseSchema: jsonObj(map[string]any{
+			"approved": jsonBool("true si accepté"),
+			"score":    map[string]any{"type": "integer", "description": "Note 0-100"},
+			"reason":   jsonStr("Justification"),
+		}, []string{"approved", "score", "reason"}),
 	}, providerVertex)
 	if _, ok := body["system_instruction"]; ok {
 		t.Errorf("Vertex ne doit PAS utiliser system_instruction (snake_case) : %v", body["system_instruction"])

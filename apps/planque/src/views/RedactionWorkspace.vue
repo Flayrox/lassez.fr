@@ -293,16 +293,17 @@ const resetCountdown = computed(() => formatPTResetCountdown(system.quotas?.rese
 const cascadeRows = computed(() => {
   const q = system.quotas
   if (!q || !q.keys.length) return []
+  const catalog = q.models?.length ? q.models : CASCADE_MODELS
   const byModel = new Map<string, { id: string; label: string; used: number; limit: number; exhausted: boolean; cooldown: boolean }>()
-  for (const m of CASCADE_MODELS) {
+  for (const m of catalog) {
     byModel.set(m.id, { id: m.id, label: m.label, used: 0, limit: 0, exhausted: false, cooldown: false })
   }
   for (const key of q.keys) {
     for (const slot of key.models) {
       const lower = slot.model.toLowerCase()
-      const meta = CASCADE_MODELS.find((m) => m.id === lower || lower.includes(m.id.replace('gemini-', '')))
+      const meta = catalog.find((m) => m.id === lower || lower.includes(m.id.replace('gemini-', '')))
       const id = meta?.id ?? slot.model
-      const cur = byModel.get(id) ?? { id, label: meta?.label ?? slot.label, used: 0, limit: 0, exhausted: false, cooldown: false }
+      const cur = byModel.get(id) ?? { id, label: slot.label || meta?.label || id, used: 0, limit: 0, exhausted: false, cooldown: false }
       cur.used += slot.used
       cur.limit += slot.limit
       if (isSlotCoolingDown(slot)) cur.cooldown = true

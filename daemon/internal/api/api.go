@@ -32,10 +32,10 @@ import (
 const maxRequestBodyBytes int64 = 2 << 20 // 2 MiB
 
 type Server struct {
-	Client     *store.Client         // daemon_signals : signaux réels du pipeline + santé
-	Mux        *http.ServeMux
-	ConfigPath string                // config/config.yaml — édité par le studio
-	Resolver   *config.Resolver      // invalidé après chaque écriture
+	Client         *store.Client // daemon_signals : signaux réels du pipeline + santé
+	Mux            *http.ServeMux
+	ConfigPath     string                // config/config.yaml — édité par le studio
+	Resolver       *config.Resolver      // invalidé après chaque écriture
 	Trigger        chan struct{}         // POST /api/scan → réveille la boucle principale (nil = scan désactivé)
 	PublishTrigger chan struct{}         // Entonnoir v2 → réveille immédiatement la boucle publisher
 	Events         *EventHub             // Flux SSE temps réel vers La Planque

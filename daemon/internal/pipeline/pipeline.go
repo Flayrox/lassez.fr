@@ -2,8 +2,9 @@
 // d'automatisation (le daemon Go).
 //
 // Flot explicite (6 nœuds, 2 boucles) :
-//   Boucle principale (tous les X min) : ingestion → dedup → research → editor → media
-//   Boucle publisher (toutes les 2 min) : diffusion qoe.fi / Discord / X / Bluesky (hors cycle)
+//
+//	Boucle principale (tous les X min) : ingestion → dedup → research → editor → media
+//	Boucle publisher (toutes les 2 min) : diffusion qoe.fi / Discord / X / Bluesky (hors cycle)
 //
 // Le graphe actif des nœuds est pilotable depuis config.yaml (section pipeline,
 // éditée via le Studio) : un nœud désactivé est simplement sauté. C'est ce qui
@@ -51,12 +52,12 @@ type NodeMeta struct {
 }
 
 var NodeCatalog = []NodeMeta{
-	{Type: NodeIngestion, Label: "Ingestion", Description: "RSS → SeenUrl", Order: 1},
-	{Type: NodeDedup, Label: "Dédoublonnage", Description: "string-similarity 0.45, 48h lookback", Order: 2},
-	{Type: NodeOrchestrator, Label: "Orchestrateur", Description: "Chef de desk — 1 appel IA/cycle, agenda + aiguillage", Order: 3},
-	{Type: NodeResearch, Label: "Researcher", Description: "Gemini Flash scoring 0-100, triage (repli)", Order: 4},
-	{Type: NodeEditor, Label: "Editorialist", Description: "Gemini Pro rédaction investigation", Order: 5},
-	{Type: NodeMedia, Label: "Media", Description: "Enrichissement image (Unsplash/keywords)", Order: 6},
+	{Type: NodeIngestion, Label: "Ingestion", Description: "RSS conditionnel HTTP 304 (ETag / Last-Modified)", Order: 1},
+	{Type: NodeDedup, Label: "Dédoublonnage", Description: "Embeddings vectoriels + regroupement par dossier (story_threads)", Order: 2},
+	{Type: NodeOrchestrator, Label: "Orchestrateur", Description: "Compatibilité legacy (désactivé dans pipeline v2)", Order: 3},
+	{Type: NodeResearch, Label: "Tri v2", Description: "Decision 2 + scoring calibré (seuil 46) + staging", Order: 4},
+	{Type: NodeEditor, Label: "Editorialist", Description: "Rédaction Gemini (Hydrogen → Helium → 3.8 Flash) + hygiène", Order: 5},
+	{Type: NodeMedia, Label: "Media", Description: "Sourcing visuel multi-sources + banque d'images + vision", Order: 6},
 }
 
 // defaultActiveNodes = graphe par défaut si aucun JSON en DB
@@ -121,10 +122,10 @@ func RunCycle(client *store.Client, resolver *config.Resolver, log *logger.Logge
 }
 
 // RunCycleWithOptions — moteur temps réel v2 :
-//   1. Collecte conditionnelle HTTP 304 (watcher.FetchFeedConditional)
-//   2. Entonnoir v2 (embeddings SQLite + story_threads + Decision 2 / fallback)
-//   3. Rédaction (RESEARCHED → DRAFTED)
-//   4. Visuels (DRAFTED → PENDING) + réveil Publisher
+//  1. Collecte conditionnelle HTTP 304 (watcher.FetchFeedConditional)
+//  2. Entonnoir v2 (embeddings SQLite + story_threads + Decision 2 / fallback)
+//  3. Rédaction (RESEARCHED → DRAFTED)
+//  4. Visuels (DRAFTED → PENDING) + réveil Publisher
 func RunCycleWithOptions(client *store.Client, resolver *config.Resolver, log *logger.Logger, opts CycleOptions) error {
 	active := ActiveNodes(resolver)
 	log.Info("Daemon", "🚀 Démarrage cycle pipeline v2 — actifs: "+strings.Join(activeList(active), ", "))

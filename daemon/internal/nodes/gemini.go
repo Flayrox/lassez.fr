@@ -293,9 +293,9 @@ func GoogleCSEConfig(resolver *config.Resolver) (apiKey, cseID string) {
 // sous le quota (free tier : ~15 requêtes/min/modèle). C'est un verrou global
 // partagé par tous les nœuds IA : le quota est par compte, pas par nœud.
 type geminiRateLimiter struct {
-	mu         sync.Mutex
-	interval   time.Duration // espace minimum entre deux appels
-	lastCall   time.Time
+	mu       sync.Mutex
+	interval time.Duration // espace minimum entre deux appels
+	lastCall time.Time
 }
 
 func newGeminiRateLimiter(maxPerMinute int) *geminiRateLimiter {

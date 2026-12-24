@@ -25,34 +25,79 @@ var pacificLoc = func() *time.Location {
 	return time.FixedZone("PST", -8*3600)
 }()
 
+// ModelSpec décrit un modèle Gemini de façon canonique (SSOT backend + /api/quotas).
+type ModelSpec struct {
+	ID             string `json:"id"`
+	Label          string `json:"label"`
+	Role           string `json:"role"`
+	RPM            int    `json:"rpm"`
+	RPD            int    `json:"rpd"`
+	EditorialOrder int    `json:"editorial_order,omitempty"`
+}
+
+// ModelCatalog est la source unique de vérité des modèles, rôles et plafonds prudents AI Studio.
+// Hiérarchie rédactionnelle validée sur 340 simulations : Hydrogen (low) -> Helium (low) -> 3.8 Flash.
+var ModelCatalog = []ModelSpec{
+	{ID: "gemini-4-hydrogen", Label: "Gemini 4 Hydrogen", Role: "Rédaction #1", RPM: 4, RPD: 20, EditorialOrder: 1},
+	{ID: "gemini-helium", Label: "Gemini Helium", Role: "Rédaction #2", RPM: 4, RPD: 20, EditorialOrder: 2},
+	{ID: "gemini-3.8-flash", Label: "Gemini 3.8 Flash", Role: "Rédaction #3", RPM: 4, RPD: 20, EditorialOrder: 3},
+	{ID: "gemini-decision-2", Label: "Decision 2", Role: "Tri v2", RPM: 180, RPD: 9500},
+	{ID: "gemini-embedding-001", Label: "Embedding 001", Role: "Clustering", RPM: 80, RPD: 950},
+	{ID: "gemini-3.5-flash-lite", Label: "Flash Lite 3.5", Role: "Assistant & Vision", RPM: 12, RPD: 480},
+}
+
+var (
+	modelSpecByID      = buildModelSpecIndex()
+	defaultModelQuotas = buildDefaultModelQuotas()
+	editorialPoolOrder = buildEditorialPoolOrder()
+	snapshotModelOrder = buildSnapshotModelOrder()
+)
+
+func buildModelSpecIndex() map[string]ModelSpec {
+	out := make(map[string]ModelSpec, len(ModelCatalog))
+	for _, spec := range ModelCatalog {
+		out[strings.ToLower(spec.ID)] = spec
+	}
+	return out
+}
+
+func buildDefaultModelQuotas() map[string]modelQuota {
+	out := make(map[string]modelQuota, len(ModelCatalog))
+	for _, spec := range ModelCatalog {
+		out[strings.ToLower(spec.ID)] = modelQuota{RPM: spec.RPM, RPD: spec.RPD}
+	}
+	return out
+}
+
+func buildEditorialPoolOrder() []string {
+	out := make([]string, 0, 3)
+	for _, spec := range ModelCatalog {
+		if spec.EditorialOrder > 0 {
+			out = append(out, spec.ID)
+		}
+	}
+	return out
+}
+
+func buildSnapshotModelOrder() []string {
+	out := make([]string, 0, len(ModelCatalog))
+	for _, spec := range ModelCatalog {
+		out = append(out, spec.ID)
+	}
+	return out
+}
+
+func modelMeta(id string) (label, role string) {
+	if spec, ok := modelSpecByID[strings.ToLower(strings.TrimSpace(id))]; ok {
+		return spec.Label, spec.Role
+	}
+	return id, "IA"
+}
+
 // modelQuota définit les garde-fous prudents sous les plafonds réels AI Studio.
 type modelQuota struct {
 	RPM int
 	RPD int
-}
-
-// Plafonds prudents par clé API sur le palier gratuit AI Studio :
-//   - gemini-4-hydrogen     : 5 RPM / 250K TPM / 20 RPD  (priorité #1 — meilleur ton & format)
-//   - gemini-helium         : 5 RPM / 250K TPM / 20 RPD  (priorité #2)
-//   - gemini-3.8-flash      : 5 RPM / 250K TPM / 20 RPD  (priorité #3)
-//   - gemini-3.5-flash-lite : 15 RPM / 250K TPM / 500 RPD (assistant / tâches annexes)
-//   - gemini-decision-2     : 200 RPM / 50K TPM / 10K RPD (triage Étage 1)
-//   - gemini-embedding-001  : 100 RPM / 30K TPM / 1K RPD  (dédup vectoriel)
-var defaultModelQuotas = map[string]modelQuota{
-	"gemini-4-hydrogen":     {RPM: 4, RPD: 20},
-	"gemini-helium":         {RPM: 4, RPD: 20},
-	"gemini-3.8-flash":      {RPM: 4, RPD: 20},
-	"gemini-3.5-flash-lite": {RPM: 12, RPD: 480},
-	"gemini-decision-2":     {RPM: 180, RPD: 9500},
-	"gemini-embedding-001":  {RPM: 80, RPD: 950},
-}
-
-// editorialPoolOrder fixe la hiérarchie stricte de qualité validée sur 340 simulations :
-// Hydrogen (low) -> Helium (low) -> 3.8 Flash.
-var editorialPoolOrder = []string{
-	"gemini-4-hydrogen",
-	"gemini-helium",
-	"gemini-3.8-flash",
 }
 
 type quotaSlot struct {
@@ -88,6 +133,8 @@ var globalQuota = &quotaTracker{
 type QuotaSlotStatus struct {
 	KeyIndex      int    `json:"key_index"`
 	Model         string `json:"model"`
+	Label         string `json:"label"`
+	Role          string `json:"role"`
 	Used          int    `json:"used"`
 	Limit         int    `json:"limit"`
 	Remaining     int    `json:"remaining"`
@@ -99,6 +146,8 @@ type QuotaSlotStatus struct {
 // QuotaModelTotal agrège l'usage quotidien sur toutes les clés pour un modèle.
 type QuotaModelTotal struct {
 	Model     string `json:"model"`
+	Label     string `json:"label"`
+	Role      string `json:"role"`
 	Used      int    `json:"used"`
 	Limit     int    `json:"limit"`
 	Remaining int    `json:"remaining"`
@@ -116,6 +165,7 @@ type QuotaSnapshotData struct {
 	Day       string                `json:"day"`
 	ResetAt   string                `json:"reset_at"`
 	KeyCount  int                   `json:"key_count"`
+	Models    []ModelSpec           `json:"models"`
 	Slots     []QuotaSlotStatus     `json:"slots"`
 	Totals    []QuotaModelTotal     `json:"totals"`
 	Editorial QuotaEditorialSummary `json:"editorial"`
@@ -356,8 +406,8 @@ func (q *quotaTracker) recordSlotFailure(keyIndex int, model string, err error) 
 	}
 }
 
-// editorialModelsFor construit l'ordre strict : modèle préféré (s'il est dans la hiérarchie),
-// puis gemini-helium → gemini-4-hydrogen → gemini-3.8-flash.
+// editorialModelsFor construit l'ordre strict : modèle préféré (s'il est précisé),
+// puis gemini-4-hydrogen → gemini-helium → gemini-3.8-flash.
 func editorialModelsFor(preferred string) []string {
 	models := make([]string, 0, len(editorialPoolOrder)+1)
 	pref := strings.ToLower(strings.TrimSpace(preferred))
@@ -373,8 +423,9 @@ func editorialModelsFor(preferred string) []string {
 }
 
 // pickEditorialSlot choisit le meilleur couple (clé #i, modèle) disponible :
-//   - Modèles dans l'ordre strict : gemini-helium → gemini-4-hydrogen → gemini-3.8-flash
+//   - Modèles dans l'ordre strict : gemini-4-hydrogen → gemini-helium → gemini-3.8-flash
 //   - Clés numérotées dans l'ordre : #1, #2, #3, #4...
+//
 // Retourne (zero, false) quand toutes les clés et tous les modèles sont épuisés ou en cooldown.
 func (q *quotaTracker) pickEditorialSlot(keys []NamedAPIKey, preferred string) (quotaSlot, bool) {
 	if len(keys) == 0 {
@@ -461,15 +512,6 @@ func ReserveModelSlot(keys []NamedAPIKey, model string) (NamedAPIKey, bool) {
 	return globalQuota.reserveModelSlot(keys, model, nil)
 }
 
-var snapshotModelOrder = []string{
-	"gemini-helium",
-	"gemini-4-hydrogen",
-	"gemini-3.8-flash",
-	"gemini-3.5-flash-lite",
-	"gemini-decision-2",
-	"gemini-embedding-001",
-}
-
 // snapshot retourne l'état complet (clé × modèle) + totaux + heure de reset Pacific Time.
 func (q *quotaTracker) snapshot(keys []NamedAPIKey) QuotaSnapshotData {
 	q.mu.Lock()
@@ -477,24 +519,30 @@ func (q *quotaTracker) snapshot(keys []NamedAPIKey) QuotaSnapshotData {
 	q.resetIfNewDayLocked()
 	now := time.Now()
 
+	modelsCopy := make([]ModelSpec, len(ModelCatalog))
+	copy(modelsCopy, ModelCatalog)
+
 	data := QuotaSnapshotData{
 		Day:      q.day,
 		ResetAt:  nextPTResetAt(now).Format(time.RFC3339),
 		KeyCount: len(keys),
+		Models:   modelsCopy,
 		Slots:    make([]QuotaSlotStatus, 0, len(keys)*len(snapshotModelOrder)),
 		Totals:   make([]QuotaModelTotal, 0, len(snapshotModelOrder)),
 	}
 
-	isEditorial := map[string]bool{
-		"gemini-helium":     true,
-		"gemini-4-hydrogen": true,
-		"gemini-3.8-flash":  true,
+	isEditorial := make(map[string]bool, len(editorialPoolOrder))
+	for _, m := range editorialPoolOrder {
+		isEditorial[m] = true
 	}
 
 	for _, model := range snapshotModelOrder {
 		mq := q.quotaFor(model)
+		label, role := modelMeta(model)
 		total := QuotaModelTotal{
 			Model: model,
+			Label: label,
+			Role:  role,
 			Limit: mq.RPD * len(keys),
 		}
 		for _, k := range keys {
@@ -508,6 +556,8 @@ func (q *quotaTracker) snapshot(keys []NamedAPIKey) QuotaSnapshotData {
 			st := QuotaSlotStatus{
 				KeyIndex:   k.Index,
 				Model:      model,
+				Label:      label,
+				Role:       role,
 				Used:       used,
 				Limit:      mq.RPD,
 				Remaining:  rem,

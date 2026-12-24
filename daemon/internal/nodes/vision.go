@@ -16,12 +16,12 @@ import (
 )
 
 const (
-	visionImageModel     = "gemini-3.5-flash-lite"
-	visionMaxImageBytes  = 4 << 20  // 4 Mo pour images
-	visionMaxVideoBytes  = 12 << 20 // 12 Mo pour clips vidéo MP4
-	visionDLTimeout      = 15 * time.Second
-	visionCallTimeout    = 30 * time.Second
-	visionVideoTimeout   = 60 * time.Second
+	visionImageModel    = "gemini-3.5-flash-lite"
+	visionMaxImageBytes = 4 << 20  // 4 Mo pour images
+	visionMaxVideoBytes = 12 << 20 // 12 Mo pour clips vidéo MP4
+	visionDLTimeout     = 15 * time.Second
+	visionCallTimeout   = 30 * time.Second
+	visionVideoTimeout  = 60 * time.Second
 )
 
 // visionModelCandidates sélectionne les modèles multimodaux par type de média :

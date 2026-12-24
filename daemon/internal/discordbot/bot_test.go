@@ -9,8 +9,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/bwmarrin/discordgo"
 	"github.com/Flayrox/lassez.fr/daemon/internal/store"
+	"github.com/bwmarrin/discordgo"
 )
 
 func TestParseCustomIDAndModalID(t *testing.T) {

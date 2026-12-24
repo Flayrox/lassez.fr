@@ -114,9 +114,6 @@ func main() {
 		fmt.Printf("URL        : %s\n", art.URL)
 
 		res := nodes.PreviewArticleDraft(ctx, resolver, art, f.taxonomy)
-		if res.Brief != nil {
-			fmt.Printf("SOURCE UNIQUE : %s | MATIÈRE : %v | PRÉCÉDENTS : %d\n", res.Brief.SourcePrincipale, res.Brief.MatiereSuffisante, len(res.Brief.PrecedentsDirects))
-		}
 		if res.Error != "" {
 			fmt.Printf("RÉSULTAT   : %s\n", res.Error)
 			continue

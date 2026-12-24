@@ -57,13 +57,13 @@ type AblationVariant struct {
 
 // JudgeScore évalue objectivement un brouillon sur les 5 axes clés de L'Assez.
 type JudgeScore struct {
-	Clarity           int    `json:"clarity"`
-	NoAFPAgency       int    `json:"no_afp_agency"`
-	SmartPopulistTone int    `json:"smart_populist_tone"`
-	PoliticalBite     int    `json:"political_bite"`
-	LengthAndContext  int    `json:"length_and_context"`
+	Clarity           int     `json:"clarity"`
+	NoAFPAgency       int     `json:"no_afp_agency"`
+	SmartPopulistTone int     `json:"smart_populist_tone"`
+	PoliticalBite     int     `json:"political_bite"`
+	LengthAndContext  int     `json:"length_and_context"`
 	Overall           float64 `json:"overall"`
-	Verdict           string `json:"verdict"`
+	Verdict           string  `json:"verdict"`
 }
 
 // AblationResult stocke le résultat brut + first-shot + post-rewrite + score juge.

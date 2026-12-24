@@ -28,6 +28,13 @@ const (
 	defaultCooldownDuration    = 4 * time.Hour
 )
 
+type mergedTopic struct {
+	ClusterTitle   string            `json:"clusterTitle"`
+	Articles       []IngestedArticle `json:"articles"`
+	AggregatedBias []string          `json:"aggregatedBias"`
+	Date           time.Time         `json:"date"`
+}
+
 // TriageEvent est émis vers le flux SSE de La Planque (events_sse.go).
 type TriageEvent struct {
 	Type        string  `json:"type"`
@@ -144,7 +151,7 @@ func PromoteStagedThreads(client *store.Client, resolver *config.Resolver, opts 
 //   - Étage 0 : Embedding nettoyé (taskType CLUSTERING) via pool 4 clés + matching thread (0.90 / 0.86)
 //   - Étage 1 : Decision 2 (ou fallback) via pool 4 clés — création thread DIFFÉRÉE après le DROP
 //   - Étage 2 : Clustering niveau 2 (EventCluster >= 0.82 / 36h, max 2 brouillons/24h)
-//     + tampon STAGING 10 min (fast-track si score >= 82 ou >= 2 médias distincts).
+//   - tampon STAGING 10 min (fast-track si score >= 82 ou >= 2 médias distincts).
 func ProcessIncomingArticle(
 	ctx context.Context,
 	client *store.Client,

@@ -12,9 +12,9 @@ import (
 	"time"
 
 	"github.com/Flayrox/lassez.fr/daemon/internal/config"
-	"github.com/Flayrox/lassez.fr/daemon/internal/store"
 	"github.com/Flayrox/lassez.fr/daemon/internal/publish"
 	"github.com/Flayrox/lassez.fr/daemon/internal/qoe"
+	"github.com/Flayrox/lassez.fr/daemon/internal/store"
 )
 
 type publisherPlatform struct {

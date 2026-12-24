@@ -20,8 +20,15 @@ export interface QuotaKeyRow {
   models: QuotaModelSlot[]
 }
 
+export interface QuotaModelMeta {
+  id: string
+  label: string
+  role: string
+}
+
 export interface QuotaSnapshot {
   keys: QuotaKeyRow[]
+  models?: QuotaModelMeta[]
   resetAtPT: string | null
   updatedAt: string | null
   totalUsed: number
@@ -30,13 +37,14 @@ export interface QuotaSnapshot {
   cooldownCount: number
 }
 
-export const CASCADE_MODELS: { id: string; label: string; role: string }[] = [
-  { id: 'gemini-helium', label: 'Gemini Helium', role: 'Rédaction' },
-  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', role: 'Orchestration' },
-  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', role: 'Tri & Flash' },
-  { id: 'gemini-decision-2', label: 'Decision 2', role: 'Scoring' },
+// Fallback offline synchronisé avec ModelCatalog backend (daemon/internal/nodes/quota.go).
+export const CASCADE_MODELS: QuotaModelMeta[] = [
+  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', role: 'Rédaction #1' },
+  { id: 'gemini-helium', label: 'Gemini Helium', role: 'Rédaction #2' },
+  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', role: 'Rédaction #3' },
+  { id: 'gemini-decision-2', label: 'Decision 2', role: 'Tri v2' },
   { id: 'gemini-embedding-001', label: 'Embedding 001', role: 'Clustering' },
-  { id: 'gemini-3.5-flash-lite', label: 'Flash Lite 3.5', role: 'Repli léger' },
+  { id: 'gemini-3.5-flash-lite', label: 'Flash Lite 3.5', role: 'Assistant & Vision' },
 ]
 
 function asNum(v: unknown, fallback = 0): number {
@@ -171,8 +179,33 @@ export function normalizeQuotas(payload: unknown): QuotaSnapshot | null {
     totalLimit = asNum(root.totalLimit ?? root.total_limit, totalLimit)
   }
 
+  const models: QuotaModelMeta[] = []
+  if (Array.isArray(root.models)) {
+    for (const m of root.models) {
+      const id = asStr(m?.id ?? m?.model)
+      if (!id) continue
+      const fallback = modelMeta(id)
+      models.push({
+        id,
+        label: asStr(m?.label) ?? fallback.label,
+        role: asStr(m?.role) ?? fallback.role,
+      })
+    }
+  } else {
+    const seen = new Set<string>()
+    for (const k of keys) {
+      for (const s of k.models) {
+        if (!seen.has(s.model)) {
+          seen.add(s.model)
+          models.push({ id: s.model, label: s.label, role: s.role })
+        }
+      }
+    }
+  }
+
   return {
     keys,
+    models: models.length ? models : undefined,
     resetAtPT,
     updatedAt,
     totalUsed,

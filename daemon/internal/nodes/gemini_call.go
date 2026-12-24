@@ -65,10 +65,10 @@ const (
 
 	// Orchestrateur (chef de desk) : 1 appel/cycle, strict, thinking MOYEN —
 	// il planifie et aiguille, la rédaction rédige (très élevé).
-	orchestratorTemp      = float32(0.1)
-	orchestratorTopP      = float32(0.9)
-	orchestratorTokens    = int32(8192)
-	orchestratorThinking  = int32(2048)
+	orchestratorTemp     = float32(0.1)
+	orchestratorTopP     = float32(0.9)
+	orchestratorTokens   = int32(8192)
+	orchestratorThinking = int32(2048)
 )
 
 // geminiProvider — le fournisseur vers lequel part l'appel REST.
@@ -96,13 +96,13 @@ type geminiTurn struct {
 type geminiParams struct {
 	apiKey            string
 	model             string
-	modelFallback     string          // modèle de repli si 429 (ex: 3.7 flash hors quota → flash-lite)
+	modelFallback     string // modèle de repli si 429 (ex: 3.7 flash hors quota → flash-lite)
 	system            string
 	user              string
-	fewShotTurns      []geminiTurn    // tours user/model réels prépendus dans contents[] (multi-turn few-shot)
+	fewShotTurns      []geminiTurn // tours user/model réels prépendus dans contents[] (multi-turn few-shot)
 	temperature       float32
 	topP              float32
-	omitTopP          bool            // omet topP pour laisser le défaut natif des modèles thinking
+	omitTopP          bool // omet topP pour laisser le défaut natif des modèles thinking
 	maxTokens         int32
 	thinkingBudget    int32           // thinking tokens (raisonnement) — 0 = pas de raisonnement
 	thinkingLevel     string          // override explicite Gemini 4 ("low" | "medium" | "high" | "xhigh")
@@ -594,21 +594,14 @@ func PingVertex(ctx context.Context, vc *vertexConfig) (latencyMs int64, reply s
 func jsonObj(props map[string]any, required []string) map[string]any {
 	return map[string]any{"type": "object", "properties": props, "required": required}
 }
-func jsonStr(desc string) map[string]any   { return map[string]any{"type": "string", "description": desc} }
-func jsonBool(desc string) map[string]any  { return map[string]any{"type": "boolean", "description": desc} }
+func jsonStr(desc string) map[string]any {
+	return map[string]any{"type": "string", "description": desc}
+}
+func jsonBool(desc string) map[string]any {
+	return map[string]any{"type": "boolean", "description": desc}
+}
 func jsonArr(desc string) map[string]any {
 	return map[string]any{"type": "array", "description": desc, "items": map[string]any{"type": "string"}}
-}
-
-// schemaResearcher — Tri : approbation + score 0-100 + raison + catégorie.
-func schemaResearcher() map[string]any {
-	return jsonObj(map[string]any{
-		"approved":          jsonBool("true si le sujet mérite d'être traité, false sinon"),
-		"score":             map[string]any{"type": "integer", "description": "Note 0-100 (≥ scoreThreshold = accepté)"},
-		"reason":            jsonStr("Justification du verdict"),
-		"suggestedTaxonomy": jsonStr("Un des ids de CATÉGORIES DISPONIBLES ci-dessus"),
-		"suggestedGeo":      jsonStr("france ou international"),
-	}, []string{"approved", "score", "reason"})
 }
 
 // schemaEditorialist — Rédaction : le brouillon complet (schéma des formats).
@@ -627,22 +620,6 @@ func schemaEditorialist() map[string]any {
 		"video_request":         jsonStr("Question courte demandant la vidéo au rédacteur si needs_video_from_desk=true, sinon vide"),
 		"metadata":              jsonObj(map[string]any{"accent_color": jsonStr("Couleur du format")}, []string{"accent_color"}),
 	}, []string{"angle_editorial", "taxonomie", "geo", "headline", "body"})
-}
-
-// schemaOrchestrator — Chef de desk : une décision par sujet de la liste
-// (keep/drop + aiguillage format/zone/angle).
-func schemaOrchestrator() map[string]any {
-	item := jsonObj(map[string]any{
-		"id":       jsonStr("L'id du sujet, exactement tel que fourni dans la liste"),
-		"decision": jsonStr("keep (à traiter) ou drop (à écarter)"),
-		"taxonomy": jsonStr("Un des ids de CATÉGORIES DISPONIBLES (obligatoire si keep)"),
-		"geo":      jsonStr("france ou international (obligatoire si keep)"),
-		"angle":    jsonStr("L'angle à prendre, une phrase (obligatoire si keep)"),
-		"reason":   jsonStr("Justification du choix"),
-	}, []string{"id", "decision"})
-	return jsonObj(map[string]any{
-		"decisions": map[string]any{"type": "array", "description": "Une entrée par sujet de la liste, sans omission ni invention", "items": item},
-	}, []string{"decisions"})
 }
 
 // CallGeminiWithPool exécute un appel Gemini en tournant sur le pool de clés fourni
@@ -747,4 +724,3 @@ func CallGeminiDirect(ctx context.Context, resolver *config.Resolver, prompt str
 	text, _, err := CallGeminiWithPool(ctx, keys, params)
 	return text, err
 }
-

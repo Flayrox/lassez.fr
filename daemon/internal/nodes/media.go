@@ -9,9 +9,9 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"time"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Flayrox/lassez.fr/daemon/internal/config"
 	"github.com/Flayrox/lassez.fr/daemon/internal/store"
@@ -254,7 +254,7 @@ func wikimediaImageSearch(ctx context.Context, query string) ([]imageResult, err
 	var r struct {
 		Query struct {
 			Pages map[string]struct {
-				Title      string `json:"title"`
+				Title     string `json:"title"`
 				ImageInfo []struct {
 					URL      string `json:"url"`
 					ThumbURL string `json:"thumburl"`

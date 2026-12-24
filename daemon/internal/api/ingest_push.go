@@ -240,6 +240,8 @@ func (srv *Server) getQuotas(w http.ResponseWriter, _ *http.Request) {
 
 	type quotaKeyModel struct {
 		Model         string `json:"model"`
+		Label         string `json:"label"`
+		Role          string `json:"role"`
 		Used          int    `json:"used"`
 		Limit         int    `json:"limit"`
 		Remaining     int    `json:"remaining"`
@@ -262,6 +264,8 @@ func (srv *Server) getQuotas(w http.ResponseWriter, _ *http.Request) {
 		}
 		grouped[sl.KeyIndex] = append(grouped[sl.KeyIndex], quotaKeyModel{
 			Model:         sl.Model,
+			Label:         sl.Label,
+			Role:          sl.Role,
 			Used:          sl.Used,
 			Limit:         sl.Limit,
 			Remaining:     sl.Remaining,
@@ -287,6 +291,7 @@ func (srv *Server) getQuotas(w http.ResponseWriter, _ *http.Request) {
 			"reset_at":    snap.ResetAt,
 			"reset_at_pt": snap.ResetAt,
 			"key_count":   snap.KeyCount,
+			"models":      snap.Models,
 			"keys":        keys,
 			"slots":       snap.Slots,
 			"totals":      snap.Totals,

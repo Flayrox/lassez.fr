@@ -508,12 +508,13 @@ onMounted(() => {
 
 const resetCountdown = computed(() => formatPTResetCountdown(system.quotas?.resetAtPT ?? null))
 const quotaColumns = computed(() => {
-  const known = new Map(CASCADE_MODELS.map((m) => [m.id, m.label]))
   const q = system.quotas
-  if (!q) return CASCADE_MODELS.map((m) => ({ id: m.id, label: m.label }))
+  const catalog = q?.models?.length ? q.models : CASCADE_MODELS
+  const known = new Map(catalog.map((m) => [m.id, m.label]))
+  if (!q) return catalog.map((m) => ({ id: m.id, label: m.label }))
   const cols: { id: string; label: string }[] = []
   const seen = new Set<string>()
-  for (const m of CASCADE_MODELS) {
+  for (const m of catalog) {
     cols.push({ id: m.id, label: m.label })
     seen.add(m.id)
   }

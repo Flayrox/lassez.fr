@@ -671,199 +671,48 @@
       </section>
     </div>
 
-    <!-- Dialog confortable d'édition de prompt -->
-    <Dialog :open="!!editBlock" @update:open="(v: boolean) => { if (!v) editBlock = null }">
-      <DialogContent class="sm:max-w-3xl">
-        <DialogHeader>
-          <DialogTitle class="text-sm">{{ editBlock?.label }}</DialogTitle>
-          <DialogDescription class="text-xs">{{ editBlock?.help }}</DialogDescription>
-        </DialogHeader>
-        <div v-if="editBlock" class="space-y-2">
-          <Textarea
-            :model-value="editBlock.get()"
-            class="h-[55vh] text-xs leading-relaxed"
-            @update:model-value="(v) => editBlock?.set(String(v))"
-          />
-          <div class="flex items-center justify-between text-[11px] text-muted-foreground">
-            <Button
-              v-if="editBlock.resetTo"
-              variant="ghost"
-              size="xs"
-              class="h-6 text-[11px] text-muted-foreground hover:text-destructive"
-              @click="editBlock.set(editBlock.resetTo)"
-            >
-              Remettre par défaut
-            </Button>
-            <span class="ml-auto font-mono">{{ editBlock.get().length }} caractères</span>
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" size="sm" @click="editBlock = null">Fermer</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <RobotPromptDialog :block="editBlock" @close="editBlock = null" />
 
-    <!-- Dialog épuré d'édition d'un format (4 champs humains + Technique replié) -->
-    <Dialog :open="!!editingFormat" @update:open="(v: boolean) => { if (!v) editingFormat = null }">
-      <DialogContent class="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle class="text-sm">{{ editingFormat ? cleanFormatName(editingFormat.nom) : '' }}</DialogTitle>
-          <DialogDescription class="text-xs">Décris quand utiliser ce format, son style et ses canaux de sortie.</DialogDescription>
-        </DialogHeader>
-        <div v-if="editingFormat" class="flex max-h-[70vh] flex-col gap-4 overflow-y-auto pr-1 text-xs">
-          <div class="grid gap-3 sm:grid-cols-[1fr_auto]">
-            <div class="space-y-1">
-              <p class="font-medium text-muted-foreground">Nom</p>
-              <Input
-                class="h-8 text-xs"
-                :model-value="editingFormat.nom"
-                @update:model-value="(v) => { if (editingFormat) { editingFormat.nom = String(v); store.markDirty() } }"
-              />
-            </div>
-            <div class="space-y-1">
-              <p class="font-medium text-muted-foreground">Couleur</p>
-              <input
-                type="color"
-                :value="editingFormat.couleur"
-                class="h-8 w-12 cursor-pointer rounded border border-border bg-transparent p-0.5"
-                @input="(e) => { if (editingFormat) { editingFormat.couleur = (e.target as HTMLInputElement).value; store.markDirty() } }"
-              />
-            </div>
-          </div>
+    <RobotFormatDialog
+      :format="editingFormat"
+      :platforms="PLATFORMS"
+      :clean-format-name="cleanFormatName"
+      :matrix-of="matrixOf"
+      :model-of="modelOf"
+      :is-valid-json="isValidJson"
+      @close="editingFormat = null"
+      @dirty="store.markDirty()"
+      @add-example="addExample"
+      @remove-example="removeExample"
+      @set-matrix="setMatrix"
+      @set-model="setModel"
+    />
 
-          <div class="space-y-1">
-            <p class="font-medium text-muted-foreground">Quand l'utiliser</p>
-            <Input
-              class="h-8 text-xs"
-              placeholder="Ex : info courte et factuelle, événement immédiat…"
-              :model-value="editingFormat.description"
-              @update:model-value="(v) => { if (editingFormat) { editingFormat.description = String(v); store.markDirty() } }"
-            />
-          </div>
-
-          <div class="space-y-1">
-            <p class="font-medium text-muted-foreground">Consigne de style</p>
-            <Textarea
-              :rows="5"
-              class="text-xs leading-relaxed"
-              placeholder="Ex : 2 lignes max, brut, factuel, angle critique…"
-              :model-value="editingFormat.consigne"
-              @update:model-value="(v) => { if (editingFormat) { editingFormat.consigne = String(v); store.markDirty() } }"
-            />
-          </div>
-
-          <div class="space-y-2">
-            <div class="flex items-center justify-between">
-              <p class="font-medium text-muted-foreground">Exemples</p>
-              <Button variant="outline" size="xs" class="h-6 text-[11px]" @click="addExample(editingFormat)">+ Exemple</Button>
-            </div>
-            <div v-for="(ex, i) in editingFormat.exemples" :key="i" class="relative">
-              <Textarea
-                :rows="2"
-                class="pr-8 text-xs"
-                :placeholder="`Exemple #${i + 1}`"
-                :model-value="ex"
-                @update:model-value="(v) => { if (editingFormat) { editingFormat.exemples[i] = String(v); store.markDirty() } }"
-              />
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                class="absolute top-1.5 right-1.5 size-6 text-muted-foreground"
-                title="Retirer"
-                @click="removeExample(editingFormat, i)"
-              >
-                <XIcon class="size-3" />
-              </Button>
-            </div>
-            <p v-if="!editingFormat.exemples.length" class="text-[11px] text-muted-foreground italic">Aucun exemple pour l'instant.</p>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-3">
-            <span class="font-medium text-muted-foreground">Canaux de sortie</span>
-            <label v-for="p in PLATFORMS" :key="p.key" class="flex cursor-pointer items-center gap-1.5">
-              <Switch
-                :model-value="matrixOf(editingFormat.id, p.key)"
-                @update:model-value="(v: boolean) => { if (editingFormat) setMatrix(editingFormat.id, p.key, v) }"
-              />
-              <span>{{ p.label }}</span>
-            </label>
-          </div>
-
-          <details class="border-t pt-3">
-            <summary class="cursor-pointer list-none text-xs text-muted-foreground hover:text-foreground select-none">
-              Technique (modèle spécifique &amp; schéma JSON)
-            </summary>
-            <div class="mt-3 space-y-3">
-              <div class="flex items-center justify-between gap-4">
-                <span class="font-medium text-muted-foreground">Modèle spécifique (optionnel)</span>
-                <div class="w-56">
-                  <ModelSelect
-                    :model-value="modelOf(editingFormat.id)"
-                    @update:model-value="setModel(editingFormat.id, $event)"
-                  />
-                </div>
-              </div>
-              <div class="space-y-1">
-                <div class="flex items-center justify-between">
-                  <p class="font-medium text-muted-foreground">Schéma JSON de sortie</p>
-                  <span v-if="!isValidJson(editingFormat.schema)" class="text-[10px] text-warning">JSON invalide</span>
-                  <span v-else class="text-[10px] text-emerald-400">JSON valide</span>
-                </div>
-                <Textarea
-                  :rows="5"
-                  class="font-mono text-[10px]"
-                  :model-value="editingFormat.schema"
-                  @update:model-value="(v) => { if (editingFormat) { editingFormat.schema = String(v); store.markDirty() } }"
-                />
-              </div>
-            </div>
-          </details>
-        </div>
-        <DialogFooter>
-          <span class="mr-auto text-[11px] text-muted-foreground">Sauvegarde automatique</span>
-          <Button size="sm" @click="editingFormat = null">Fermer</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-
-    <!-- Dialog : ajouter / modifier un modèle IA -->
-    <Dialog v-model:open="modelOpen">
-      <DialogContent class="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle class="text-sm">{{ modelIndex >= 0 ? 'Modifier le modèle' : 'Ajouter un modèle' }}</DialogTitle>
-          <DialogDescription class="text-xs">Nom affiché et identifiant API utilisé par le robot.</DialogDescription>
-        </DialogHeader>
-        <div class="space-y-3 text-xs">
-          <div class="space-y-1">
-            <p class="font-medium text-muted-foreground">Nom affiché</p>
-            <Input v-model="modelLabel" placeholder="Gemini Flash…" class="h-8 text-xs" />
-          </div>
-          <div class="space-y-1">
-            <p class="font-medium text-muted-foreground">ID API</p>
-            <Input v-model="modelValue" placeholder="gemini-3.8-flash…" class="h-8 font-mono text-xs" />
-          </div>
-          <p v-if="modelError" class="text-xs text-destructive">{{ modelError }}</p>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" size="sm" @click="modelOpen = false">Annuler</Button>
-          <Button size="sm" :disabled="!modelLabel.trim() || !modelValue.trim()" @click="saveModel">Enregistrer</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <RobotModelDialog
+      v-model:open="modelOpen"
+      :editing="modelIndex >= 0"
+      :label="modelLabel"
+      :value="modelValue"
+      :error="modelError"
+      @update:label="modelLabel = $event"
+      @update:value="modelValue = $event"
+      @save="saveModel"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { CopyIcon, MoreHorizontalIcon, PencilIcon, PlusIcon, Trash2Icon, XIcon } from '@lucide/vue'
+import { CopyIcon, MoreHorizontalIcon, PencilIcon, PlusIcon, Trash2Icon } from '@lucide/vue'
 import { Button } from './ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu'
 import { Input } from './ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
 import { Switch } from './ui/switch'
-import { Textarea } from './ui/textarea'
 import ModelSelect from './ModelSelect.vue'
+import RobotPromptDialog, { type PromptBlock } from './robot/RobotPromptDialog.vue'
+import RobotFormatDialog from './robot/RobotFormatDialog.vue'
+import RobotModelDialog from './robot/RobotModelDialog.vue'
 import { useConfigStore, type FormatItem } from '../stores/config'
 import { usePipelinesStore } from '../stores/pipelines'
 import { FACTORY_PROMPTS } from '../stores/factory'
@@ -919,14 +768,6 @@ function clampNum(raw: string | number, min: number, max: number) {
 }
 
 // ── Prompts éditoriaux ──
-interface PromptBlock {
-  key: string
-  label: string
-  help: string
-  resetTo: string
-  get: () => string
-  set: (v: string) => void
-}
 
 const setKey = (key: keyof typeof store.ecriture) => (v: string) => {
   ;(store.ecriture as any)[key] = v

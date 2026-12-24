@@ -5,113 +5,21 @@
       Impossible de joindre le robot ({{ store.error }}).
     </div>
 
-    <!-- Barre d'outils unique et fine -->
-    <div class="flex flex-wrap items-center gap-2">
-      <div class="flex h-7 max-w-[240px] flex-1 items-center gap-1.5 rounded-md border border-transparent bg-muted/40 px-2.5 transition-colors focus-within:border-ring focus-within:ring-1 focus-within:ring-ring">
-        <SearchIcon class="size-3.5 shrink-0 text-muted-foreground" />
-        <input
-          v-model="search"
-          placeholder="Rechercher un signal…"
-          class="w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground"
-        />
-        <button
-          v-if="search"
-          type="button"
-          class="rounded-sm text-muted-foreground transition-colors hover:text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          @click="search = ''"
-        >
-          <XIcon class="size-3" />
-        </button>
-      </div>
-
-      <!-- Zone -->
-      <div class="inline-flex h-7 items-center rounded-md bg-muted/40 p-0.5 text-[11px]">
-        <button
-          v-for="g in GEO_OPTIONS"
-          :key="g.value"
-          type="button"
-          class="h-6 rounded-sm px-2 font-medium cursor-pointer transition-all duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          :class="geo === g.value ? 'bg-background text-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground'"
-          @click="geo = g.value"
-        >
-          {{ g.label }}
-        </button>
-      </div>
-
-      <!-- Format (affiché seulement s'il y a plus d'un format) -->
-      <Popover v-if="formatOptions.length > 2">
-        <PopoverTrigger as-child>
-          <Button variant="ghost" size="sm" class="h-7 gap-1 px-2 text-[11px] font-normal text-muted-foreground hover:text-foreground">
-            <span>{{ formatLabel }}</span>
-            <ChevronsUpDownIcon class="size-3 opacity-60" />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent class="w-48 p-0" align="start">
-          <Command>
-            <CommandInput v-model="formatSearch" placeholder="Format…" class="h-8" />
-            <CommandList>
-              <CommandEmpty>Aucun format</CommandEmpty>
-              <CommandGroup>
-                <CommandItem v-for="f in formatOptions" :key="f.value" :value="f.label" @select="formatFilter = f.value; formatSearch = ''">
-                  {{ f.label }}
-                </CommandItem>
-              </CommandGroup>
-            </CommandList>
-          </Command>
-        </PopoverContent>
-      </Popover>
-
-      <!-- Droite : bascule Flux / Colonnes + Direct + Actualiser -->
-      <div class="ml-auto flex items-center gap-1.5">
-        <span
-          class="inline-flex items-center gap-1 px-1 text-[10px] font-medium"
-          :class="store.liveConnected ? 'text-emerald-400' : 'text-muted-foreground'"
-          :title="store.liveConnected ? 'Connecté en direct' : 'Hors direct'"
-        >
-          <span class="size-1.5 rounded-full" :class="store.liveConnected ? 'bg-emerald-500' : 'bg-muted-foreground/60'"></span>
-          <span class="hidden sm:inline">{{ store.liveConnected ? 'Direct' : 'Hors direct' }}</span>
-        </span>
-
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          :disabled="store.loading"
-          title="Actualiser"
-          @click="refresh"
-        >
-          <RefreshCwIcon class="size-3.5" :class="store.loading ? 'animate-spin' : ''" />
-        </Button>
-
-        <div class="inline-flex h-7 items-center rounded-md bg-muted/50 p-0.5 text-[11px]">
-          <button
-            type="button"
-            class="inline-flex h-6 items-center gap-1 rounded-sm px-2 cursor-pointer transition-all duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            :class="layoutMode === 'stream' ? 'bg-background text-foreground font-medium shadow-2xs' : 'text-muted-foreground hover:text-foreground'"
-            title="Vue flux groupé"
-            @click="layoutMode = 'stream'"
-          >
-            <ListIcon class="size-3" />
-            <span class="hidden sm:inline">Flux</span>
-          </button>
-          <button
-            type="button"
-            class="inline-flex h-6 items-center gap-1 rounded-sm px-2 cursor-pointer transition-all duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            :class="layoutMode === 'board' ? 'bg-background text-foreground font-medium shadow-2xs' : 'text-muted-foreground hover:text-foreground'"
-            title="Vue colonnes"
-            @click="layoutMode = 'board'"
-          >
-            <Columns3Icon class="size-3" />
-            <span class="hidden sm:inline">Colonnes</span>
-          </button>
-        </div>
-
-        <Button v-if="!props.embedded" size="sm" :disabled="system.scanning" @click="scanOpen = true">
-          <Spinner v-if="system.scanning" class="size-3" />
-          <PlayIcon v-else class="size-3" />
-          {{ system.scanning ? 'Scan…' : 'Scan' }}
-        </Button>
-      </div>
-    </div>
+    <SignauxToolbar
+      v-model:search="search"
+      v-model:geo="geo"
+      v-model:format-filter="formatFilter"
+      v-model:layout-mode="layoutMode"
+      :geo-options="GEO_OPTIONS"
+      :format-options="formatOptions"
+      :format-label="formatLabel"
+      :live-connected="store.liveConnected"
+      :loading="store.loading"
+      :scanning="system.scanning"
+      :embedded="props.embedded"
+      @refresh="refresh"
+      @open-scan="scanOpen = true"
+    />
 
     <!-- Bandeau scan manuel actif -->
     <div
@@ -122,49 +30,13 @@
       <span>Analyse des sources RSS en cours…</span>
     </div>
 
-    <!-- Section Programmés (affichée uniquement s'il y a des posts datés en attente) -->
-    <section v-if="pendingPublications.length > 0" class="space-y-1.5">
-      <div class="flex items-center gap-1.5 px-1 py-0.5 text-[11px] font-medium text-muted-foreground">
-        <span class="size-1.5 rounded-full bg-violet-400"></span>
-        <span>Programmés</span>
-        <span class="font-mono text-[10px] text-muted-foreground/80">{{ pendingPublications.length }}</span>
-      </div>
-      <div class="divide-y divide-border/50 overflow-hidden rounded-lg border border-border/70 bg-background/60">
-        <div
-          v-for="pub in pendingPublications"
-          :key="`${pub.pipelineId}-${pub.id}`"
-          class="flex items-center gap-2.5 px-3 py-2 text-xs"
-        >
-          <span class="w-24 shrink-0 font-mono text-[11px] tabular-nums text-violet-300">
-            {{ formatPubDateTime(pub.scheduled_at) }}
-          </span>
-          <span class="shrink-0 rounded bg-muted/70 px-1.5 py-0.5 font-mono text-[9px] uppercase text-muted-foreground">
-            {{ pub.platform }}
-          </span>
-          <p class="min-w-0 flex-1 truncate font-medium text-foreground">{{ pubHeadline(pub) }}</p>
-          <div class="flex shrink-0 items-center gap-0.5">
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              class="size-6 text-muted-foreground hover:text-foreground"
-              title="Changer la date"
-              @click="openReschedulePub(pub)"
-            >
-              <ClockIcon class="size-3.5" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              class="size-6 text-muted-foreground hover:text-destructive"
-              title="Annuler la programmation"
-              @click="cancelPublication(pub)"
-            >
-              <XIcon class="size-3.5" />
-            </Button>
-          </div>
-        </div>
-      </div>
-    </section>
+    <SignauxScheduledBar
+      :publications="pendingPublications"
+      :headline-of="pubHeadline"
+      :format-date-time="formatPubDateTime"
+      @reschedule="openReschedulePub"
+      @cancel="cancelPublication"
+    />
 
     <!-- Chargement initial -->
     <div v-if="store.loading && store.all.length === 0" class="space-y-3 rounded-md border border-border/70 p-4">
@@ -196,445 +68,51 @@
       <Button size="sm" class="mt-4" @click="scanOpen = true">Lancer un scan</Button>
     </div>
 
-    <!-- ══ VUE FLUX (tous les statuts visibles sans onglets forcés) ══ -->
-    <div v-else-if="layoutMode === 'stream'" class="space-y-4">
-      <template v-for="g in visibleStreamGroups" :key="g.key">
-        <section class="space-y-1.5">
-          <button
-            type="button"
-            class="flex w-full items-center justify-between px-1 py-0.5 text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-            @click="toggleGroup(g.key)"
-          >
-            <span class="inline-flex items-center gap-1.5">
-              <ChevronRightIcon
-                class="size-3.5 transition-transform"
-                :class="openGroups[g.key] ? 'rotate-90' : ''"
-              />
-              <span class="size-1.5 rounded-full" :class="g.dotClass"></span>
-              <span>{{ g.label }}</span>
-              <span class="font-mono text-[10px] text-muted-foreground/80">{{ g.items.length }}</span>
-            </span>
-          </button>
+    <SignauxStream
+      v-else-if="layoutMode === 'stream'"
+      :groups="visibleStreamGroups"
+      :open-groups="openGroups"
+      :displayed-items-for-group="displayedItemsForGroup"
+      :selected="selected"
+      :expanded-id="expandedId"
+      :focused-id="focusedId"
+      :show-all-published="showAllPublished"
+      :published-limit="PUBLISHED_LIMIT"
+      :format-choices="formatChoices"
+      :dot-fiabilite="dotFiabilite"
+      :time-ago-short="timeAgoShort"
+      :short-format="shortFormat"
+      :can-reject="canReject"
+      :can-correct="canCorrect"
+      :can-delete="canDelete"
+      @toggle-group="toggleGroup"
+      @toggle-expand="toggleExpand"
+      @toggle-select="toggle"
+      @bulk="bulk"
+      @schedule="openScheduleSignal"
+      @quote="openQuoteSignal"
+      @correct="openCorrectSignal"
+      @slide="openInSlide"
+      @open-thread="openThread"
+      @change-format="changeFormat"
+      @mute="muteDossier"
+      @delete="delOne"
+      @show-all-published="showAllPublished = true"
+    />
 
-          <div
-            v-if="openGroups[g.key]"
-            class="divide-y divide-border/50 overflow-hidden rounded-lg border border-border/70 bg-background/60"
-          >
-            <ContextMenu v-for="s in displayedItemsForGroup(g)" :key="s.id">
-              <ContextMenuTrigger as-child>
-                <div
-                  class="transition-colors"
-                  :class="[
-                    selected.includes(s.id) ? 'bg-muted/50' : '',
-                    expandedId === s.id ? 'bg-muted/25' : '',
-                    focusedId === s.id && expandedId !== s.id ? 'ring-1 ring-inset ring-foreground/15' : '',
-                  ]"
-                >
-                  <!-- Ligne principale -->
-                  <div
-                    class="group flex items-start gap-2.5 px-3 py-2.5 hover:bg-muted/30 cursor-pointer"
-                    @click="toggleExpand(s.id)"
-                  >
-                    <div class="flex items-center gap-2 pt-1 shrink-0" @click.stop>
-                      <input
-                        type="checkbox"
-                        :checked="selected.includes(s.id)"
-                        class="accent-primary transition-opacity cursor-pointer"
-                        :class="selected.includes(s.id) ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'"
-                        @change="toggle(s.id)"
-                      />
-                      <span
-                        class="size-1.5 rounded-full"
-                        :class="dotFiabilite(s.fiabilite)"
-                        :title="`Fiabilité ${s.fiabilite}`"
-                      ></span>
-                    </div>
-
-                    <div class="min-w-0 flex-1 space-y-0.5">
-                      <div class="flex items-center gap-1.5">
-                        <p class="min-w-0 flex-1 truncate text-[13px] font-medium leading-snug text-foreground">
-                          {{ s.source_title }}
-                        </p>
-                        <span
-                          v-if="s.is_update"
-                          class="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-amber-400"
-                        >
-                          MÀJ
-                        </span>
-                        <span
-                          v-if="s.triage_action === 'PUBLISH_NOW'"
-                          class="shrink-0 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-400"
-                        >
-                          IMMÉDIAT
-                        </span>
-                        <span
-                          v-if="s.type_ouverture"
-                          class="hidden shrink-0 rounded bg-muted/70 px-1.5 py-0.5 text-[10px] text-muted-foreground sm:inline"
-                        >
-                          {{ shortFormat(s.type_ouverture) }}
-                        </span>
-                      </div>
-                      <p class="line-clamp-1 text-[11px] leading-relaxed text-muted-foreground">
-                        <span v-if="s.flash_content">{{ s.flash_content }}</span>
-                        <span v-else class="italic opacity-60">Aucun résumé</span>
-                      </p>
-                      <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[10px] text-muted-foreground/80">
-                        <button
-                          v-if="s.thread_id"
-                          type="button"
-                          class="inline-flex items-center gap-1 rounded bg-muted/70 px-1.5 py-0.5 font-mono text-[9px] text-foreground/80 hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
-                          title="Ouvrir le sujet dans Sujets suivis"
-                          @click.stop="openThread(s.thread_id)"
-                        >
-                          Sujet #{{ s.thread_id }}
-                        </button>
-                        <span v-if="s.source_count && s.source_count > 1" class="font-mono text-emerald-400">
-                          {{ s.source_count }} sources
-                        </span>
-                        <span v-if="s.triage_score && s.triage_score > 0" class="font-mono">
-                          score {{ Math.round(s.triage_score) }}
-                        </span>
-                        <span>{{ s.geo === 'france' ? 'FR' : 'Int.' }}</span>
-                        <span v-if="s.tags" class="truncate">{{ s.tags.split(',').map(t => '#' + t.trim()).join(' ') }}</span>
-                      </div>
-                    </div>
-
-                    <div class="flex shrink-0 items-center gap-0.5 pt-0.5" @click.stop>
-                      <span
-                        class="mr-1 whitespace-nowrap font-mono text-[10px] tabular-nums text-muted-foreground transition-opacity"
-                        :class="expandedId === s.id ? 'opacity-100' : 'group-hover:hidden'"
-                      >
-                        {{ timeAgoShort(s.created_at) }}
-                      </span>
-                      <Button
-                        v-if="s.status === 'PENDING'"
-                        variant="ghost"
-                        size="icon-xs"
-                        class="size-6 text-emerald-400 hover:bg-emerald-500/15 hover:text-emerald-300"
-                        :class="expandedId === s.id ? 'opacity-100' : 'hidden group-hover:inline-flex'"
-                        title="Valider (v)"
-                        @click="bulk([s.id], 'QUEUED')"
-                      >
-                        <CheckIcon class="size-3.5" />
-                      </Button>
-                      <Button
-                        v-if="s.status !== 'PUBLISHED'"
-                        variant="ghost"
-                        size="icon-xs"
-                        class="size-6 text-muted-foreground hover:text-violet-300"
-                        :class="expandedId === s.id ? 'opacity-100' : 'hidden group-hover:inline-flex'"
-                        title="Programmer à une date précise"
-                        @click="openScheduleSignal(s)"
-                      >
-                        <ClockIcon class="size-3.5" />
-                      </Button>
-                      <Button
-                        v-if="canReject(s.status)"
-                        variant="ghost"
-                        size="icon-xs"
-                        class="size-6 text-muted-foreground hover:bg-destructive/15 hover:text-destructive"
-                        :class="expandedId === s.id ? 'opacity-100' : 'hidden group-hover:inline-flex'"
-                        title="Rejeter (x)"
-                        @click="bulk([s.id], 'REJECTED')"
-                      >
-                        <XIcon class="size-3.5" />
-                      </Button>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger as-child>
-                          <Button variant="ghost" size="icon-xs" class="size-6 text-muted-foreground hover:text-foreground">
-                            <MoreHorizontalIcon class="size-3.5" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" class="w-44">
-                          <DropdownMenuItem v-if="s.status === 'PENDING'" @select="bulk([s.id], 'QUEUED')">
-                            <CheckIcon data-icon="inline-start" /> Valider
-                          </DropdownMenuItem>
-                          <DropdownMenuItem v-if="s.status === 'REJECTED' || s.status === 'REJECTED_ERROR'" @select="bulk([s.id], 'PENDING')">
-                            <RefreshCwIcon data-icon="inline-start" /> Remettre à valider
-                          </DropdownMenuItem>
-                          <DropdownMenuItem v-if="canReject(s.status)" class="text-destructive focus:text-destructive" @select="bulk([s.id], 'REJECTED')">
-                            <XIcon data-icon="inline-start" /> Rejeter
-                          </DropdownMenuItem>
-                          <DropdownMenuItem v-if="s.status !== 'PUBLISHED'" @select="openScheduleSignal(s)">
-                            <ClockIcon data-icon="inline-start" /> Programmer…
-                          </DropdownMenuItem>
-                          <DropdownMenuItem v-if="s.status === 'PUBLISHED'" @select="openQuoteSignal(s)">
-                            <QuoteIcon data-icon="inline-start" /> Citer & analyser
-                          </DropdownMenuItem>
-                          <DropdownMenuItem v-if="canCorrect(s.status)" @select="openCorrectSignal(s)">
-                            <PencilIcon data-icon="inline-start" /> Corriger
-                          </DropdownMenuItem>
-                          <DropdownMenuItem @select="openInSlide(s)">
-                            <ClapperboardIcon data-icon="inline-start" /> Créer un visuel
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuLabel class="px-2 py-1 text-[10px] font-medium text-muted-foreground">
-                            Changer de format
-                          </DropdownMenuLabel>
-                          <DropdownMenuItem
-                            v-for="fmt in formatChoices"
-                            :key="fmt.id"
-                            @select="changeFormat(s.id, fmt.id)"
-                          >
-                            <span class="size-2 shrink-0 rounded-full" :style="{ background: fmt.couleur }"></span>
-                            <span class="truncate">{{ fmt.label }}</span>
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem v-if="s.thread_id" @select="muteDossier(s.thread_id)">
-                            <XIcon data-icon="inline-start" /> Muter ce sujet (24h)
-                          </DropdownMenuItem>
-                          <DropdownMenuItem v-if="canDelete(s.status)" class="text-destructive focus:text-destructive" @select="delOne(s.id)">
-                            <Trash2Icon data-icon="inline-start" /> Supprimer
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </div>
-                  </div>
-
-                  <!-- Lecture inline dépliable sur place (ne recouvre jamais l'agenda) -->
-                  <div v-if="expandedId === s.id" class="border-t border-border/40 bg-muted/15 px-3 py-3 pl-9 space-y-3">
-                    <p class="max-w-2xl whitespace-pre-line text-xs leading-relaxed text-foreground/90">
-                      {{ s.flash_content || 'Aucun contenu résumé disponible pour ce signal.' }}
-                    </p>
-                    <a
-                      v-if="s.source_url"
-                      :href="s.source_url"
-                      target="_blank"
-                      rel="noopener"
-                      class="inline-flex max-w-full items-center gap-1 text-[11px] text-info hover:underline"
-                    >
-                      <ExternalLinkIcon class="size-3 shrink-0" />
-                      <span class="truncate">{{ s.source_url }}</span>
-                    </a>
-                    <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
-                      <Button v-if="s.status === 'PENDING'" size="sm" class="h-7 gap-1 px-2.5 text-xs" @click="bulk([s.id], 'QUEUED')">
-                        <CheckIcon class="size-3" /> Valider
-                      </Button>
-                      <Button
-                        v-if="s.status === 'REJECTED' || s.status === 'REJECTED_ERROR'"
-                        variant="outline"
-                        size="sm"
-                        class="h-7 gap-1 px-2.5 text-xs"
-                        @click="bulk([s.id], 'PENDING')"
-                      >
-                        Remettre à valider
-                      </Button>
-                      <Button
-                        v-if="s.status !== 'PUBLISHED'"
-                        variant="outline"
-                        size="sm"
-                        class="h-7 gap-1 px-2.5 text-xs"
-                        @click="openScheduleSignal(s)"
-                      >
-                        <ClockIcon class="size-3" /> Programmer…
-                      </Button>
-                      <Button v-if="canReject(s.status)" variant="outline" size="sm" class="h-7 gap-1 px-2.5 text-xs hover:text-destructive" @click="bulk([s.id], 'REJECTED')">
-                        <XIcon class="size-3" /> Rejeter
-                      </Button>
-                      <Button
-                        v-if="s.status === 'PUBLISHED'"
-                        variant="outline"
-                        size="sm"
-                        class="h-7 gap-1 px-2.5 text-xs"
-                        @click="openQuoteSignal(s)"
-                      >
-                        <QuoteIcon class="size-3" /> Citer & analyser
-                      </Button>
-                      <Button
-                        v-if="canCorrect(s.status)"
-                        variant="outline"
-                        size="sm"
-                        class="h-7 gap-1 px-2.5 text-xs"
-                        @click="openCorrectSignal(s)"
-                      >
-                        <PencilIcon class="size-3" /> Corriger
-                      </Button>
-                      <Button variant="ghost" size="sm" class="h-7 gap-1 px-2 text-xs" @click="openInSlide(s)">
-                        <ClapperboardIcon class="size-3" /> Visuel
-                      </Button>
-                      <Select
-                        v-if="formatChoices.length"
-                        :model-value="String(s.type_ouverture ?? '').toUpperCase()"
-                        @update:model-value="(v) => { if (v) changeFormat(s.id, String(v)) }"
-                      >
-                        <SelectTrigger size="sm" class="h-7 w-auto min-w-[110px] gap-1.5 px-2 text-xs">
-                          <SelectValue placeholder="Format…" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem v-for="fmt in formatChoices" :key="fmt.id" :value="fmt.id">
-                            {{ fmt.label }}
-                          </SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <Button
-                        v-if="s.thread_id"
-                        variant="ghost"
-                        size="sm"
-                        class="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
-                        @click="muteDossier(s.thread_id)"
-                      >
-                        Muter 24h
-                      </Button>
-                      <Button
-                        v-if="canDelete(s.status)"
-                        variant="ghost"
-                        size="sm"
-                        class="ml-auto h-7 px-2 text-xs text-muted-foreground hover:text-destructive"
-                        @click="delOne(s.id)"
-                      >
-                        Supprimer
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              </ContextMenuTrigger>
-              <ContextMenuContent class="w-48">
-                <ContextMenuItem v-if="s.status === 'PENDING'" @select="bulk([s.id], 'QUEUED')">
-                  <CheckIcon data-icon="inline-start" /> Valider
-                </ContextMenuItem>
-                <ContextMenuItem v-if="canReject(s.status)" class="text-destructive focus:text-destructive" @select="bulk([s.id], 'REJECTED')">
-                  <XIcon data-icon="inline-start" /> Rejeter
-                </ContextMenuItem>
-                <ContextMenuItem v-if="canDelete(s.status)" class="text-destructive focus:text-destructive" @select="delOne(s.id)">
-                  <Trash2Icon data-icon="inline-start" /> Supprimer
-                </ContextMenuItem>
-                <ContextMenuSeparator />
-                <ContextMenuItem
-                  v-for="fmt in formatChoices"
-                  :key="fmt.id"
-                  @select="changeFormat(s.id, fmt.id)"
-                >
-                  <span class="size-2 shrink-0 rounded-full" :style="{ background: fmt.couleur }"></span>
-                  <span>Format : {{ fmt.label }}</span>
-                </ContextMenuItem>
-                <ContextMenuSeparator />
-                <ContextMenuItem @select="openInSlide(s)">
-                  <ClapperboardIcon data-icon="inline-start" /> Créer un visuel
-                </ContextMenuItem>
-              </ContextMenuContent>
-            </ContextMenu>
-
-            <button
-              v-if="g.key === 'published' && !showAllPublished && g.items.length > PUBLISHED_LIMIT"
-              type="button"
-              class="w-full py-2 text-center text-[11px] text-muted-foreground hover:bg-muted/20 hover:text-foreground transition-colors cursor-pointer"
-              @click="showAllPublished = true"
-            >
-              Voir tout (+{{ g.items.length - PUBLISHED_LIMIT }})
-            </button>
-          </div>
-        </section>
-      </template>
-
-      <p class="px-1 text-[10px] text-muted-foreground/60">
-        Raccourcis : <kbd class="font-mono">j</kbd>/<kbd class="font-mono">k</kbd> naviguer · <kbd class="font-mono">Entrée</kbd> lire · <kbd class="font-mono">v</kbd> valider · <kbd class="font-mono">x</kbd> rejeter
-      </p>
-    </div>
-
-    <!-- ══ VUE COLONNES (Kanban 3 colonnes) ══ -->
-    <div v-else class="grid items-start gap-3 md:grid-cols-3">
-      <div v-for="col in boardColumns" :key="col.key" class="space-y-2">
-        <div class="flex items-center gap-1.5 px-1 text-[11px] font-medium text-muted-foreground">
-          <span class="size-1.5 rounded-full" :class="col.dotClass"></span>
-          <span>{{ col.label }}</span>
-          <span class="font-mono text-[10px] text-muted-foreground/80">{{ col.items.length }}</span>
-        </div>
-
-        <div class="space-y-2">
-          <div
-            v-for="s in col.items"
-            :key="s.id"
-            class="space-y-1.5 rounded-lg border border-border/70 bg-background p-2.5 transition-colors hover:border-border cursor-pointer"
-            :class="expandedId === s.id ? 'border-foreground/30 bg-muted/20' : ''"
-            @click="toggleExpand(s.id)"
-          >
-            <div class="flex items-start justify-between gap-2">
-              <div class="flex min-w-0 items-start gap-1.5">
-                <span class="mt-1.5 size-1.5 shrink-0 rounded-full" :class="dotFiabilite(s.fiabilite)"></span>
-                <p class="text-xs font-medium leading-snug line-clamp-2">{{ s.source_title }}</p>
-              </div>
-              <span class="shrink-0 font-mono text-[10px] text-muted-foreground tabular-nums">
-                {{ timeAgoShort(s.created_at) }}
-              </span>
-            </div>
-
-            <p
-              class="text-[11px] leading-relaxed text-muted-foreground"
-              :class="expandedId === s.id ? 'whitespace-pre-line' : 'line-clamp-2'"
-            >
-              {{ s.flash_content || 'Aucun résumé' }}
-            </p>
-
-            <a
-              v-if="expandedId === s.id && s.source_url"
-              :href="s.source_url"
-              target="_blank"
-              rel="noopener"
-              class="inline-flex max-w-full items-center gap-1 text-[10px] text-info hover:underline"
-              @click.stop
-            >
-              <ExternalLinkIcon class="size-2.5 shrink-0" />
-              <span class="truncate">{{ s.source_url }}</span>
-            </a>
-
-            <div class="flex items-center justify-between gap-1 pt-1" @click.stop>
-              <span v-if="s.type_ouverture" class="truncate rounded bg-muted/70 px-1.5 py-0.5 text-[9px] text-muted-foreground">
-                {{ shortFormat(s.type_ouverture) }}
-              </span>
-              <span v-else></span>
-
-              <div class="flex items-center gap-1">
-                <Button
-                  v-if="s.status === 'PENDING'"
-                  variant="ghost"
-                  size="xs"
-                  class="h-6 px-1.5 text-[10px] text-emerald-400 hover:bg-emerald-500/15 hover:text-emerald-300"
-                  @click="bulk([s.id], 'QUEUED')"
-                >
-                  Valider →
-                </Button>
-                <Button
-                  v-if="s.status !== 'PUBLISHED'"
-                  variant="ghost"
-                  size="icon-xs"
-                  class="size-6 text-muted-foreground hover:text-violet-300"
-                  title="Programmer…"
-                  @click="openScheduleSignal(s)"
-                >
-                  <ClockIcon class="size-3" />
-                </Button>
-                <Button
-                  v-if="canReject(s.status)"
-                  variant="ghost"
-                  size="icon-xs"
-                  class="size-6 text-muted-foreground hover:bg-destructive/15 hover:text-destructive"
-                  title="Rejeter"
-                  @click="bulk([s.id], 'REJECTED')"
-                >
-                  <XIcon class="size-3" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  class="size-6 text-muted-foreground hover:text-foreground"
-                  title="Créer un visuel"
-                  @click="openInSlide(s)"
-                >
-                  <ClapperboardIcon class="size-3" />
-                </Button>
-              </div>
-            </div>
-          </div>
-
-          <div
-            v-if="col.items.length === 0"
-            class="rounded-lg border border-dashed border-border/60 py-6 text-center text-[11px] text-muted-foreground"
-          >
-            Vide
-          </div>
-        </div>
-      </div>
-    </div>
+    <SignauxKanban
+      v-else
+      :columns="boardColumns"
+      :expanded-id="expandedId"
+      :dot-fiabilite="dotFiabilite"
+      :time-ago-short="timeAgoShort"
+      :short-format="shortFormat"
+      :can-reject="canReject"
+      @toggle-expand="toggleExpand"
+      @bulk="bulk"
+      @schedule="openScheduleSignal"
+      @slide="openInSlide"
+    />
 
     <!-- Bulk bar -->
     <Teleport to="body">
@@ -651,192 +129,49 @@
       </Transition>
     </Teleport>
 
-    <!-- Scan modal -->
-    <Dialog v-model:open="scanOpen">
-      <DialogContent class="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Lancer un scan maintenant</DialogTitle>
-          <DialogDescription>Le robot va parcourir tes sources RSS et ramener les nouveaux articles. Ça prend quelques secondes.</DialogDescription>
-        </DialogHeader>
-        <DialogFooter class="flex sm:justify-end">
-          <Button variant="outline" @click="scanOpen = false">Annuler</Button>
-          <Button :disabled="system.scanning" @click="doScan">
-            <Spinner v-if="system.scanning" class="mr-1 size-3" />
-            <PlayIcon v-else data-icon="inline-start" />
-            Lancer
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-
-    <!-- Dialog léger : Programmer un signal à une date/heure précise -->
-    <Dialog v-model:open="scheduleOpen">
-      <DialogContent class="sm:max-w-xs">
-        <DialogHeader>
-          <DialogTitle class="text-sm">{{ scheduleTargetPub ? 'Reprogrammer' : 'Programmer la publication' }}</DialogTitle>
-          <DialogDescription class="truncate text-xs">
-            {{ scheduleTargetTitle }}
-          </DialogDescription>
-        </DialogHeader>
-        <div class="space-y-3 text-xs">
-          <div class="grid grid-cols-3 gap-1.5">
-            <Button variant="outline" size="xs" class="h-7 text-[11px]" @click="applySchedulePreset('1h')">Dans 1 h</Button>
-            <Button variant="outline" size="xs" class="h-7 text-[11px]" @click="applySchedulePreset('tonight')">Ce soir 18h</Button>
-            <Button variant="outline" size="xs" class="h-7 text-[11px]" @click="applySchedulePreset('tomorrow')">Dem. 08h30</Button>
-          </div>
-          <div class="grid grid-cols-2 gap-2">
-            <div class="space-y-1">
-              <p class="font-medium text-muted-foreground">Date</p>
-              <Input v-model="scheduleDate" type="date" class="h-8 text-xs" />
-            </div>
-            <div class="space-y-1">
-              <p class="font-medium text-muted-foreground">Heure</p>
-              <Input v-model="scheduleTime" type="time" class="h-8 text-xs" />
-            </div>
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" size="sm" @click="scheduleOpen = false">Annuler</Button>
-          <Button size="sm" :disabled="scheduleSaving || !scheduleDate || !scheduleTime" @click="confirmSchedule">
-            <Spinner v-if="scheduleSaving" class="mr-1 size-3" />
-            Programmer
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-
-    <!-- Dialog manuel : Citer & analyser (Quote-Analyse lié au signal parent) -->
-    <Dialog v-model:open="quoteOpen">
-      <DialogContent class="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle class="text-sm">Citer & analyser</DialogTitle>
-          <DialogDescription class="text-xs leading-relaxed">
-            {{ quoteTarget?.source_title }}
-          </DialogDescription>
-        </DialogHeader>
-        <div class="space-y-3 text-xs">
-          <div class="space-y-1.5">
-            <p class="font-medium text-muted-foreground">Angle voulu (optionnel)</p>
-            <Input
-              v-model="quoteAngle"
-              placeholder="Ex : angle Michaël Zemmour, garantie sans capital, syndrome Doliprane"
-              class="h-8 text-xs"
-            />
-          </div>
-
-          <div class="flex items-center gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              class="h-7 gap-1.5 px-2.5 text-xs"
-              :disabled="quoteGenerating || quoteSaving"
-              @click="generateQuote"
-            >
-              <Spinner v-if="quoteGenerating" class="size-3" />
-              {{ quoteGenerated ? 'Regénérer l’analyse' : 'Générer l’analyse' }}
-            </Button>
-          </div>
-
-          <div v-if="quoteGenerated" class="space-y-2.5 border-t border-border/60 pt-3">
-            <div class="space-y-1">
-              <p class="font-medium text-muted-foreground">Titre</p>
-              <Input v-model="quoteHeadline" class="h-8 text-xs" />
-            </div>
-            <div class="space-y-1">
-              <p class="font-medium text-muted-foreground">Analyse (modifiable avant publication)</p>
-              <Textarea v-model="quoteBody" rows="5" class="text-xs leading-relaxed" />
-            </div>
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" size="sm" @click="quoteOpen = false">Annuler</Button>
-          <Button
-            size="sm"
-            :disabled="!quoteGenerated || quoteSaving || quoteGenerating || !quoteHeadline.trim() || !quoteBody.trim()"
-            @click="publishQuote"
-          >
-            <Spinner v-if="quoteSaving" class="mr-1 size-3" />
-            Publier l'analyse
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-
-    <!-- Dialog : Corriger un signal (mémoire Avant / Après pour le bot) -->
-    <Dialog v-model:open="correctOpen">
-      <DialogContent class="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle class="text-sm">Corriger & apprendre au bot</DialogTitle>
-          <DialogDescription class="text-xs leading-relaxed">
-            La correction met à jour le texte et s'enregistre dans la mémoire vectorielle du bot.
-          </DialogDescription>
-        </DialogHeader>
-        <div class="space-y-3 text-xs">
-          <div class="space-y-1">
-            <p class="font-medium text-muted-foreground">Titre corrigé</p>
-            <Input v-model="correctHeadline" class="h-8 text-xs" />
-          </div>
-          <div class="space-y-1">
-            <p class="font-medium text-muted-foreground">Texte corrigé</p>
-            <Textarea v-model="correctBody" rows="5" class="text-xs leading-relaxed" />
-          </div>
-          <div class="space-y-1">
-            <p class="font-medium text-muted-foreground">Pourquoi ? (optionnel)</p>
-            <Input
-              v-model="correctReason"
-              placeholder="Ex : ne jamais reprendre un titre qui diabolise LFI"
-              class="h-8 text-xs"
-            />
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" size="sm" @click="correctOpen = false">Annuler</Button>
-          <Button
-            size="sm"
-            :disabled="correctSaving || (!correctHeadline.trim() && !correctBody.trim())"
-            @click="saveCorrection"
-          >
-            <Spinner v-if="correctSaving" class="mr-1 size-3" />
-            Enregistrer la correction
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <SignauxDialogs
+      v-model:scan-open="scanOpen"
+      :scanning="system.scanning"
+      v-model:schedule-open="scheduleOpen"
+      :schedule-is-reschedule="!!scheduleTargetPub"
+      :schedule-target-title="scheduleTargetTitle"
+      v-model:schedule-date="scheduleDate"
+      v-model:schedule-time="scheduleTime"
+      :schedule-saving="scheduleSaving"
+      v-model:quote-open="quoteOpen"
+      :quote-target-title="quoteTarget?.source_title ?? ''"
+      v-model:quote-angle="quoteAngle"
+      v-model:quote-headline="quoteHeadline"
+      v-model:quote-body="quoteBody"
+      :quote-generated="quoteGenerated"
+      :quote-generating="quoteGenerating"
+      :quote-saving="quoteSaving"
+      v-model:correct-open="correctOpen"
+      v-model:correct-headline="correctHeadline"
+      v-model:correct-body="correctBody"
+      v-model:correct-reason="correctReason"
+      :correct-saving="correctSaving"
+      @scan="doScan"
+      @schedule-preset="applySchedulePreset"
+      @confirm-schedule="confirmSchedule"
+      @generate-quote="generateQuote"
+      @publish-quote="publishQuote"
+      @save-correction="saveCorrection"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
-import {
-  CheckIcon,
-  ChevronRightIcon,
-  ChevronsUpDownIcon,
-  ClapperboardIcon,
-  ClockIcon,
-  Columns3Icon,
-  ExternalLinkIcon,
-  ListIcon,
-  MoreHorizontalIcon,
-  PencilIcon,
-  PlayIcon,
-  QuoteIcon,
-  RefreshCwIcon,
-  SearchIcon,
-  Trash2Icon,
-  XIcon,
-} from '@lucide/vue'
+import { XIcon } from '@lucide/vue'
 import { Button } from '../components/ui/button'
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '../components/ui/command'
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '../components/ui/context-menu'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/dialog'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '../components/ui/dropdown-menu'
-import { Input } from '../components/ui/input'
-import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
 import { Skeleton } from '../components/ui/skeleton'
-import { Spinner } from '../components/ui/spinner'
-import { Textarea } from '../components/ui/textarea'
 import MascotLoader from '@/components/MascotLoader.vue'
+import SignauxToolbar from '../components/signaux/SignauxToolbar.vue'
+import SignauxScheduledBar from '../components/signaux/SignauxScheduledBar.vue'
+import SignauxStream from '../components/signaux/SignauxStream.vue'
+import SignauxKanban from '../components/signaux/SignauxKanban.vue'
+import SignauxDialogs from '../components/signaux/SignauxDialogs.vue'
 import { toast } from 'vue-sonner'
 import { useRouter } from 'vue-router'
 import { useSignalsStore, groupOfStatus, type Signal, type SignalGroupKey } from '../stores/signals'
@@ -889,7 +224,6 @@ const openGroups = reactive<Record<SignalGroupKey, boolean>>({
 
 // Filtre format côté client
 const formatFilter = ref('all')
-const formatSearch = ref('')
 const formatOptions = computed(() => {
   const set = new Map<string, string>()
   for (const s of store.all) {

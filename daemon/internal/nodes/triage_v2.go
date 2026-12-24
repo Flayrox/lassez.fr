@@ -286,6 +286,44 @@ func ProcessIncomingArticle(
 	if !hasThread {
 		matchedThread = nil
 	}
+	if hasThread && matchedThread != nil && !article.IsUpdate {
+		if inFlight, _ := client.HasInFlightSignalForThread(matchedThread.ID); inFlight {
+			_, distinctCount, _ := client.AddThreadArticle(store.ThreadArticle{
+				ThreadID:     matchedThread.ID,
+				ArticleHash:  article.ContentHash,
+				URL:          article.URL,
+				SourceDomain: sourceDomain,
+				Title:        article.Title,
+				Summary:      truncateRunes(cleanedContent, 600),
+				PublishedAt:  pubISO,
+			}, article.SourceName+": "+article.Title)
+			if matchedThread.Status == "STAGING" && distinctCount >= stagingFastTrackMinOutlets {
+				_, _ = client.PromoteThreadSignals(matchedThread.ID, effectiveTargetStatus(opts))
+				emitEvent(opts.Emit, TriageEvent{
+					Type:        "signal_ready",
+					Title:       matchedThread.CanonicalTitle,
+					ThreadID:    matchedThread.ID,
+					SourceCount: distinctCount,
+					Action:      "PROMOTE_STAGING",
+					Reason:      fmt.Sprintf("corroboré par %d médias distincts", distinctCount),
+				})
+			}
+			emitEvent(opts.Emit, TriageEvent{
+				Type:        "duplicate_merged",
+				Title:       article.Title,
+				ThreadID:    matchedThread.ID,
+				SourceCount: distinctCount,
+				Action:      "MERGE_SILENT",
+				Reason:      "signal déjà en cours sur ce dossier",
+			})
+			return &TriageResult{
+				Action:      "MERGE_SILENT",
+				ThreadID:    matchedThread.ID,
+				SourceCount: distinctCount,
+				Reason:      "signal déjà en cours sur ce dossier",
+			}, nil
+		}
+	}
 	inCooldown := hasThread && isFutureISO(matchedThread.CooldownUntil)
 
 	// Récupération des Top-5 souvenirs sémantiques publiés sur 90 jours.

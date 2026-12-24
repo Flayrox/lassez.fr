@@ -62,6 +62,21 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 	sort.SliceStable(topics, func(i, j int) bool {
 		return topics[i].TriageScore > topics[j].TriageScore
 	})
+	// Déduplique les signaux concurrents d'un même dossier : garde uniquement le meilleur score.
+	seenThreads := map[int64]store.ID{}
+	dedupedTopics := make([]store.Signal, 0, len(topics))
+	for _, tp := range topics {
+		if tp.ThreadID != nil && *tp.ThreadID > 0 {
+			if keeper, exists := seenThreads[*tp.ThreadID]; exists {
+				log.Printf("[Node 4] ⏭️ Doublon dossier #%d (%s) archivé au profit de %s.", *tp.ThreadID, tp.ID, keeper)
+				_ = client.UpdateSignal(tp.ID, map[string]any{"status": "ARCHIVED"})
+				continue
+			}
+			seenThreads[*tp.ThreadID] = tp.ID
+		}
+		dedupedTopics = append(dedupedTopics, tp)
+	}
+	topics = dedupedTopics
 	log.Printf("[Node 4] 🔑 Pool actif : %d clé(s) · capacité rédaction %d articles/jour (Hydrogen → Helium → 3.8 Flash).", len(keyPool), dailyEditorialCapacity(keyPool))
 
 	modelName := "gemini-4-hydrogen"

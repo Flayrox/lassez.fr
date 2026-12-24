@@ -59,8 +59,16 @@ var (
 	watermarkKeywords = []string{
 		"gettyimages", "getty", "shutterstock", "alamy", "istockphoto", "istock",
 		"123rf", "dreamstime", "depositphotos", "abacapress", "sipa.com", "afpforum",
-		"stockcake", "vecteezy", "freepik",
+		"stockcake", "vecteezy", "freepik", "adobestock", "ftcdn.net",
 	}
+
+	// Domaines stock / lifestyle génériques peu pertinents pour l'actualité politique.
+	lowQualityImageHosts = []string{
+		"ftcdn.net", "journaldesfemmes.fr", "doctissimo.fr", "linternaute.com",
+		"aufeminin.com", "topsante.com", "santeplusmag.com", "wikiberal.org",
+	}
+
+	stalePressYearRe = regexp.MustCompile(`/20(?:1[0-9]|2[0-3])/(?:0[1-9]|1[0-2])(?:/|$)`)
 
 	// Domaines médias en quarantaine (extrême droite / désinformation) exclus aussi pour les photos.
 	quarantinedImageHosts = []string{
@@ -94,12 +102,20 @@ func isCleanCandidateImageURL(raw string) bool {
 			return false
 		}
 	}
+	for _, lq := range lowQualityImageHosts {
+		if host == lq || strings.HasSuffix(host, "."+lq) {
+			return false
+		}
+	}
 	for _, wm := range watermarkKeywords {
 		if strings.Contains(lower, wm) {
 			return false
 		}
 	}
 	pathLower := strings.ToLower(parsed.Path)
+	if stalePressYearRe.MatchString(pathLower) {
+		return false
+	}
 	for _, badExt := range []string{".svg", ".ico", ".bmp"} {
 		if strings.HasSuffix(pathLower, badExt) {
 			return false

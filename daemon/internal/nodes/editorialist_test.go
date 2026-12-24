@@ -232,3 +232,15 @@ func TestEnsureFormatPrefix(t *testing.T) {
 		t.Fatalf("ALERTE should be untouched: %q", got)
 	}
 }
+
+func TestViolatesAgencyVoiceCatchesIncise(t *testing.T) {
+	bad := []string{
+		"🚨 🇫🇷 FLASH | À l'approche de 2027, la politique fracture les familles, rapporte Mediapart : 69 % des Français sont touchés.",
+		"🚨 🇫🇷 FLASH | Le ministre a bloqué le dossier, révèle Le Monde, malgré l'alerte des médecins.",
+	}
+	for _, s := range bad {
+		if r := violatesAgencyVoice(s); r == "" {
+			t.Fatalf("expected agency incise violation for %q", s)
+		}
+	}
+}

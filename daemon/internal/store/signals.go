@@ -100,6 +100,23 @@ func (c *Client) GetSignal(id ID) (*Signal, error) {
 	return &sig, nil
 }
 
+// HasInFlightSignalForThread signale si un autre article du même dossier est
+// déjà en attente de rédaction, en review ou en file de publication.
+func (c *Client) HasInFlightSignalForThread(threadID int64) (bool, error) {
+	if threadID <= 0 {
+		return false, nil
+	}
+	var dummy int
+	err := c.db.QueryRow(
+		`SELECT 1 FROM daemon_signals WHERE thread_id = ? AND status IN ('STAGING','RESEARCHED','DRAFTED','PENDING','QUEUED','REVIEW') LIMIT 1`,
+		threadID,
+	).Scan(&dummy)
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 func (c *Client) CreateSignals(rows []map[string]any) error {
 	tx, err := c.db.Begin()
 	if err != nil {

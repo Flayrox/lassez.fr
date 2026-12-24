@@ -134,7 +134,7 @@ func BuildTriageQuestions(taxonomies map[string]string, hasThread bool, inCooldo
 	q := map[string]DecisionQuestion{
 		"fits_editorial": {
 			Type:         "noul",
-			Instructions: "Ce sujet correspond-il à la ligne éditoriale de L'Assez (politique française, social, travail, pouvoir d'achat, écologie, scandales de pouvoir, médias, international majeur) ? OUI si sujet majeur d'intérêt public touchant la France, les classes populaires, le pouvoir, ou événement mondial majeur. NON si fait divers isolé, people, sport, tech gadget, micro-polémique sans enjeu de pouvoir ou international anecdotique.",
+			Instructions: "Ce sujet correspond-il à la ligne éditoriale de L'Assez (lutte des classes, pouvoir d'achat, attaques/dérives/condamnations de la droite et de l'extrême droite, deux poids deux mesures, répression, médias/milliardaires type Bolloré, racisme/homophobie politique, services publics, scandales sanitaires ou écologiques, anti-impérialisme/Palestine/Afrique/USA) ? OUI si c'est un vrai fait politique, social, médiatique, sanitaire ou idéologique servant cette ligne, même s'il est court. NON si livre/recueil/exposition rétrospective sans acte politique actuel, teaser ou « ce qu'il faut retenir » d'une rencontre diplomatique sans décision ni annonce concrète, reportage consommation/produits de saison, sport, people, tech gadget, micro-sujet technique de niche ou fait divers isolé sans enjeu systémique.",
 		},
 		"is_duplicate": {
 			Type:         "noul",
@@ -146,24 +146,24 @@ func BuildTriageQuestions(taxonomies map[string]string, hasThread bool, inCooldo
 		},
 		"impact_score": {
 			Type:         "score",
-			Instructions: "Évalue l'importance et l'urgence éditoriale de ce sujet pour L'Assez.",
+			Instructions: "Évalue la force politique, sociale et éditoriale de ce sujet pour L'Assez (un fait court et percutant sur l'extrême droite, la droite, le pouvoir d'achat, les services publics ou les milliardaires mérite 3 même au format FLASH).",
 			Criteria: []string{
-				"0 — Bruit ou sujet sans intérêt public.",
-				"1 — Faible intérêt, secondaire ou trop technique.",
-				"2 — Bon sujet utile à programmer dans la journée.",
-				"3 — Sujet important avec impact concret ou chiffre marquant.",
-				"4 — Actualité brûlante majeure à traiter immédiatement.",
+				"0 — Hors-ligne, bruit, livre/expo rétrospective sans acte actuel, teaser sans décision concrète, produit de saison/lifestyle, sport/divertissement, fait divers isolé sans portée systémique.",
+				"1 — Faible intérêt, micro-vie d'appareil locale sans portée nationale, sujet trop technique ou sans rapport de force clair.",
+				"2 — Sujet politique/social correct mais secondaire, incomplet ou à faible enjeu immédiat.",
+				"3 — Bon à très bon sujet de la ligne L'Assez : fait politique, social, médiatique ou idéologique marquant (pouvoir d'achat, dérive ou condamnation droite/extrême droite, deux poids deux mesures, répression, racisme/homophobie politique, mainmise milliardaire, lutte sociale, scandale sanitaire/écologique, défaillance de service public ou anti-impérialisme), même court (FLASH).",
+				"4 — Actualité brûlante majeure : crise sociale ou sanitaire grave, passage en force budgétaire, scandale d'État, mort/répression majeure, guerre ou offensive impérialiste brûlante (ALERTE).",
 			},
 		},
 		"action": {
 			Type:         "choice",
-			Instructions: "Quelle décision de routage prendre pour cette dépêche ?",
+			Instructions: "Quelle décision de routage prendre pour cette dépêche ? Ne choisis DROP QUE si fits_editorial est NON ou si impact_score vaut 0 (ou doublon pur sans fait nouveau). Ne mets jamais DROP sur un sujet politique, social, sanitaire ou extrême droite pertinent.",
 			Criteria: map[string]string{
-				"DROP":           "Rejeter définitivement (hors ligne éditoriale ou bruit).",
+				"DROP":           "Rejeter définitivement (fits_editorial=NON, hors-ligne, rétrospective, teaser vide ou bruit pur).",
 				"MERGE_SILENT":   "Fusionner silencieusement dans le dossier existant comme source complémentaire sans publier de nouveau post.",
 				"UPDATE_NOW":     "Publier une mise à jour immédiate (vrai rebondissement, chiffre inédit ou contradiction majeure sur un dossier existant).",
-				"PUBLISH_NOW":    "Traiter et publier immédiatement (grosse actualité nouvelle à fort impact).",
-				"QUEUE_SCHEDULE": "Garder pour rédaction et publication programmée sur un créneau horaire.",
+				"PUBLISH_NOW":    "Traiter et publier immédiatement (actualité brûlante de niveau 4 à fort impact).",
+				"QUEUE_SCHEDULE": "Garder pour rédaction et publication programmée (tout bon sujet de niveau 2 ou 3).",
 			},
 		},
 		"geo": {
@@ -176,7 +176,7 @@ func BuildTriageQuestions(taxonomies map[string]string, hasThread bool, inCooldo
 		},
 		"taxonomy": {
 			Type:         "choice",
-			Instructions: "Quel format éditorial convient le mieux ? Choisis FLASH pour un fait court, ponctuel ou d'ampleur locale/modérée (score < 70). Réserve ALERTE aux sujets graves, systémiques, nationaux ou bilans multi-sources (score >= 70 ou scandale majeur).",
+			Instructions: "Quel format éditorial convient le mieux ? Choisis FLASH pour un fait court, incisif ou ponctuel (score < 78). Réserve ALERTE aux crises graves, systémiques, nationales ou bilans multi-sources majeurs (score >= 78 ou scandale d'État).",
 			Criteria:     taxonomies,
 		},
 	}

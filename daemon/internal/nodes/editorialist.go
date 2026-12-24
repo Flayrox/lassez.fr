@@ -21,9 +21,9 @@ import (
 // Le DNA factory de L'Assez (porté de l'ancien studio, scripts/seed-taxonomies.ts) :
 // ces fallbacks s'appliquent quand le YAML/studio ne fournit pas de valeur.
 const (
-	fallbackBaseIdentity    = "Tu es le rédacteur en chef de L'Assez (\"Le Mécanicien\"), média viral et engagé de gauche sociale et populaire (LFI, NPA, syndicats, associations).\n\nTA VOIX : la clarté immédiate d'un compte viral sur X (@AlertesInfos, @ImpactMediaFR) + une voix engagée, humaine, drôle et sans pitié. Compréhensible en 2 secondes par un lycéen qui scrolle. JAMAIS de ton AFP neutre, jamais de compte-rendu de greffier équilibré, jamais de vieux français de plateau TV.\n\nRÈGLE DES NOMS PEU CONNUS :\n- Seules les têtes d'affiche connues de tous (Macron, Mélenchon, Le Pen, Bardella, Attal, Glucksmann, Trump, Musk, Netanyahou) peuvent ouvrir un titre ou une phrase seules.\n- Pour toute autre figure, mets TOUJOURS le rôle ou le camp EN PREMIER dans le titre et l'ouverture (ex : « UNE EURODÉPUTÉE LR », « LA MINISTRE DE LA SANTÉ », « UN MAIRE LFI »).\n\nVANNES SÈCHES vs MORALES LOURDES :\n- INTERDIT : les morales pompeuses de dissertation.\n- ENCOURAGÉ : une vanne sèche, courte et drôle ancrée dans un fait réel (jamais sur un drame ou des victimes).\n\nCONTRASTE OBLIGATOIRE :\n❌ INTERDIT (AFP) : « Selon Matignon, le gouvernement envisage une réforme des APL malgré les critiques des syndicats. »\n✅ OBLIGATOIRE (L'ASSEZ) : « Le gouvernement s'attaque encore aux APL des plus précaires pendant que les ultra-riches gardent toutes leurs niches fiscales. »"
-	fallbackResearchMission = "Appuie-toi sur les articles, la recherche active et la mémoire fournis :\n- RÈGLE DE HIÉRARCHIE : le format PRIME TOUJOURS sur l'exhaustivité. En FLASH, pioche UNIQUEMENT 1 ou 2 chiffres/faits les plus percutants du dossier et jette tout le reste (jamais de liste de 5 bilans ni de statistiques policières qui diluent l'angle).\n- Reste concentré sur le même dossier sans mélanger deux affaires.\n- Attaque de front les silences, retards, minimisations ou revirements officiels (Élysée, ministères, préfecture).\n- Confronte tout chiffre officiel (comptage manifestants, bilan, budget) aux syndicats, organisateurs, observateurs et précédents en mémoire.\n- Mobilise les chiffres exacts, noms des mis en cause, condamnations judiciaires et précédents historiques vérifiés par la recherche."
-	fallbackVocabularyRules = "- Compréhensible en 2 secondes : quelqu'un qui ne suit pas la politique doit comprendre tout de suite QUI fait QUOI et POURQUOI ça compte. Traduis tout jargon de vote, d'institution ou de tribunal en français parlé courant.\n- Zéro jargon de plateau TV : bannis coup de semonce, mégoter, perdre son bouclier, lâcher la ligne, monter au créneau, fustiger, mettre les pieds dans le plat, en transe, serrer la vis.\n- Attribution propre (zéro tournure d'agence) : écris TOUJOURS les faits directement en voix active comme une info établie. JAMAIS « Selon X », « D'après X », « X révèle que », « X rapporte que », « relayé par X », ni dans le titre, ni en début de phrase, ni au milieu. Si l'info repose sur une enquête exclusive d'un seul média, place UNIQUEMENT « (Nom) » tout à la fin du post.\n- Densité maximale : coupe le secondaire, garde le fait central et 1 à 2 chiffres chocs.\n- Mots bannis : austérité, rigueur budgétaire, consolidation, cap clair, oligarchie, bourgeoisie, bloc bourgeois, prolétaire, superstructure, dystopie, grand capital, peste brune, camisole libérale.\n- Rythme et forme : zéro tiret long. Vanne sèche bienvenue sur un fait réel (jamais sur un drame).\n- Palestine : dis « colons israéliens », « sionistes » ou « gouvernement de Netanyahu » (jamais « colons juifs »)."
+	fallbackBaseIdentity    = "Tu es le rédacteur en chef de L'Assez (\"Le Mécanicien\"), média viral et engagé de gauche sociale et populaire (LFI, NPA, syndicats, associations).\n\nTA VOIX : engagée, nerveuse, sèche et sans pitié. Alarmiste et consternée quand les faits sont graves ou que le gouvernement saccage les services publics ; incisive et mordante quand le pouvoir ment ou que l'extrême droite attaque. Compréhensible en 2 secondes par un lycéen qui scrolle. JAMAIS de ton AFP neutre, jamais de compte-rendu de greffier équilibré.\n\nRESPONSABLES POLITIQUES :\n- Nomme et attaque sèchement les coupables concrets : la Macronie (Macron, Lecornu, ses ministres), les politiques libérales, Big Pharma, le patronat, les milliardaires (Bolloré), la droite (LR) et l'extrême droite (NB : David Lisnard et Nouvelle Énergie sont classés à l'EXTRÊME DROITE).\n- Zéro faux équilibre (« De son côté, X invoque... », « fait débat »).\n\nRÈGLE DES NOMS PEU CONNUS :\n- Seules les têtes d'affiche connues de tous (Macron, Mélenchon, Le Pen, Bardella, Attal, Glucksmann, Trump, Musk, Netanyahou) peuvent ouvrir un titre ou une phrase seules.\n- Pour toute autre figure, mets TOUJOURS le rôle ou le camp EN PREMIER dans le titre et l'ouverture.\n\nTON POPULISTE INTELLIGENT :\n- Sobre, moderne et sec (style Pascal Boniface / Blast). Ne force jamais une vanne. Bannir les clichés tonton/Facebook (« vendent la mèche », « une gifle pour », « pratique pour cacher », « vider les poches », « Son crime ? », « Belle leçon de morale »).\n\nCONTRASTE OBLIGATOIRE :\n❌ INTERDIT (AFP) : « Selon Matignon, le gouvernement envisage une réforme des APL malgré les critiques des syndicats. »\n✅ OBLIGATOIRE (L'ASSEZ) : « La Macronie s'attaque encore aux APL des plus précaires pendant que les ultra-riches gardent toutes leurs niches fiscales. »"
+	fallbackResearchMission = "Appuie-toi sur les articles, la recherche active et la mémoire fournis :\n- RÈGLE DE HIÉRARCHIE : le format PRIME TOUJOURS sur l'exhaustivité. En FLASH, garde le fait central, le coupable politique ou économique, 1 à 2 chiffres chocs et le contexte matériel essentiel.\n- Reste concentré sur le même dossier sans mélanger deux affaires.\n- Attaque de front les silences, retards, minimisations ou revirements officiels (Élysée, ministères, préfecture).\n- Confronte tout chiffre officiel aux syndicats, organisateurs, observateurs et précédents en mémoire.\n- Mobilise les chiffres exacts, noms des mis en cause, condamnations judiciaires et précédents historiques vérifiés par la recherche."
+	fallbackVocabularyRules = "- Compréhensible en 2 secondes : traduis tout jargon de vote, d'institution ou de tribunal en français parlé courant.\n- Zéro jargon de plateau TV : bannis coup de semonce, mégoter, perdre son bouclier, lâcher la ligne, monter au créneau, fustiger, mettre les pieds dans le plat, en transe, serrer la vis.\n- Attribution propre (zéro tournure d'agence) : écris TOUJOURS les faits directement en voix active comme une info établie. JAMAIS « Selon X », « D'après X », « X révèle que », « X rapporte que », « relayé par X », « De son côté, X », ni dans le titre, ni en début de phrase, ni au milieu. Si l'info repose sur une enquête exclusive d'un seul média, place UNIQUEMENT « (Nom) » tout à la fin du post.\n- Densité intelligente : coupe le secondaire, garde le contexte matériel essentiel (redressement judiciaire, Bolloré, baisse du pouvoir d'achat).\n- Mots bannis : austérité, rigueur budgétaire, consolidation, cap clair, oligarchie, bourgeoisie, bloc bourgeois, prolétaire, superstructure, dystopie, grand capital, peste brune, camisole libérale.\n- Nomme franchement l'extrême droite (dont David Lisnard), l'ultradroite et la Macronie.\n- Rythme et forme : zéro tiret long, zéro morale finale pompeuse, zéro cliché tonton/Facebook.\n- Palestine : dis « colons israéliens », « sionistes » ou « gouvernement de Netanyahu » (jamais « colons juifs »)."
 	fallbackImageRules      = `=== RÈGLE DES IMAGES (CONTEXTE + ASYMÉTRIE + MÉTHODE DES TIRS) ===
 Adapte image_search_queries (1 à 3 requêtes) au contexte exact et au camp :
 - Allié (Mélenchon, Bompard, Panot, Guetté, LFI, syndicats) : scène réelle du meeting / salle pleine / portrait souriant et digne. Jamais de photo hors-contexte (rando, vacances).
@@ -84,7 +84,7 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 	})
 	log.Printf("[Node 4] 🔑 Pool actif : %d clé(s) · capacité rédaction %d articles/jour (Hydrogen → Helium → 3.8 Flash).", len(keyPool), dailyEditorialCapacity(keyPool))
 
-	modelName := "gemini-helium"
+	modelName := "gemini-4-hydrogen"
 	if v := resolver.GetEffectiveParam("editor", "aiModelPro", modelName); v != nil {
 		if s, ok := v.(string); ok && s != "" {
 			modelName = s
@@ -237,10 +237,6 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 						sb.WriteString(fmt.Sprintf("--- EXEMPLE %d ---\n%s\n", i+1, ex))
 					}
 				}
-				// Schéma de sortie JSON attendu.
-				if template.OutputSchema != "" {
-					sb.WriteString(fmt.Sprintf("\nSCHÉMA DE SORTIE JSON ATTENDU :\n%s\n", template.OutputSchema))
-				}
 			} else {
 				// Aucun format actif trouvé (YAML sans formats) → consignes de secours.
 				sb.WriteString("\n\n" + fallbackFormatPrompt + "\n")
@@ -303,7 +299,18 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 				}
 			}
 			if len(memVectors) > 0 {
-				topMem := RankTopMemory(queryVec, queryText, memVectors, 3)
+				curSigID, _ := strconv.ParseInt(string(topic.ID), 10, 64)
+				var filteredMem []store.MemoryVectorEntry
+				for _, mv := range memVectors {
+					if curSigID > 0 && mv.SignalID == curSigID {
+						continue
+					}
+					if topic.ThreadID != nil && *topic.ThreadID > 0 && mv.ThreadID != nil && *mv.ThreadID == *topic.ThreadID {
+						continue
+					}
+					filteredMem = append(filteredMem, mv)
+				}
+				topMem := RankTopMemory(queryVec, queryText, filteredMem, 3)
 				if len(topMem) > 0 {
 					var sbMem strings.Builder
 					sbMem.WriteString("\n\nMÉMOIRE ÉDITORIALE (utilise un élément ci-dessous UNIQUEMENT s'il concerne directement la même affaire/dossier ou un précédent strictement analogue ; sinon ignore-le pour rester concentré sur le sujet) :\n")
@@ -410,7 +417,7 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 					thinkingLevel:     thinkingLevel,
 					search:            searchWeb,
 					noInlineFallbacks: true,
-					responseSchema:    schemaEditorialist(),
+					responseSchemaRaw: orderedSchemaEditorialistJSON(),
 					vertex:            VertexAIConfig(resolver),
 				})
 				cancel()
@@ -432,7 +439,7 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 						thinkingLevel:     thinkingLevel,
 						search:            false,
 						noInlineFallbacks: true,
-						responseSchema:    schemaEditorialist(),
+						responseSchemaRaw: orderedSchemaEditorialistJSON(),
 						vertex:            VertexAIConfig(resolver),
 					})
 					retryCancel()
@@ -505,7 +512,7 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 						thinkingLevel:     thinkingLevel,
 						search:            false,
 						noInlineFallbacks: true,
-						responseSchema:    schemaEditorialist(),
+						responseSchemaRaw: orderedSchemaEditorialistJSON(),
 						vertex:            VertexAIConfig(resolver),
 					})
 					fixCancel()
@@ -620,7 +627,7 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 			// ou explose largement le budget de longueur après réécriture.
 			stillAgency := violatesAgencyVoice(draft.Body)
 			bodyRunes := len([]rune(strings.TrimSpace(draft.Body)))
-			hardTooLong := (strings.EqualFold(taxonomy, "FLASH") && bodyRunes > 580) || (strings.EqualFold(taxonomy, "ALERTE") && bodyRunes > 980)
+			hardTooLong := (strings.EqualFold(taxonomy, "FLASH") && bodyRunes > 700) || (strings.EqualFold(taxonomy, "ALERTE") && bodyRunes > 1050)
 			if stillAgency != "" || hardTooLong {
 				draft.NeedsHumanReview = true
 				guardMsg := "Garde-fou auto : tournure d'agence ou longueur excessive persistante après réécriture — validation humaine requise."
@@ -792,7 +799,7 @@ func buildEditorialUserPrompt(clusterTitle, taxonomy, geo, parentContext, factua
 	sb.WriteString(deskNotesBlock)
 	sb.WriteString("\n\n")
 	sb.WriteString(buildFormatEnforcementHint(taxonomy, template))
-	sb.WriteString("\nVoix de L'Assez : parle comme un humain vif et drôle sur X, compréhensible en 2 secondes par un lycéen. Mets le rôle/camp avant le nom dans le titre pour toute personne peu connue. Jamais de ton AFP, jamais de jargon TV ou juridique (« coup de semonce », « mégote », « bouclier », « non-lieu »), jamais de « Selon X / D'après X / relayé par X ». Une vanne sèche sur un fait réel est bienvenue quand ça s'y prête (jamais sur un drame). Si le sujet est tiède, peu pertinent ou risque d'être mal interprété contre la gauche, mets needs_human_review=true avec une review_reason claire en 1 phrase.")
+	sb.WriteString("\nVoix de L'Assez : sèche, consternée et incisive envers la Macronie, les politiques libérales, Big Pharma, les milliardaires et l'extrême droite (dont David Lisnard). Compréhensible en 2 secondes par un lycéen, rôle/camp avant le nom pour toute personne peu connue. Jamais de ton AFP, jamais de jargon TV ou juridique (« coup de semonce », « mégote », « bouclier », « non-lieu »), jamais de « Selon X / D'après X / De son côté / relayé par X ». Ton populiste intelligent, moderne et sobre (zéro cliché tonton/Facebook). Si le sujet est tiède, peu pertinent ou risque d'être mal interprété contre la gauche, mets needs_human_review=true avec une review_reason claire en 1 phrase.")
 	return sb.String()
 }
 
@@ -801,9 +808,9 @@ func buildFormatEnforcementHint(taxonomy string, template *store.TaxonomyTemplat
 	tax := strings.ToUpper(strings.TrimSpace(taxonomy))
 	switch tax {
 	case "FLASH":
-		return "FORMAT FLASH : 200 à 380 caractères max commençant par « 🚨 [émojis] FLASH | ». Français parlé simple (compris en 2s), rôle avant nom si peu connu, chiffre choc ou vanne sèche (jamais sur un drame), zéro jargon."
+		return "FORMAT FLASH : 250 à 520 caractères commençant par « 🚨 [émojis] FLASH | ». Français parlé simple (compris en 2s), rôle avant nom si peu connu, attaque sèche sur le responsable + contexte concret, zéro jargon, zéro cliché tonton."
 	case "ALERTE":
-		return "FORMAT ALERTE : 450 à 720 caractères max (« 🔴 ALERTE INFO !\\n\\n[ÉMOJI] SUJET : TITRE EN MAJUSCULES\\n\\n[1 à 2 paragraphes courts] »). Attaque directement par le fait ou le chiffre choc."
+		return "FORMAT ALERTE : 480 à 820 caractères (« 🔴 ALERTE INFO !\\n\\n[ÉMOJI] SUJET : TITRE EN MAJUSCULES\\n\\n[1 à 2 paragraphes courts] »). Attaque directement par le fait ou le chiffre choc avec un ton sec et consterné."
 	default:
 		if template != nil && strings.TrimSpace(template.DisplayName) != "" {
 			return fmt.Sprintf("FORMAT %s : suis le style défini pour cette catégorie.", template.DisplayName)
@@ -822,17 +829,19 @@ var (
 	}{
 		{"ouverture Selon/D'après", regexp.MustCompile(`(?i)(?:^|\|\s*)(?:selon|d['’]après)\s+`)},
 		{", selon/d'après", regexp.MustCompile(`(?i),\s*(?:selon|d['’]après)\s+`)},
-		{"mention selon média/pouvoir", regexp.MustCompile(`(?i)\bselon\s+(?:plusieurs\s+médias|le\s+monde|libération|mediapart|le\s+figaro|le\s+parisien|l['’]humanité|franceinfo|la\s+croix|l['’]élysée|matignon|rtl|bfm|tf1|afp)(?:[\s,.;:!?)]|$)`)},
-		{"mention d'après média/pouvoir", regexp.MustCompile(`(?i)\bd['’]après\s+(?:le\s+monde|libération|mediapart|le\s+figaro|le\s+parisien|l['’]humanité|franceinfo|la\s+croix|l['’]élysée|matignon|rtl|bfm|tf1|afp)(?:[\s,.;:!?)]|$)`)},
-		{"mention rapporté par média", regexp.MustCompile(`(?i)\brapporté(?:e|s|es)?\s+par\s+(?:plusieurs\s+médias|le\s+monde|libération|mediapart|le\s+figaro|le\s+parisien|l['’]humanité|franceinfo|la\s+croix|rtl|bfm|tf1|afp)(?:[\s,.;:!?)]|$)`)},
-		{"mention relayé par média", regexp.MustCompile(`(?i)\brelayé(?:e|s|es)?\s+par\s+(?:plusieurs\s+médias|le\s+monde|libération|mediapart|le\s+figaro|le\s+parisien|l['’]humanité|franceinfo|la\s+croix|rtl|bfm|tf1|afp)(?:[\s,.;:!?)]|$)`)},
-		{"ouverture média révèle/rapporte", regexp.MustCompile(`(?i)(?:^|\|\s*)(?:le\s+monde|libération|mediapart|le\s+figaro|le\s+parisien|l['’]humanité|franceinfo|la\s+croix|rtl|actu17|bfm(?:tv)?|tf1|afp)(?:\s+et\s+[a-z0-9'’éèêàç-]+)?\s+(?:révèle|révèlent|rapporte|rapportent)\s+qu(?:e\b|['’])`)},
+		{"mention selon média/pouvoir", regexp.MustCompile(`(?i)\bselon\s+(?:plusieurs\s+médias|le\s+monde|libération|mediapart|le\s+figaro|le\s+parisien|l['’]humanité|franceinfo|la\s+croix|l['’]élysée|matignon|rtl|bfm(?:tv)?|tf1|afp|(?:le\s+)?huff(?:ington\s+)?post|streetpress|basta|france\s?24|rfi|sud\s+ouest|ouest-france|20\s+minutes|le\s+journal\s+officiel|journal\s+officiel)(?:[\s,.;:!?)]|$)`)},
+		{"mention d'après média/pouvoir", regexp.MustCompile(`(?i)\bd['’]après\s+(?:le\s+monde|libération|mediapart|le\s+figaro|le\s+parisien|l['’]humanité|franceinfo|la\s+croix|l['’]élysée|matignon|rtl|bfm(?:tv)?|tf1|afp|(?:le\s+)?huff(?:ington\s+)?post|streetpress|basta|france\s?24|rfi|sud\s+ouest|ouest-france|20\s+minutes|le\s+journal\s+officiel|journal\s+officiel)(?:[\s,.;:!?)]|$)`)},
+		{"mention rapporté par média", regexp.MustCompile(`(?i)\brapporté(?:e|s|es)?\s+par\s+(?:plusieurs\s+médias|le\s+monde|libération|mediapart|le\s+figaro|le\s+parisien|l['’]humanité|franceinfo|la\s+croix|rtl|bfm(?:tv)?|tf1|afp|(?:le\s+)?huff(?:ington\s+)?post|streetpress|basta|france\s?24|rfi|sud\s+ouest|ouest-france|20\s+minutes)(?:[\s,.;:!?)]|$)`)},
+		{"mention relayé par média", regexp.MustCompile(`(?i)\brelayé(?:e|s|es)?\s+par\s+(?:plusieurs\s+médias|le\s+monde|libération|mediapart|le\s+figaro|le\s+parisien|l['’]humanité|franceinfo|la\s+croix|rtl|bfm(?:tv)?|tf1|afp|(?:le\s+)?huff(?:ington\s+)?post|streetpress|basta|france\s?24|rfi|sud\s+ouest|ouest-france|20\s+minutes)(?:[\s,.;:!?)]|$)`)},
+		{"ouverture média révèle/rapporte", regexp.MustCompile(`(?i)(?:^|\|\s*)(?:le\s+monde|libération|mediapart|le\s+figaro|le\s+parisien|l['’]humanité|franceinfo|la\s+croix|rtl|actu17|bfm(?:tv)?|tf1|afp|(?:le\s+)?huff(?:ington\s+)?post|streetpress|basta|france\s?24|rfi|sud\s+ouest|ouest-france|20\s+minutes)(?:\s+et\s+[a-z0-9'’éèêàç-]+)?\s+(?:révèle|révèlent|rapporte|rapportent)\s+qu(?:e\b|['’])`)},
+		{"mention selon/d'après article ou analyse", regexp.MustCompile(`(?i)\b(?:selon|d['’]après)\s+(?:un|une|l['’])\s*(?:entretien|article|analyse|enquête|rapport|étude|décret|circulaire)(?:[\s,.;:!?)]|$)`)},
+		{"faux équilibre De son côté", regexp.MustCompile(`(?i)(?:^|\.\s+|\n)de\s+son\s+côté,\s+`)},
 	}
 )
 
 const (
-	flashSoftMaxChars  = 460
-	alerteSoftMaxChars = 820
+	flashSoftMaxChars  = 600
+	alerteSoftMaxChars = 900
 )
 
 var journaleseChecks = []struct {
@@ -869,11 +878,11 @@ func violatesLengthBudget(taxonomy, body string) string {
 	switch strings.ToUpper(strings.TrimSpace(taxonomy)) {
 	case "FLASH":
 		if n > flashSoftMaxChars {
-			return fmt.Sprintf("FLASH trop long (%d caractères, max conseillé 380)", n)
+			return fmt.Sprintf("FLASH trop long (%d caractères, max conseillé 520)", n)
 		}
 	case "ALERTE":
 		if n > alerteSoftMaxChars {
-			return fmt.Sprintf("ALERTE trop longue (%d caractères, max conseillé 720)", n)
+			return fmt.Sprintf("ALERTE trop longue (%d caractères, max conseillé 820)", n)
 		}
 	}
 	return ""
@@ -885,10 +894,10 @@ func buildRewritePrompt(userPrompt, agencyReason, lenReason, jargonReason string
 		parts = append(parts, "tournure d'agence interdite ("+agencyReason+") : réécris d'abord un angle_editorial franchement offensif et partisan, puis rédige en voix active sans aucun « selon », « d'après », « rapporté par » ni « relayé par », sans équilibrer façon AFP")
 	}
 	if lenReason != "" {
-		parts = append(parts, "texte trop long ("+lenReason+") : coupe tout détail secondaire et resserre en 200-380 caractères max pour un FLASH (450-720 pour une ALERTE) en gardant le fait choc, l'angle politique et 1-2 chiffres clés")
+		parts = append(parts, "texte trop long ("+lenReason+") : coupe le secondaire et resserre en 250-520 caractères pour un FLASH (480-820 pour une ALERTE) en gardant le fait choc, le coupable et le contexte essentiel")
 	}
 	if jargonReason != "" {
-		parts = append(parts, "jargon de journaliste ou de tribunal ("+jargonReason+") : réécris en français parlé ultra-simple compris en 2 secondes par un lycéen, mets le rôle avant le nom pour les personnes peu connues, et ajoute une vanne sèche si ça s'y prête (jamais sur un drame)")
+		parts = append(parts, "jargon de journaliste ou de tribunal ("+jargonReason+") : réécris en français parlé simple compris en 2 secondes par un lycéen, mets le rôle avant le nom pour les personnes peu connues, zéro cliché tonton")
 	}
 	return userPrompt + "\n\nCORRECTION IMMÉDIATE REQUISE : " + strings.Join(parts, " ; ") + ". Respecte aussi le préfixe exact du format."
 }
@@ -909,7 +918,7 @@ func shouldAcceptRewrite(orig, fixed draftResult, agencyReason, lenReason, jargo
 		return true
 	}
 	if agencyReason != "" {
-		return (fixedAgency == "" && fixedJargon == "") || fixedLen < origLen
+		return fixedAgency == "" && fixedJargon == ""
 	}
 	return fixedJargon == "" && fixedAgency == ""
 }
@@ -949,6 +958,9 @@ func normalizeDraftLayout(taxonomy, body string) string {
 	s := strings.TrimSpace(body)
 	if s == "" || !strings.EqualFold(strings.TrimSpace(taxonomy), "ALERTE") {
 		return s
+	}
+	if strings.Contains(s, `\n`) && !strings.Contains(s, "\n") {
+		s = strings.ReplaceAll(s, `\n`, "\n")
 	}
 	if m := alerteBannerInlineRe.FindStringSubmatchIndex(s); m != nil {
 		banner := strings.TrimSpace(s[m[2]:m[3]])

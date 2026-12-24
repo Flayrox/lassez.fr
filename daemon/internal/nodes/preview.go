@@ -80,7 +80,7 @@ func PreviewArticleDraft(ctx context.Context, resolver *config.Resolver, article
 
 	var text string
 	var err error
-	for _, pref := range []string{"gemini-helium", "gemini-4-hydrogen", "gemini-3.8-flash"} {
+	for _, pref := range []string{"gemini-4-hydrogen", "gemini-helium", "gemini-3.8-flash"} {
 		k, m, ok := ReserveSlot(keyPool, pref)
 		if !ok {
 			continue
@@ -99,7 +99,7 @@ func PreviewArticleDraft(ctx context.Context, resolver *config.Resolver, article
 			thinkingLevel:     thinkingLevel,
 			search:            false,
 			noInlineFallbacks: true,
-			responseSchema:    schemaEditorialist(),
+			responseSchemaRaw: orderedSchemaEditorialistJSON(),
 			vertex:            VertexAIConfig(resolver),
 		})
 		cancel()
@@ -207,9 +207,6 @@ func PreviewSignalDraft(ctx context.Context, client *store.Client, resolver *con
 				sb.WriteString(fmt.Sprintf("--- EXEMPLE %d ---\n%s\n", i+1, ex))
 			}
 		}
-		if template.OutputSchema != "" {
-			sb.WriteString(fmt.Sprintf("\nSCHÉMA DE SORTIE JSON ATTENDU :\n%s\n", template.OutputSchema))
-		}
 	} else {
 		sb.WriteString("\n\n" + fallbackFormatPrompt + "\n")
 	}
@@ -269,7 +266,17 @@ func PreviewSignalDraft(ctx context.Context, client *store.Client, resolver *con
 	}
 	memoryBlock := ""
 	if len(memVectors) > 0 {
-		topMem := RankTopMemory(queryVec, queryText, memVectors, 3)
+		var filteredMem []store.MemoryVectorEntry
+		for _, mv := range memVectors {
+			if mv.SignalID == signalID {
+				continue
+			}
+			if topic.ThreadID != nil && *topic.ThreadID > 0 && mv.ThreadID != nil && *mv.ThreadID == *topic.ThreadID {
+				continue
+			}
+			filteredMem = append(filteredMem, mv)
+		}
+		topMem := RankTopMemory(queryVec, queryText, filteredMem, 3)
 		if len(topMem) > 0 {
 			var sbMem strings.Builder
 			sbMem.WriteString("\n\nMÉMOIRE ÉDITORIALE (utilise un élément ci-dessous UNIQUEMENT s'il concerne directement la même affaire/dossier ou un précédent strictement analogue ; sinon ignore-le pour rester concentré sur le sujet) :\n")
@@ -332,7 +339,7 @@ func PreviewSignalDraft(ctx context.Context, client *store.Client, resolver *con
 		thinkingLevel = strings.TrimSpace(v)
 	}
 
-	prefModel := "gemini-helium"
+	prefModel := "gemini-4-hydrogen"
 	if m := modelForFormat(resolver, taxonomy); m != "" {
 		prefModel = m
 	}
@@ -363,7 +370,7 @@ func PreviewSignalDraft(ctx context.Context, client *store.Client, resolver *con
 			thinkingLevel:     thinkingLevel,
 			search:            false,
 			noInlineFallbacks: true,
-			responseSchema:    schemaEditorialist(),
+			responseSchemaRaw: orderedSchemaEditorialistJSON(),
 			vertex:            VertexAIConfig(resolver),
 		})
 		cancel()
@@ -426,7 +433,7 @@ func PreviewSignalDraft(ctx context.Context, client *store.Client, resolver *con
 				thinkingLevel:     thinkingLevel,
 				search:            false,
 				noInlineFallbacks: true,
-				responseSchema:    schemaEditorialist(),
+				responseSchemaRaw: orderedSchemaEditorialistJSON(),
 				vertex:            VertexAIConfig(resolver),
 			})
 			fixCancel()

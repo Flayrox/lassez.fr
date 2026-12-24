@@ -81,6 +81,11 @@ func TestNormalizeDraftLayout(t *testing.T) {
 		t.Fatalf("already formatted ALERTE should be unchanged: %q", g)
 	}
 
+	escaped := `🔴 ALERTE INFO !\n\n💊 SANTÉ : TITRE.\n\nCorps échappé.`
+	if g := normalizeDraftLayout("ALERTE", escaped); g != "🔴 ALERTE INFO !\n\n💊 SANTÉ : TITRE.\n\nCorps échappé." {
+		t.Fatalf("escaped newlines should be unescaped: %q", g)
+	}
+
 	flash := "🚨 🇫🇷 FLASH | Une phrase courte et directe."
 	if g := normalizeDraftLayout("FLASH", flash); g != flash {
 		t.Fatalf("FLASH should be unchanged: %q", g)
@@ -97,6 +102,10 @@ func TestViolatesAgencyVoice(t *testing.T) {
 		"🚨 🇫🇷 FLASH | Un communiqué publié le 23 décembre et relayé par L'Humanité annonce un soutien.",
 		"🚨 🇫🇷 FLASH | Mediapart révèle que l'homme venu sans invitation est proche du RN.",
 		"🚨 🇫🇷 FLASH | RTL et Actu17 révèlent qu'un gendarme a été remis en liberté.",
+		"🚨 🇫🇷 FLASH | Selon le HuffPost, un patron pro-Lisnard a justifié des soins à 150 €.",
+		"🚨 🇫🇷 FLASH | D'après le Journal officiel, une nouvelle taxe arrive en janvier.",
+		"🔴 ALERTE INFO !\n\nTITRE\n\nD'après un entretien publié dans L'Humanité, le médicament est déremboursé.",
+		"La mesure frappe les malades.\n\nDe son côté, le laboratoire AstraZeneca invoque des coûts.",
 	}
 	for _, b := range bad {
 		if r := violatesAgencyVoice(b); r == "" {
@@ -139,26 +148,71 @@ func TestViolatesJournalese(t *testing.T) {
 }
 
 func TestViolatesLengthBudget(t *testing.T) {
-	if got := violatesLengthBudget("FLASH", strings.Repeat("a", 420)); got != "" {
-		t.Fatalf("420-char FLASH should pass: %q", got)
+	if got := violatesLengthBudget("FLASH", strings.Repeat("a", 520)); got != "" {
+		t.Fatalf("520-char FLASH should pass: %q", got)
 	}
-	if got := violatesLengthBudget("FLASH", strings.Repeat("a", 455)); got != "" {
-		t.Fatalf("455-char FLASH should pass soft cap: %q", got)
+	if got := violatesLengthBudget("FLASH", strings.Repeat("a", 590)); got != "" {
+		t.Fatalf("590-char FLASH should pass soft cap: %q", got)
 	}
-	if got := violatesLengthBudget("FLASH", strings.Repeat("a", 490)); got == "" {
-		t.Fatalf("490-char FLASH should be flagged")
+	if got := violatesLengthBudget("FLASH", strings.Repeat("a", 620)); got == "" {
+		t.Fatalf("620-char FLASH should be flagged")
 	}
-	if got := violatesLengthBudget("ALERTE", strings.Repeat("a", 740)); got != "" {
-		t.Fatalf("740-char ALERTE should pass: %q", got)
+	if got := violatesLengthBudget("ALERTE", strings.Repeat("a", 820)); got != "" {
+		t.Fatalf("820-char ALERTE should pass: %q", got)
 	}
-	if got := violatesLengthBudget("ALERTE", strings.Repeat("a", 810)); got != "" {
-		t.Fatalf("810-char ALERTE should pass soft cap: %q", got)
+	if got := violatesLengthBudget("ALERTE", strings.Repeat("a", 890)); got != "" {
+		t.Fatalf("890-char ALERTE should pass soft cap: %q", got)
 	}
-	if got := violatesLengthBudget("ALERTE", strings.Repeat("a", 860)); got == "" {
-		t.Fatalf("860-char ALERTE should be flagged")
+	if got := violatesLengthBudget("ALERTE", strings.Repeat("a", 930)); got == "" {
+		t.Fatalf("930-char ALERTE should be flagged")
 	}
 	if got := violatesLengthBudget("DECRYPTAGE", strings.Repeat("a", 1500)); got != "" {
 		t.Fatalf("DECRYPTAGE should be untouched: %q", got)
+	}
+}
+
+func TestViolatesBoomerCliche(t *testing.T) {
+	bad := []string{
+		"Belle leçon de morale de la droite.",
+		"Difficile d'acheter des cadeaux avec des poches vides.",
+		"On les disait scotchés à leurs écrans.",
+		"Les masques tombent à l'Assemblée.",
+		"L'impunité a de beaux jours devant elle.",
+	}
+	for _, b := range bad {
+		if r := violatesBoomerCliche(b); r == "" {
+			t.Fatalf("expected cliche flag for %q", b)
+		}
+	}
+	good := []string{
+		"Avec une telle brochette de soutiens, le casting fait peur.",
+		"Un climat marqué par la baisse du pouvoir d'achat et la paupérisation.",
+	}
+	for _, g := range good {
+		if r := violatesBoomerCliche(g); r != "" {
+			t.Fatalf("unexpected cliche flag %q for %q", r, g)
+		}
+	}
+}
+
+func TestShouldAcceptRewriteRejectsRemainingAgency(t *testing.T) {
+	orig := draftResult{
+		Headline: "TITRE",
+		Body:     "🚨 🇫🇷 FLASH | Selon Le Monde, " + strings.Repeat("blabla ", 100),
+	}
+	stillBad := draftResult{
+		Headline: "TITRE",
+		Body:     "🚨 🇫🇷 FLASH | D'après L'Humanité, version plus courte mais toujours agence.",
+	}
+	if shouldAcceptRewrite(orig, stillBad, "ouverture Selon/D'après", "trop long", "") {
+		t.Fatalf("rewrite still violating agency voice must NOT be accepted just because it is shorter")
+	}
+	clean := draftResult{
+		Headline: "TITRE",
+		Body:     "🚨 🇫🇷 FLASH | Le gouvernement gèle 10,9 milliards de crédits quatre jours après le 49.3. (L'Humanité)",
+	}
+	if !shouldAcceptRewrite(orig, clean, "ouverture Selon/D'après", "trop long", "") {
+		t.Fatalf("clean rewrite should be accepted")
 	}
 }
 

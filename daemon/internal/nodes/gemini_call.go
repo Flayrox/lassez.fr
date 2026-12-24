@@ -88,21 +88,30 @@ type vertexConfig struct {
 	ServiceAccountJSON string // contenu complet du fichier .json du compte de service
 }
 
+type geminiTurn struct {
+	Role string
+	Text string
+}
+
 type geminiParams struct {
 	apiKey            string
 	model             string
-	modelFallback     string         // modèle de repli si 429 (ex: 3.7 flash hors quota → flash-lite)
+	modelFallback     string          // modèle de repli si 429 (ex: 3.7 flash hors quota → flash-lite)
 	system            string
 	user              string
+	fewShotTurns      []geminiTurn    // tours user/model réels prépendus dans contents[] (multi-turn few-shot)
 	temperature       float32
 	topP              float32
+	omitTopP          bool            // omet topP pour laisser le défaut natif des modèles thinking
 	maxTokens         int32
-	thinkingBudget    int32          // thinking tokens (raisonnement) — 0 = pas de raisonnement
-	thinkingLevel     string         // override explicite Gemini 4 ("low" | "medium" | "high" | "xhigh")
-	search            bool           // grounding Google Search (recherche web réelle)
-	noInlineFallbacks bool           // ne pas couper google_search ni changer de modèle sur place (le pool gère la rotation)
-	responseSchema    map[string]any // sortie JSON structurée (nil = texte libre)
-	vertex            *vertexConfig  // secours Vertex AI (nil = pas de secours)
+	thinkingBudget    int32           // thinking tokens (raisonnement) — 0 = pas de raisonnement
+	thinkingLevel     string          // override explicite Gemini 4 ("low" | "medium" | "high" | "xhigh")
+	includeThoughts   bool            // renvoie les pensées internes (thought:true) pour debug/eval
+	search            bool            // grounding Google Search (recherche web réelle)
+	noInlineFallbacks bool            // ne pas couper google_search ni changer de modèle sur place (le pool gère la rotation)
+	responseSchema    map[string]any  // sortie JSON structurée (nil = texte libre)
+	responseSchemaRaw json.RawMessage // sortie JSON ordonnée (préserve l'ordre exact des clés)
+	vertex            *vertexConfig   // secours Vertex AI (nil = pas de secours)
 }
 
 var geminiHTTPClient = &http.Client{Timeout: 250 * time.Second}
@@ -145,9 +154,11 @@ func buildGeminiBody(p geminiParams, prov geminiProvider) map[string]any {
 	}
 	gc := map[string]any{
 		"temperature":     p.temperature,
-		"topP":            p.topP,
 		"maxOutputTokens": maxTokens,
 		"candidateCount":  1,
+	}
+	if !p.omitTopP {
+		gc["topP"] = p.topP
 	}
 	if p.thinkingBudget > 0 || strings.TrimSpace(p.thinkingLevel) != "" {
 		if isGemini4Model(p.model) {
@@ -155,25 +166,48 @@ func buildGeminiBody(p geminiParams, prov geminiProvider) map[string]any {
 			if lvl != "low" && lvl != "medium" && lvl != "high" && lvl != "xhigh" {
 				lvl = thinkingLevelFromBudget(p.model, p.thinkingBudget)
 			}
-			gc["thinkingConfig"] = map[string]any{
+			tc := map[string]any{
 				"thinkingLevel": lvl,
 			}
+			if p.includeThoughts {
+				tc["includeThoughts"] = true
+			}
+			gc["thinkingConfig"] = tc
 		} else if p.thinkingBudget > 0 {
 			// reasoning de la réponse (thinkingConfig.thinkingBudget = nombre de
 			// tokens de réflexion). 0 = réponse directe. Les deux fournisseurs
 			// acceptent le même champ camelCase.
-			gc["thinkingConfig"] = map[string]any{"thinkingBudget": p.thinkingBudget}
+			tc := map[string]any{"thinkingBudget": p.thinkingBudget}
+			if p.includeThoughts {
+				tc["includeThoughts"] = true
+			}
+			gc["thinkingConfig"] = tc
 		}
 	}
-	if p.responseSchema != nil {
+	if len(p.responseSchemaRaw) > 0 {
+		gc["responseMimeType"] = "application/json"
+		gc["responseSchema"] = p.responseSchemaRaw
+	} else if p.responseSchema != nil {
 		gc["responseMimeType"] = "application/json"
 		gc["responseSchema"] = p.responseSchema
 	}
+	contents := make([]any, 0, len(p.fewShotTurns)+1)
+	for _, t := range p.fewShotTurns {
+		role := strings.TrimSpace(t.Role)
+		if role != "model" {
+			role = "user"
+		}
+		contents = append(contents, map[string]any{
+			"role":  role,
+			"parts": []any{map[string]any{"text": t.Text}},
+		})
+	}
+	contents = append(contents, map[string]any{"role": "user", "parts": []any{map[string]any{"text": p.user}}})
 	var body map[string]any
 	if prov == providerVertex {
 		body = map[string]any{
 			"systemInstruction": map[string]any{"parts": []any{map[string]any{"text": p.system}}},
-			"contents":          []any{map[string]any{"role": "user", "parts": []any{map[string]any{"text": p.user}}}},
+			"contents":          contents,
 			"generationConfig":  gc,
 		}
 		if p.search {
@@ -185,7 +219,7 @@ func buildGeminiBody(p geminiParams, prov geminiProvider) map[string]any {
 	}
 	body = map[string]any{
 		"system_instruction": map[string]any{"parts": []any{map[string]any{"text": p.system}}},
-		"contents":           []any{map[string]any{"role": "user", "parts": []any{map[string]any{"text": p.user}}}},
+		"contents":           contents,
 		"generationConfig":   gc,
 	}
 	if p.search {
@@ -269,20 +303,36 @@ func callGeminiWithFallbacks(ctx context.Context, p geminiParams, prov geminiPro
 
 // callGeminiRaw — l'appel REST nu (sans fallback) vers le fournisseur donné.
 func callGeminiRaw(ctx context.Context, p geminiParams, prov geminiProvider) (string, error) {
+	text, _, err := callGeminiRawWithThoughts(ctx, p, prov)
+	return text, err
+}
+
+// callGeminiWithThoughts appelle Gemini AI Studio en renvoyant texte + pensées internes.
+func callGeminiWithThoughts(ctx context.Context, p geminiParams) (string, string, error) {
+	if p.vertex != nil {
+		text, thoughts, err := callGeminiRawWithThoughts(ctx, p, providerVertex)
+		if err == nil || p.apiKey == "" {
+			return text, thoughts, err
+		}
+	}
+	return callGeminiRawWithThoughts(ctx, p, providerStudio)
+}
+
+func callGeminiRawWithThoughts(ctx context.Context, p geminiParams, prov geminiProvider) (string, string, error) {
 	raw, err := json.Marshal(buildGeminiBody(p, prov))
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 
 	var endpoint string
 	var req *http.Request
 	if prov == providerVertex {
 		if p.vertex == nil {
-			return "", fmt.Errorf("configuration Vertex AI manquante")
+			return "", "", fmt.Errorf("configuration Vertex AI manquante")
 		}
 		tok, err := vertexAccessToken(ctx, p.vertex.ServiceAccountJSON)
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
 		// La région « global » n'a pas de préfixe d'hôte :
 		// https://aiplatform.googleapis.com (les régions classiques, elles,
@@ -295,14 +345,14 @@ func callGeminiRaw(ctx context.Context, p geminiParams, prov geminiProvider) (st
 			host, url.PathEscape(p.vertex.ProjectID), p.vertex.Region, url.PathEscape(p.model))
 		req, err = http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(raw))
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
 		req.Header.Set("Authorization", "Bearer "+tok)
 	} else {
 		endpoint = fmt.Sprintf("%s/models/%s:generateContent", geminiRESTBase, url.PathEscape(p.model))
 		req, err = http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(raw))
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
 		req.Header.Set("x-goog-api-key", p.apiKey)
 	}
@@ -310,37 +360,37 @@ func callGeminiRaw(ctx context.Context, p geminiParams, prov geminiProvider) (st
 
 	resp, err := geminiHTTPClient.Do(req)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	defer resp.Body.Close()
 	respBody, err := io.ReadAll(io.LimitReader(resp.Body, 2_000_000))
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 
 	var r geminiRESTResponse
 	if err := json.Unmarshal(respBody, &r); err != nil {
-		return "", fmt.Errorf("réponse Gemini illisible (%d) : %s", resp.StatusCode, truncate(string(respBody), 300))
+		return "", "", fmt.Errorf("réponse Gemini illisible (%d) : %s", resp.StatusCode, truncate(string(respBody), 300))
 	}
 	if r.Error != nil {
-		return "", fmt.Errorf("gemini %d: %s", r.Error.Code, r.Error.Message)
+		return "", "", fmt.Errorf("gemini %d: %s", r.Error.Code, r.Error.Message)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("gemini HTTP %d : %s", resp.StatusCode, truncate(string(respBody), 300))
+		return "", "", fmt.Errorf("gemini HTTP %d : %s", resp.StatusCode, truncate(string(respBody), 300))
 	}
 	if len(r.Candidates) == 0 || len(r.Candidates[0].Content.Parts) == 0 {
-		return "", fmt.Errorf("réponse Gemini vide")
+		return "", "", fmt.Errorf("réponse Gemini vide")
 	}
 	var sb strings.Builder
+	var tb strings.Builder
 	for _, part := range r.Candidates[0].Content.Parts {
-		// Ignore les parts « pensée » (thought:true) du mode raisonnement :
-		// seul le texte final (le JSON) doit remonter au nœud.
 		if part.Thought {
+			tb.WriteString(part.Text)
 			continue
 		}
 		sb.WriteString(part.Text)
 	}
-	return strings.TrimSpace(sb.String()), nil
+	return strings.TrimSpace(sb.String()), strings.TrimSpace(tb.String()), nil
 }
 
 type geminiRESTResponse struct {

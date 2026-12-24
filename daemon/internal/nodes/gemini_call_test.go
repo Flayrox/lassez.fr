@@ -97,6 +97,50 @@ func TestBuildGeminiBodyThinking(t *testing.T) {
 	}
 }
 
+func TestOrderedSchemaAndBestPracticeBodyFields(t *testing.T) {
+	rawSchema := orderedSchemaEditorialistJSON()
+	if !json.Valid(rawSchema) {
+		t.Fatalf("orderedSchemaEditorialistJSON must be valid JSON")
+	}
+	s := string(rawSchema)
+	idxTax := strings.Index(s, `"taxonomie"`)
+	idxGeo := strings.Index(s, `"geo"`)
+	idxAngle := strings.Index(s, `"angle_editorial"`)
+	idxHead := strings.Index(s, `"headline"`)
+	idxBody := strings.Index(s, `"body"`)
+	if !(idxTax < idxGeo && idxGeo < idxAngle && idxAngle < idxHead && idxHead < idxBody) {
+		t.Fatalf("expected logical property order taxonomie < geo < angle_editorial < headline < body")
+	}
+
+	body := buildGeminiBody(geminiParams{
+		apiKey:            "K",
+		model:             "gemini-4-hydrogen",
+		system:            "S",
+		user:              "FINAL",
+		fewShotTurns:      []geminiTurn{{Role: "user", Text: "EX_IN"}, {Role: "model", Text: "EX_OUT"}},
+		temperature:       1.0,
+		omitTopP:          true,
+		thinkingLevel:     "low",
+		includeThoughts:   true,
+		responseSchemaRaw: rawSchema,
+	}, providerStudio)
+	gc := body["generationConfig"].(map[string]any)
+	if _, hasTopP := gc["topP"]; hasTopP {
+		t.Fatalf("topP must be omitted when omitTopP=true")
+	}
+	tc := gc["thinkingConfig"].(map[string]any)
+	if tc["includeThoughts"] != true || tc["thinkingLevel"] != "low" {
+		t.Fatalf("unexpected thinkingConfig: %#v", tc)
+	}
+	contents := body["contents"].([]any)
+	if len(contents) != 3 {
+		t.Fatalf("expected 3 contents turns (2 few-shot + 1 final user), got %d", len(contents))
+	}
+	if contents[1].(map[string]any)["role"] != "model" {
+		t.Fatalf("expected second turn role=model")
+	}
+}
+
 // TestBuildGeminiBodyVertex — le corps pour Vertex AI est en camelCase
 // (systemInstruction) et porte l'outil googleSearch : c'est ce qui
 // fait chercher le modèle sur internet sur le chemin payant fiable.

@@ -76,7 +76,8 @@
             class="hidden md:inline-flex h-7 items-center gap-2 rounded-md border border-border/80 bg-muted/30 px-2.5 text-xs text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
             @click="paletteOpen = true"
           >
-            <SearchIcon class="size-3.5" />
+            <SearchIcon class="size-3.5" aria-hidden="true" />
+            <span>Rechercher</span>
             <kbd class="font-mono text-[10px]">⌘K</kbd>
           </button>
 
@@ -97,6 +98,7 @@
               <button
                 class="relative flex items-center rounded-full focus:outline-none focus:ring-2 focus:ring-primary/20 cursor-pointer"
                 :title="statusTooltip"
+                :aria-label="'Menu utilisateur — ' + statusTooltip"
               >
                 <Avatar size="sm" class="h-7 w-7 border border-border/80">
                   <AvatarImage v-if="auth.user.avatar" :src="auth.user.avatar" :alt="auth.user.name" />

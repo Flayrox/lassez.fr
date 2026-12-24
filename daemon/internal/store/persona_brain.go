@@ -607,6 +607,54 @@ func (c *Client) DeleteEditorialCorrection(id int64) error {
 	return err
 }
 
+// GetEditorialCorrection retourne une correction par id.
+func (c *Client) GetEditorialCorrection(id int64) (*EditorialCorrection, error) {
+	var ec EditorialCorrection
+	err := c.db.QueryRow(
+		`SELECT id, signal_id, COALESCE(before_headline,''), COALESCE(after_headline,''),
+		        COALESCE(before_body,''), COALESCE(after_body,''), COALESCE(reason,''),
+		        embedding, COALESCE(created_at,'')
+		 FROM daemon_editorial_corrections WHERE id = ?`, id,
+	).Scan(&ec.ID, &ec.SignalID, &ec.BeforeHeadline, &ec.AfterHeadline,
+		&ec.BeforeBody, &ec.AfterBody, &ec.Reason, &ec.Embedding, &ec.CreatedAt)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &ec, nil
+}
+
+// UpdateEditorialCorrection modifie le contenu d'une correction existante ;
+// le vecteur n'est remplacé que s'il est fourni (non vide).
+func (c *Client) UpdateEditorialCorrection(id int64, ec EditorialCorrection) error {
+	var emb any
+	if len(ec.Embedding) > 0 {
+		emb = ec.Embedding
+	}
+	res, err := c.db.Exec(
+		`UPDATE daemon_editorial_corrections
+		 SET before_headline = ?, after_headline = ?, before_body = ?, after_body = ?, reason = ?,
+		     embedding = COALESCE(?, embedding)
+		 WHERE id = ?`,
+		strings.TrimSpace(ec.BeforeHeadline),
+		strings.TrimSpace(ec.AfterHeadline),
+		strings.TrimSpace(ec.BeforeBody),
+		strings.TrimSpace(ec.AfterBody),
+		strings.TrimSpace(ec.Reason),
+		emb,
+		id,
+	)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
+}
+
 // UpdateEditorialCorrectionEmbedding met à jour le vecteur d'une correction déjà enregistrée.
 func (c *Client) UpdateEditorialCorrectionEmbedding(id int64, emb []byte) error {
 	if len(emb) == 0 {

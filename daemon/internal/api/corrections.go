@@ -75,27 +75,17 @@ func (srv *Server) correctSignal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var embBlob []byte
-	if keyPool := nodes.GeminiAPIKeyPool(srv.Resolver, "editor"); len(keyPool) > 0 {
-		embedText := strings.TrimSpace(beforeHeadline + "\n" + afterHeadline + "\n" + req.Reason)
-		if embedText != "" {
-			embCtx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
-			if vec, embErr := nodes.ComputeEmbeddingPool(embCtx, keyPool, embedText); embErr == nil && len(vec) > 0 {
-				embBlob = nodes.EncodeFloat32(vec)
-			}
-			cancel()
-		}
-	}
-
-	id, insErr := srv.Client.InsertEditorialCorrection(store.EditorialCorrection{
+	ec := store.EditorialCorrection{
 		SignalID:       req.SignalID,
 		BeforeHeadline: beforeHeadline,
 		AfterHeadline:  afterHeadline,
 		BeforeBody:     beforeBody,
 		AfterBody:      afterBody,
 		Reason:         strings.TrimSpace(req.Reason),
-		Embedding:      embBlob,
-	})
+	}
+	ec.Embedding = srv.embedCorrection(r.Context(), ec)
+
+	id, insErr := srv.Client.InsertEditorialCorrection(ec)
 	if insErr != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": insErr.Error()})
 		return
@@ -104,6 +94,142 @@ func (srv *Server) correctSignal(w http.ResponseWriter, r *http.Request) {
 		"ok": true,
 		"id": id,
 	})
+}
+
+// embedCorrection calcule le vecteur d'une correction via le texte canonique
+// partagé (nodes.CorrectionEmbeddingText). Retourne nil si aucune clé/échec.
+func (srv *Server) embedCorrection(ctx context.Context, ec store.EditorialCorrection) []byte {
+	text := nodes.CorrectionEmbeddingText(ec)
+	if text == "" || srv.Resolver == nil {
+		return nil
+	}
+	keyPool := nodes.GeminiAPIKeyPool(srv.Resolver, "editor")
+	if len(keyPool) == 0 {
+		return nil
+	}
+	embCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	vec, embErr := nodes.ComputeEmbeddingPool(embCtx, keyPool, text)
+	if embErr != nil || len(vec) == 0 {
+		return nil
+	}
+	return nodes.EncodeFloat32(vec)
+}
+
+type editorialCorrectionCreateRequest struct {
+	SignalID       int64  `json:"signal_id"`
+	BeforeHeadline string `json:"before_headline"`
+	AfterHeadline  string `json:"after_headline"`
+	BeforeBody     string `json:"before_body"`
+	AfterBody      string `json:"after_body"`
+	Reason         string `json:"reason"`
+}
+
+// POST /api/brain/corrections — crée une règle éditoriale à la main depuis La Planque.
+func (srv *Server) createEditorialCorrection(w http.ResponseWriter, r *http.Request) {
+	if srv.Client == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "base de données indisponible"})
+		return
+	}
+	var req editorialCorrectionCreateRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "JSON invalide"})
+		return
+	}
+	ec := store.EditorialCorrection{
+		SignalID:       req.SignalID,
+		BeforeHeadline: strings.TrimSpace(req.BeforeHeadline),
+		AfterHeadline:  strings.TrimSpace(req.AfterHeadline),
+		BeforeBody:     strings.TrimSpace(req.BeforeBody),
+		AfterBody:      strings.TrimSpace(req.AfterBody),
+		Reason:         strings.TrimSpace(req.Reason),
+	}
+	if ec.Reason == "" && ec.AfterHeadline == "" && ec.AfterBody == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "reason ou after_headline/after_body requis"})
+		return
+	}
+	// Pour une règle sans nouveau titre, le libellé sert aussi de titre « après ».
+	if ec.AfterHeadline == "" && ec.BeforeHeadline != "" {
+		ec.AfterHeadline = ec.BeforeHeadline
+	}
+	ec.Embedding = srv.embedCorrection(r.Context(), ec)
+	id, err := srv.Client.InsertEditorialCorrection(ec)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id})
+}
+
+type editorialCorrectionPatchRequest struct {
+	ID             int64   `json:"id"`
+	BeforeHeadline *string `json:"before_headline"`
+	AfterHeadline  *string `json:"after_headline"`
+	BeforeBody     *string `json:"before_body"`
+	AfterBody      *string `json:"after_body"`
+	Reason         *string `json:"reason"`
+}
+
+// PATCH /api/brain/corrections — modifie une correction (libellé, raison…) et
+// recalcule son vecteur pour que l'apprentissage reste à jour.
+func (srv *Server) updateEditorialCorrection(w http.ResponseWriter, r *http.Request) {
+	if srv.Client == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "base de données indisponible"})
+		return
+	}
+	var req editorialCorrectionPatchRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "JSON invalide"})
+		return
+	}
+	if req.ID <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "id requis"})
+		return
+	}
+	ec, err := srv.Client.GetEditorialCorrection(req.ID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	if ec == nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "correction introuvable"})
+		return
+	}
+	oldBefore, oldAfter := ec.BeforeHeadline, ec.AfterHeadline
+	if req.BeforeHeadline != nil {
+		ec.BeforeHeadline = strings.TrimSpace(*req.BeforeHeadline)
+	}
+	if req.AfterHeadline != nil {
+		ec.AfterHeadline = strings.TrimSpace(*req.AfterHeadline)
+	}
+	if req.BeforeBody != nil {
+		ec.BeforeBody = strings.TrimSpace(*req.BeforeBody)
+	}
+	if req.AfterBody != nil {
+		ec.AfterBody = strings.TrimSpace(*req.AfterBody)
+	}
+	if req.Reason != nil {
+		ec.Reason = strings.TrimSpace(*req.Reason)
+	}
+	// Libellé modifié seul sur une règle sans nouveau titre : garder après = avant.
+	if req.BeforeHeadline != nil && req.AfterHeadline == nil && oldAfter == oldBefore {
+		ec.AfterHeadline = ec.BeforeHeadline
+	}
+	if ec.AfterHeadline == "" && ec.BeforeHeadline != "" {
+		ec.AfterHeadline = ec.BeforeHeadline
+	}
+	if ec.Reason == "" && ec.AfterHeadline == "" && ec.AfterBody == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "reason ou after_headline/after_body requis"})
+		return
+	}
+	if emb := srv.embedCorrection(r.Context(), *ec); len(emb) > 0 {
+		ec.Embedding = emb
+	}
+	if err := srv.Client.UpdateEditorialCorrection(req.ID, *ec); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "item": ec})
 }
 
 // GET /api/brain/corrections — liste les dernières corrections éditoriales.

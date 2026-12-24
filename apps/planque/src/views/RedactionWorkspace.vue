@@ -71,7 +71,7 @@
                 <p class="font-medium text-foreground">Cascade IA (4 clés)</p>
                 <p class="text-[10px] text-muted-foreground">Reset PT dans {{ resetCountdown }}</p>
               </div>
-              <Button variant="ghost" size="icon-xs" class="size-6" :disabled="system.quotasLoading" @click="system.fetchQuotas()">
+              <Button variant="ghost" size="icon-xs" class="size-6" aria-label="Rafraîchir les quotas" title="Rafraîchir les quotas" :disabled="system.quotasLoading" @click="system.fetchQuotas()">
                 <RefreshCwIcon class="size-3" :class="system.quotasLoading ? 'animate-spin' : ''" />
               </Button>
             </div>
@@ -117,19 +117,19 @@
 
         <span class="mx-0.5 hidden h-4 w-px bg-border sm:inline-block"></span>
 
-        <Button variant="ghost" size="sm" @click="openDrawer('sources')">
+        <Button :variant="activeDrawer === 'sources' ? 'outline' : 'ghost'" size="sm" :aria-pressed="activeDrawer === 'sources'" @click="openDrawer('sources')">
           Sources
         </Button>
-        <Button variant="ghost" size="sm" @click="openDrawer('diffusion')">
+        <Button :variant="activeDrawer === 'diffusion' ? 'outline' : 'ghost'" size="sm" :aria-pressed="activeDrawer === 'diffusion'" @click="openDrawer('diffusion')">
           Diffusion
         </Button>
-        <Button variant="ghost" size="sm" @click="openDrawer('robot')">
+        <Button :variant="activeDrawer === 'robot' ? 'outline' : 'ghost'" size="sm" :aria-pressed="activeDrawer === 'robot'" @click="openDrawer('robot')">
           Robot
         </Button>
-        <Button variant="ghost" size="sm" @click="openDrawer('cerveau')">
+        <Button :variant="activeDrawer === 'cerveau' ? 'outline' : 'ghost'" size="sm" :aria-pressed="activeDrawer === 'cerveau'" @click="openDrawer('cerveau')">
           Cerveau
         </Button>
-        <Button variant="outline" size="sm" class="ml-0.5" @click="openDrawer('ai')">
+        <Button variant="outline" size="sm" class="ml-0.5" :aria-pressed="activeDrawer === 'ai'" @click="openDrawer('ai')">
           <SparklesIcon class="size-3.5" />
           <span>Pilote IA</span>
         </Button>

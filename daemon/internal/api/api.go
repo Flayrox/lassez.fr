@@ -83,6 +83,8 @@ func New(client *store.Client, cfgPath string, resolver *config.Resolver) *Serve
 	srv.Mux.HandleFunc("POST /api/signals/quote", srv.quoteSignal)
 	srv.Mux.HandleFunc("POST /api/signals/correct", srv.correctSignal)
 	srv.Mux.HandleFunc("GET /api/brain/corrections", srv.listEditorialCorrections)
+	srv.Mux.HandleFunc("POST /api/brain/corrections", srv.createEditorialCorrection)
+	srv.Mux.HandleFunc("PATCH /api/brain/corrections", srv.updateEditorialCorrection)
 	srv.Mux.HandleFunc("DELETE /api/brain/corrections", srv.deleteEditorialCorrection)
 	srv.Mux.HandleFunc("GET /api/media/proxy", srv.mediaProxy)
 	srv.Mux.HandleFunc("GET /media-bank/{file}", srv.serveMediaBankFile)

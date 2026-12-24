@@ -24,6 +24,50 @@
       <p class="leading-relaxed text-foreground">{{ overview.personaProfile.content }}</p>
     </section>
 
+    <!-- Cahier de corrections apprises (règles de la rédaction) -->
+    <section class="space-y-2">
+      <h3 class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        Cahier de corrections ({{ corrections.length }}) — règles apprises par le bot
+      </h3>
+      <div class="space-y-2 rounded-md border border-border/70 p-3">
+        <Input v-model="newCorrectionLabel" class="h-8 text-xs" placeholder="Titre court (ex. Chiffres officiels truqués)" />
+        <Textarea v-model="newCorrectionReason" rows="2" class="text-xs" placeholder="Règle à appliquer par la rédaction…" />
+        <Button size="sm" variant="outline" class="h-7 text-xs" :disabled="savingCorrection || !newCorrectionReason.trim()" @click="addCorrection">
+          {{ savingCorrection ? 'Enregistrement…' : 'Ajouter une règle' }}
+        </Button>
+      </div>
+      <div v-if="corrections.length" class="divide-y divide-border/60 rounded-md border border-border/70">
+        <div v-for="c in corrections" :key="c.id" class="space-y-2 p-3">
+          <template v-if="editingCorrectionId === c.id">
+            <Input v-model="editCorrectionLabel" class="h-8 text-xs" placeholder="Titre / libellé" aria-label="Titre de la correction" />
+            <Textarea v-model="editCorrectionReason" rows="3" class="text-xs" aria-label="Règle de la correction" />
+            <div class="flex items-center gap-1.5">
+              <Button size="sm" class="h-7 text-xs" :disabled="savingCorrection || !editCorrectionReason.trim()" @click="saveCorrection(c.id)">
+                Enregistrer
+              </Button>
+              <Button size="sm" variant="outline" class="h-7 text-xs" @click="cancelEditCorrection">Annuler</Button>
+            </div>
+          </template>
+          <template v-else>
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <p class="truncate font-medium text-foreground">{{ c.before_headline || 'Règle sans titre' }}</p>
+                <p class="text-[10px] text-muted-foreground">
+                  {{ formatCorrectionDate(c.created_at) }}<template v-if="c.signal_id"> · signal #{{ c.signal_id }}</template>
+                </p>
+              </div>
+              <div class="flex shrink-0 items-center gap-2 text-[11px]">
+                <button type="button" class="cursor-pointer text-muted-foreground hover:text-foreground" @click="startEditCorrection(c)">Modifier</button>
+                <button type="button" class="cursor-pointer text-muted-foreground hover:text-destructive" @click="deleteCorrection(c.id)">Supprimer</button>
+              </div>
+            </div>
+            <p class="whitespace-pre-line text-[11px] leading-relaxed text-foreground/85">{{ c.reason }}</p>
+          </template>
+        </div>
+      </div>
+      <p v-else class="text-[11px] text-muted-foreground">Aucune correction enregistrée.</p>
+    </section>
+
     <!-- Flux radar temps réel (rss.app...) -->
     <section class="space-y-2">
       <h3 class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
@@ -177,7 +221,25 @@ interface BrainOverview {
   actors: { id: number; handle: string; display_name: string; role: string; camp: string; notes: string }[]
 }
 
+interface EditorialCorrection {
+  id: number
+  signal_id: number
+  before_headline: string
+  after_headline: string
+  before_body?: string
+  after_body?: string
+  reason: string
+  created_at: string
+}
+
 const overview = ref<BrainOverview | null>(null)
+const corrections = ref<EditorialCorrection[]>([])
+const newCorrectionLabel = ref('')
+const newCorrectionReason = ref('')
+const editingCorrectionId = ref<number | null>(null)
+const editCorrectionLabel = ref('')
+const editCorrectionReason = ref('')
+const savingCorrection = ref(false)
 const radarFeeds = ref<string[]>([])
 const newFeedUrl = ref('')
 const importKind = ref('tweet')
@@ -357,5 +419,101 @@ async function addActor() {
   }
 }
 
-onMounted(fetchOverview)
+async function fetchCorrections() {
+  try {
+    const res = await api('/api/brain/corrections?limit=100')
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const data = await res.json() as { items?: EditorialCorrection[] }
+    corrections.value = Array.isArray(data.items) ? data.items : []
+  } catch (e: any) {
+    toast.error(`Chargement des corrections impossible : ${e?.message || e}`)
+  }
+}
+
+function formatCorrectionDate(raw: string): string {
+  if (!raw) return ''
+  const d = new Date(raw)
+  if (Number.isNaN(d.getTime())) return raw.slice(0, 10)
+  return d.toLocaleDateString('fr-FR')
+}
+
+async function addCorrection() {
+  const reason = newCorrectionReason.value.trim()
+  if (!reason) return
+  savingCorrection.value = true
+  try {
+    const res = await api('/api/brain/corrections', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        before_headline: newCorrectionLabel.value.trim(),
+        reason,
+      }),
+    })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    newCorrectionLabel.value = ''
+    newCorrectionReason.value = ''
+    toast.success('Règle ajoutée au cahier de corrections')
+    await fetchCorrections()
+  } catch (e: any) {
+    toast.error(`Ajout impossible : ${e?.message || e}`)
+  } finally {
+    savingCorrection.value = false
+  }
+}
+
+function startEditCorrection(c: EditorialCorrection) {
+  editingCorrectionId.value = c.id
+  editCorrectionLabel.value = c.before_headline || ''
+  editCorrectionReason.value = c.reason || ''
+}
+
+function cancelEditCorrection() {
+  editingCorrectionId.value = null
+  editCorrectionLabel.value = ''
+  editCorrectionReason.value = ''
+}
+
+async function saveCorrection(id: number) {
+  const reason = editCorrectionReason.value.trim()
+  if (!reason) return
+  savingCorrection.value = true
+  try {
+    const res = await api('/api/brain/corrections', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id,
+        before_headline: editCorrectionLabel.value.trim(),
+        reason,
+      }),
+    })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    cancelEditCorrection()
+    toast.success('Correction mise à jour')
+    await fetchCorrections()
+  } catch (e: any) {
+    toast.error(`Modification impossible : ${e?.message || e}`)
+  } finally {
+    savingCorrection.value = false
+  }
+}
+
+async function deleteCorrection(id: number) {
+  if (typeof window !== 'undefined' && !window.confirm('Supprimer cette correction du cahier ?')) return
+  try {
+    const res = await api(`/api/brain/corrections?id=${id}`, { method: 'DELETE' })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    if (editingCorrectionId.value === id) cancelEditCorrection()
+    toast.success('Correction supprimée')
+    await fetchCorrections()
+  } catch (e: any) {
+    toast.error(`Suppression impossible : ${e?.message || e}`)
+  }
+}
+
+onMounted(() => {
+  fetchOverview()
+  fetchCorrections()
+})
 </script>

@@ -96,7 +96,7 @@
               {{ system.quotasError ? `Indisponible (${system.quotasError})` : 'Aucun relevé de quota reçu du daemon.' }}
             </p>
             <div class="flex items-center justify-between border-t pt-2 text-[10px] text-muted-foreground">
-              <span>Helium → 4 Hydrogen → 3.8 Flash</span>
+              <span>{{ cascadeOrderLabel }}</span>
               <router-link to="/settings" class="text-foreground hover:underline">Détails</router-link>
             </div>
           </PopoverContent>
@@ -289,6 +289,13 @@ const schedulePillLabel = computed(() => {
 })
 
 const resetCountdown = computed(() => formatPTResetCountdown(system.quotas?.resetAtPT ?? null))
+
+const cascadeOrderLabel = computed(() =>
+  (system.quotas?.models?.length ? system.quotas.models : CASCADE_MODELS)
+    .slice(0, 3)
+    .map((m) => m.label.replace(/^Gemini\s+/i, ''))
+    .join(' → '),
+)
 
 const cascadeRows = computed(() => {
   const q = system.quotas

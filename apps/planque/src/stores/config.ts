@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
+import { toast } from 'vue-sonner'
 import { api, setApiBase, pipelineApiBase } from '../lib/api'
 import { FACTORY_PROMPTS, FACTORY_FORMATS } from './factory'
 import {
@@ -203,6 +204,12 @@ export const useConfigStore = defineStore('config', () => {
   let saveTimer: ReturnType<typeof setTimeout> | null = null
   let loadsInFlight = 0
 
+  function normalizeETag(raw: string | null): string | null {
+    if (!raw) return null
+    const cleaned = raw.trim().replace(/^[wW]\//, '').trim().replace(/^"|"$/g, '').replace(/-(zstd|gzip|br|deflate)$/i, '')
+    return cleaned ? `"${cleaned}"` : null
+  }
+
   function modelLabelOf(v: string): string {
     if (!v) return v
     const m = modelRegistry.value.find(x => x.value === v)
@@ -293,6 +300,7 @@ export const useConfigStore = defineStore('config', () => {
       })
       if (res.status === 412) {
         apiError.value = 'La configuration a été modifiée ailleurs — rechargement depuis le serveur.'
+        toast.error(apiError.value)
         await loadFromDaemon()
         return
       }
@@ -304,7 +312,7 @@ export const useConfigStore = defineStore('config', () => {
         } catch { /* ignore */ }
         throw new Error(msg)
       }
-      const nextRev = res.headers.get('ETag')
+      const nextRev = normalizeETag(res.headers.get('ETag'))
       if (nextRev) configRevision.value = nextRev
       const text = await res.text()
       if (text) JSON.parse(text)
@@ -313,6 +321,7 @@ export const useConfigStore = defineStore('config', () => {
     } catch (e: any) {
       apiOk.value = false
       apiError.value = e?.message || String(e)
+      toast.error(`Sauvegarde impossible : ${apiError.value}`)
       console.warn('[studio] config non envoyée au daemon :', apiError.value)
     }
   }
@@ -368,7 +377,7 @@ export const useConfigStore = defineStore('config', () => {
     try {
       const res = await api('/api/config')
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const etag = res.headers.get('ETag')
+      const etag = normalizeETag(res.headers.get('ETag'))
       if (etag) configRevision.value = etag
       const text = await res.text()
       if (text) {

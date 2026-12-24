@@ -48,6 +48,37 @@ func configETag(path string) (string, error) {
 	return `"` + hex.EncodeToString(sum[:8]) + `"`, nil
 }
 
+// normalizeETag nettoie un ETag renvoyé par un reverse proxy (Caddy/Nginx) :
+// supprime le préfixe weak (W/), les guillemets et les suffixes de compression (-zstd, -gzip, -br, -deflate).
+func normalizeETag(raw string) string {
+	s := strings.TrimSpace(raw)
+	if strings.HasPrefix(strings.ToLower(s), "w/") {
+		s = strings.TrimSpace(s[2:])
+	}
+	s = strings.Trim(s, `"`)
+	for _, suf := range []string{"-zstd", "-gzip", "-br", "-deflate"} {
+		if strings.HasSuffix(strings.ToLower(s), suf) {
+			s = s[:len(s)-len(suf)]
+			break
+		}
+	}
+	return s
+}
+
+func etagMatches(ifMatchHeader, curETag string) bool {
+	target := normalizeETag(curETag)
+	for _, part := range strings.Split(ifMatchHeader, ",") {
+		p := strings.TrimSpace(part)
+		if p == "" {
+			continue
+		}
+		if p == "*" || normalizeETag(p) == target {
+			return true
+		}
+	}
+	return false
+}
+
 func (srv *Server) getConfig(w http.ResponseWriter, r *http.Request) {
 	doc, err := readConfigNode(srv.ConfigPath)
 	if err != nil {
@@ -369,14 +400,15 @@ func (srv *Server) patchConfig(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Verrou optimiste : si le client envoie If-Match, on refuse d'écraser une
-	// configuration plus récente modifiée ailleurs (autre onglet / CLI).
+	// configuration plus récente modifiée ailleurs (autre onglet / CLI),
+	// tout en tolérant les suffixes de compression ajoutés par Caddy/Nginx (-zstd, -gzip, -br).
 	if ifMatch := strings.TrimSpace(r.Header.Get("If-Match")); ifMatch != "" && ifMatch != "*" {
 		curETag, err := configETag(srv.ConfigPath)
 		if err != nil {
 			writeJSON(w, 500, map[string]any{"error": err.Error()})
 			return
 		}
-		if ifMatch != curETag {
+		if !etagMatches(ifMatch, curETag) {
 			w.Header().Set("ETag", curETag)
 			writeJSON(w, http.StatusPreconditionFailed, map[string]any{
 				"error": "La configuration a été modifiée ailleurs. Rechargez la page avant d'enregistrer.",

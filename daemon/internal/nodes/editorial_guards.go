@@ -6,6 +6,15 @@ import (
 	"strings"
 )
 
+// outletPattern liste les médias et pouvoirs publics dont l'attribution « façon
+// agence » est interdite. La casse des noms propres est exigée (?-i:...) pour
+// éviter les faux positifs sur les noms communs (« le monde paysan »,
+// « l'humanité », « le point de vue »).
+const (
+	outletPattern    = `(?:plusieurs\s+médias|la\s+presse|les\s+médias|nos\s+informations|(?:[lL]['’])?(?-i:AFP)|(?:[lL]e\s+)?(?-i:Monde)|(?-i:Libération)|(?-i:Mediapart)|(?:[lL]e\s+)?(?-i:Figaro)|(?:[lL]e\s+)?(?-i:Parisien)|[lL]['’](?-i:Humanité)|[fF](?-i:ranceinfo)|(?-i:France\s*Inter|France\s*[23])|(?:[lL]a\s+)?(?-i:Croix)|(?:[lL]['’])?(?-i:Élysée)|(?-i:Matignon|RTL|BFM(?:TV)?|TF1|CNews|LCI|RMC|Arte|Europe\s*1)|(?:[lL]e\s+)?(?-i:Point)|[lL]['’](?-i:Express)|(?-i:Marianne|Les\s+Échos)|[lL]['’](?-i:Opinion)|(?-i:La\s+Tribune)|(?:[lL]e\s+)?(?-i:Canard(?:\s+enchaîné)?|Actu17|Actu\.fr|StreetPress|Basta|France\s?24|RFI|Sud\s+Ouest|Ouest-France|20\s+Minutes|Huff(?:ington\s+)?Post)|(?-i:Journal\s+[oO]fficiel))`
+	outletEndPattern = `(?:[\s,.;:!?)]|$)`
+)
+
 var (
 	alerteBannerInlineRe = regexp.MustCompile(`^((?:🔴\s*ALERTE INFO\s*!|🚨\s*ALERTE GÉNÉRALE\s*!))[ \t]+(\S)`)
 	alerteInlineBreakRe  = regexp.MustCompile(`^([^\n]{12,180}[.!?])[ \t]+([A-ZÀ-ÖØ-Ý«])`)
@@ -15,15 +24,23 @@ var (
 		label string
 		re    *regexp.Regexp
 	}{
-		{"ouverture Selon/D'après", regexp.MustCompile(`(?i)(?:^|\|\s*)(?:selon|d['’]après)\s+`)},
+		// Début de texte, d'après un « | » de préfixe, de paragraphe ou de phrase :
+		// attrape aussi « D'après l'Ifop, … » au milieu d'une ALERTE.
+		{"ouverture ou phrase Selon/D'après", regexp.MustCompile(`(?im)(?:^|\||[.!?]\s+)\s*(?:selon|d['’]après)\s+`)},
 		{", selon/d'après", regexp.MustCompile(`(?i),\s*(?:selon|d['’]après)\s+`)},
-		{"mention selon média/pouvoir", regexp.MustCompile(`(?i)\bselon\s+(?:plusieurs\s+médias|le\s+monde|libération|mediapart|le\s+figaro|le\s+parisien|l['’]humanité|franceinfo|la\s+croix|l['’]élysée|matignon|rtl|bfm(?:tv)?|tf1|afp|(?:le\s+)?huff(?:ington\s+)?post|streetpress|basta|france\s?24|rfi|sud\s+ouest|ouest-france|20\s+minutes|le\s+journal\s+officiel|journal\s+officiel)(?:[\s,.;:!?)]|$)`)},
-		{"mention d'après média/pouvoir", regexp.MustCompile(`(?i)\bd['’]après\s+(?:le\s+monde|libération|mediapart|le\s+figaro|le\s+parisien|l['’]humanité|franceinfo|la\s+croix|l['’]élysée|matignon|rtl|bfm(?:tv)?|tf1|afp|(?:le\s+)?huff(?:ington\s+)?post|streetpress|basta|france\s?24|rfi|sud\s+ouest|ouest-france|20\s+minutes|le\s+journal\s+officiel|journal\s+officiel)(?:[\s,.;:!?)]|$)`)},
-		{"mention rapporté par média", regexp.MustCompile(`(?i)\brapporté(?:e|s|es)?\s+par\s+(?:plusieurs\s+médias|le\s+monde|libération|mediapart|le\s+figaro|le\s+parisien|l['’]humanité|franceinfo|la\s+croix|rtl|bfm(?:tv)?|tf1|afp|(?:le\s+)?huff(?:ington\s+)?post|streetpress|basta|france\s?24|rfi|sud\s+ouest|ouest-france|20\s+minutes)(?:[\s,.;:!?)]|$)`)},
-		{"mention relayé par média", regexp.MustCompile(`(?i)\brelayé(?:e|s|es)?\s+par\s+(?:plusieurs\s+médias|le\s+monde|libération|mediapart|le\s+figaro|le\s+parisien|l['’]humanité|franceinfo|la\s+croix|rtl|bfm(?:tv)?|tf1|afp|(?:le\s+)?huff(?:ington\s+)?post|streetpress|basta|france\s?24|rfi|sud\s+ouest|ouest-france|20\s+minutes)(?:[\s,.;:!?)]|$)`)},
-		{"ouverture média révèle/rapporte", regexp.MustCompile(`(?i)(?:^|\|\s*)(?:le\s+monde|libération|mediapart|le\s+figaro|le\s+parisien|l['’]humanité|franceinfo|la\s+croix|rtl|actu17|bfm(?:tv)?|tf1|afp|(?:le\s+)?huff(?:ington\s+)?post|streetpress|basta|france\s?24|rfi|sud\s+ouest|ouest-france|20\s+minutes)(?:\s+et\s+[a-z0-9'’éèêàç-]+)?\s+(?:révèle|révèlent|rapporte|rapportent)\s+qu(?:e\b|['’])`)},
-		{"incise rapporte/révèle média", regexp.MustCompile(`(?i),\s*(?:rapporte(?:nt)?|révèle(?:nt)?|indique(?:nt)?|affirme(?:nt)?)\s+(?:le\s+monde|libération|mediapart|le\s+figaro|le\s+parisien|l['’]humanité|franceinfo|la\s+croix|rtl|bfm(?:tv)?|tf1|afp|(?:le\s+)?huff(?:ington\s+)?post|streetpress|basta|france\s?24|rfi|sud\s+ouest|ouest-france|20\s+minutes)(?:[\s,.;:!?)]|$)`)},
-		{"mention selon/d'après article ou analyse", regexp.MustCompile(`(?i)\b(?:selon|d['’]après)\s+(?:un|une|l['’])\s*(?:entretien|article|analyse|enquête|rapport|étude|décret|circulaire)(?:[\s,.;:!?)]|$)`)},
+		{"mention selon média/pouvoir", regexp.MustCompile(`(?i)\bselon\s+` + outletPattern + outletEndPattern)},
+		{"mention d'après média/pouvoir", regexp.MustCompile(`(?i)\bd['’]après\s+` + outletPattern + outletEndPattern)},
+		{"mention rapporté par média", regexp.MustCompile(`(?i)\brapporté(?:e|s|es)?\s+par\s+` + outletPattern + outletEndPattern)},
+		{"mention relayé par média", regexp.MustCompile(`(?i)\brelayé(?:e|s|es)?\s+par\s+` + outletPattern + outletEndPattern)},
+		{"mention cité/confirmé par média", regexp.MustCompile(`(?i)\b(?:cité(?:e|s|es)?|confirmé(?:e|s|es)?)\s+par\s+` + outletPattern + outletEndPattern)},
+		{"ouverture média révèle/rapporte", regexp.MustCompile(`(?im)(?:^|\||\n)\s*` + outletPattern + `(?:\s+et\s+[A-Za-z0-9'’À-ÿ-]+)?\s+(?:révèle|révèlent|rapporte|rapportent)\s+qu(?:e\b|['’])`)},
+		{"incise rapporte/révèle média", regexp.MustCompile(`(?i),\s*(?:rapporte(?:nt)?|révèle(?:nt)?|indique(?:nt)?|affirme(?:nt)?|explique(?:nt)?|assure(?:nt)?|confirme(?:nt)?|déclare(?:nt)?)\s+` + outletPattern + outletEndPattern)},
+		{"mention selon/d'après article, analyse ou institut", regexp.MustCompile(`(?i)\b(?:selon|d['’]après)\s+(?:un|une|l['’])\s*(?:entretien|article|analyse|enquête|rapport|étude|décret|circulaire|sondage|baromètre|insee|ifop|odaxa|ipsos|elabe|cluster17)(?:[\s,.;:!?)]|$)`)},
+		// Attribution vague : « selon des sources », « rapportent des sources
+		// locales », « a-t-on appris ».
+		{"attribution vague à des sources", regexp.MustCompile(`(?i)\b(?:selon|d['’]après)\s+(?:des|une|plusieurs|ses|nos|les)?\s*sources?\b|\brapport(?:e|ent|é|és|ée|ées)?\s+(?:par\s+)?(?:des|une|plusieurs|ses|nos|les)\s+sources?\b|\ba-t-on\s+appris\b`)},
+		{"attribution directe à un média", regexp.MustCompile(`(?i)\b(?:a\s+(?:déclaré|confié|indiqué|expliqué|affirmé|assuré|raconté)|s['’]est\s+confié(?:e)?)\s+(?:à|au|aux|auprès\s+de)\s+` + outletPattern + outletEndPattern)},
+		{"attribution auprès de/colonnes/micro d'un média", regexp.MustCompile(`(?i)\b(?:auprès\s+de|dans\s+les\s+colonnes\s+de|au\s+micro\s+de)\s+` + outletPattern + outletEndPattern)},
 		{"faux équilibre De son côté", regexp.MustCompile(`(?i)(?:^|\.\s+|\n)de\s+son\s+côté,\s+`)},
 	}
 )
@@ -80,7 +97,7 @@ func violatesLengthBudget(taxonomy, body string) string {
 func buildRewritePrompt(userPrompt, agencyReason, lenReason, jargonReason string) string {
 	parts := make([]string, 0, 3)
 	if agencyReason != "" {
-		parts = append(parts, "tournure d'agence interdite ("+agencyReason+") : réécris d'abord un angle_editorial franchement offensif et partisan, puis rédige en voix active sans aucun « selon », « d'après », « rapporté par » ni « relayé par », sans équilibrer façon AFP")
+		parts = append(parts, "tournure d'agence interdite ("+agencyReason+") : réécris d'abord un angle_editorial franchement offensif et partisan, puis rédige en voix active sans aucun « selon », « d'après », « rapporté/relayé/cité par », « a-t-on appris » ni sources anonymes, sans équilibrer façon AFP")
 	}
 	if lenReason != "" {
 		parts = append(parts, "texte trop long ("+lenReason+") : coupe le secondaire et resserre en 250-650 caractères pour un FLASH (480-820 pour une ALERTE) en gardant les faits, noms, camps et citations clés")

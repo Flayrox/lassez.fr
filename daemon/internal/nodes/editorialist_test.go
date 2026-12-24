@@ -106,6 +106,16 @@ func TestViolatesAgencyVoice(t *testing.T) {
 		"🚨 🇫🇷 FLASH | D'après le Journal officiel, une nouvelle taxe arrive en janvier.",
 		"🔴 ALERTE INFO !\n\nTITRE\n\nD'après un entretien publié dans L'Humanité, le médicament est déremboursé.",
 		"La mesure frappe les malades.\n\nDe son côté, le laboratoire AstraZeneca invoque des coûts.",
+		// Trous repérés dans les brouillons de prod (rounds 4 et 5) :
+		"🔴 ALERTE INFO !\n\nBURKINA FASO : 30 CIVILS TUÉS\n\nD'après des sources locales citées par La Croix, au moins 30 civils ont été tués.",
+		"🚨 🇫🇷 FLASH | Au moins 30 civils ont été tués, rapportent des sources locales à La Croix.",
+		"🚨 🇫🇷 FLASH | 31 % des Français se disputent à Noël. D'après l'Ifop, la politique fracture les familles.",
+		"🔴 ALERTE INFO !\n\nBURKINA FASO : 30 CIVILS TUÉS\n\nSelon la presse, le massacre précède le sommet de l'AES.",
+		"🚨 🇫🇷 FLASH | Un entrepreneur a défendu sa réforme sur BFMTV, a-t-on appris.",
+		"🚨 🇫🇷 FLASH | Le patron a reconnu les faits auprès de Mediapart.",
+		"🚨 🇫🇷 FLASH | Le ministre a déclaré à l'AFP que la réforme passera en janvier.",
+		"🚨 🇫🇷 FLASH | La décision a été confirmée par Le Monde.",
+		"🚨 🇫🇷 FLASH | Les faits, cités par La Croix, remontent à lundi.",
 	}
 	for _, b := range bad {
 		if r := violatesAgencyVoice(b); r == "" {
@@ -115,6 +125,10 @@ func TestViolatesAgencyVoice(t *testing.T) {
 	good := []string{
 		"🚨 🇫🇷 FLASH | Macron avance la présidentielle aux 11 et 25 avril pour esquiver le 1er-Mai.",
 		"🚨 🇫🇷 FLASH | Une marche de 800 km de Marseille à Trappes honore Pengo Bossio Wangi.",
+		// Noms communs : ne doivent pas déclencher le garde-fou.
+		"🚨 🇫🇷 FLASH | Ce scandale choque le monde entier et le monde paysan, loin de l'humanité.",
+		"🚨 🇫🇷 FLASH | Le député a défendu son point de vue face à la commission.",
+		"🚨 🇫🇷 FLASH | « Selon moi, ils mentent », lance la députée en séance.",
 	}
 	for _, g := range good {
 		if r := violatesAgencyVoice(g); r != "" {
@@ -237,6 +251,8 @@ func TestViolatesAgencyVoiceCatchesIncise(t *testing.T) {
 	bad := []string{
 		"🚨 🇫🇷 FLASH | À l'approche de 2027, la politique fracture les familles, rapporte Mediapart : 69 % des Français sont touchés.",
 		"🚨 🇫🇷 FLASH | Le ministre a bloqué le dossier, révèle Le Monde, malgré l'alerte des médecins.",
+		"🚨 🇫🇷 FLASH | Le ministre a bloqué le dossier, explique Le Point, malgré l'alerte.",
+		"🚨 🇫🇷 FLASH | Une mesure passéiste, affirme France Inter : les jeunes y perdent.",
 	}
 	for _, s := range bad {
 		if r := violatesAgencyVoice(s); r == "" {

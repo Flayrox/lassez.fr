@@ -44,9 +44,10 @@ var geminiRESTBase = "https://generativelanguage.googleapis.com/v1beta"
 // Presets de génération par nœud — semi-dur : la base de référence si rien
 // n'est configuré ailleurs. Regardés contre l'API Gemini :
 //   - temperature 0 → déterministe ; 0.9-1.0 → créatif. Le Tri doit être
-//     STRICT (0.1), la Rédaction CRÉATIVE (0.9).
+//     STRICT (0.1), la Rédaction CRÉATIVE (1.0, sans topP : rounds 4-5,
+//     +0.18 pt sur 24 signaux).
 //   - topP : nucleus sampling — 0.9/0.95 = garde ~90/95% des tokens les plus
-//     probables (réduit les réponses hors-sujet).
+//     probables (réduit les réponses hors-sujet). 0 = omis (défaut natif).
 //   - maxOutputTokens : les brouillons L'Assez (headline + body + requêtes
 //     image + tags) peuvent être longs → 8192 pour la rédaction.
 const (
@@ -54,8 +55,8 @@ const (
 	researchTopP   = float32(0.9)
 	researchTokens = int32(1024)
 
-	editorTemp   = float32(0.9)
-	editorTopP   = float32(0.95)
+	editorTemp   = float32(1.0)
+	editorTopP   = float32(0) // 0 = topP omis, défaut natif Gemini 4
 	editorTokens = int32(8192)
 	// editorThinking : budget de « raisonnement » (thinking tokens) de la
 	// rédaction. Très élevé : l'IA raisonne longuement (avec Google Search)
@@ -178,7 +179,7 @@ func buildGeminiBody(p geminiParams, prov geminiProvider) map[string]any {
 		"maxOutputTokens": maxTokens,
 		"candidateCount":  1,
 	}
-	if !p.omitTopP {
+	if !p.omitTopP && p.topP > 0 {
 		gc["topP"] = p.topP
 	}
 	if p.thinkingBudget > 0 || strings.TrimSpace(p.thinkingLevel) != "" {

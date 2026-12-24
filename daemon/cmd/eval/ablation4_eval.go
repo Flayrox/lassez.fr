@@ -15,21 +15,21 @@ import (
 
 func defaultAblationV4Variants() []nodes.V4Variant {
 	return []nodes.V4Variant{
-		{Name: "V4_A_prod_base", Desc: "Prod exacte (Hydrogen low, temp 0.9/topP 0.95, safety défaut Google)"},
+		{Name: "V4_A_prod_base", Desc: "Prod actuelle (Hydrogen low, temp 1.0 sans topP, safety défaut Google)"},
 		{Name: "V4_B_safety_high", Desc: "Prod + safetySettings BLOCK_ONLY_HIGH", SafetyThreshold: "BLOCK_ONLY_HIGH"},
 		{Name: "V4_C_safety_none", Desc: "Prod + safetySettings BLOCK_NONE", SafetyThreshold: "BLOCK_NONE"},
 		{Name: "V4_D_antiboth", Desc: "Prod + prompt anti-« deux camps »", AntiBothSides: true},
 		{Name: "V4_E_antiboth_safety_high", Desc: "Prod + prompt anti-« deux camps » + safety BLOCK_ONLY_HIGH", AntiBothSides: true, SafetyThreshold: "BLOCK_ONLY_HIGH"},
 		{Name: "V4_F_antiboth_noreview_high", Desc: "Prod + anti-« deux camps » + retrait clause needs_human_review + safety BLOCK_ONLY_HIGH", AntiBothSides: true, DropSelfReviewLine: true, SafetyThreshold: "BLOCK_ONLY_HIGH"},
-		{Name: "V4_G_temp1_native", Desc: "Prod + temperature 1.0 sans topP (défaut natif Gemini 4)", Temperature: 1.0, OmitTopP: true},
+		{Name: "V4_G_temp1_native", Desc: "Temp 1.0 sans topP (devenue la prod actuelle, doublon de V4_A)", Temperature: 1.0, OmitTopP: true},
 		{Name: "V4_H_helium_low", Desc: "Prod avec gemini-helium low (au lieu de Hydrogen)", Model: "gemini-helium", ThinkingLevel: "low"},
 	}
 }
 
 func defaultAblationV5Variants() []nodes.V4Variant {
 	return []nodes.V4Variant{
-		{Name: "V5_A_prod_base", Desc: "Prod exacte (Hydrogen low, temp 0.9/topP 0.95, safety défaut Google)"},
-		{Name: "V5_B_temp1_native", Desc: "Prod + temperature 1.0 sans topP (défaut natif Gemini 4)", Temperature: 1.0, OmitTopP: true},
+		{Name: "V5_A_prod_base", Desc: "Prod actuelle (Hydrogen low, temp 1.0 sans topP, safety défaut Google)"},
+		{Name: "V5_B_temp1_native", Desc: "Temp 1.0 sans topP (devenue la prod actuelle, doublon de V5_A)", Temperature: 1.0, OmitTopP: true},
 		{Name: "V5_C_temp1_safety_none", Desc: "Prod + temperature 1.0 sans topP + safetySettings BLOCK_NONE", Temperature: 1.0, OmitTopP: true, SafetyThreshold: "BLOCK_NONE"},
 		{Name: "V5_D_temp1_antiboth", Desc: "Prod + temperature 1.0 sans topP + prompt anti-« deux camps »", Temperature: 1.0, OmitTopP: true, AntiBothSides: true},
 	}

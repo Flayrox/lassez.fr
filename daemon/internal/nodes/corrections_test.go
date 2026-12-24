@@ -23,6 +23,14 @@ func TestRankTopCorrectionsDenseAndLexical(t *testing.T) {
 			AfterHeadline:  "SNCF : les cheminots mobilisés",
 			Embedding:      EncodeFloat32(normalizeL2([]float32{0.1, 0.99, 0, 0})),
 		},
+		// 0.83 : sous le seuil 0.84, ne doit pas remonter (bruit type vieille
+		// correction générale sur un sujet sans rapport).
+		{
+			ID:             3,
+			BeforeHeadline: "Attaque contre la LDH",
+			Reason:         "Angle dénonciateur",
+			Embedding:      EncodeFloat32(normalizeL2([]float32{0.83, 0.5578, 0, 0})),
+		},
 	}
 
 	got := RankTopCorrections(q, "", list, 2)

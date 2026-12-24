@@ -13,12 +13,21 @@ import (
 )
 
 const (
-	correctionDenseThreshold   = 0.72
+	// 0.84 : les embeddings de ce modèle collent ~0.78-0.83 sur des sujets sans
+	// rapport ; en dessous de 0.84, seules de vieilles corrections générales
+	// remontaient (bruit). Les retours bien ciblés (sujet proche) sont >= 0.88.
+	correctionDenseThreshold   = 0.84
 	correctionLexicalThreshold = 0.22
 )
 
+// CorrectionEmbeddingText est le texte canonique vectorisé pour une correction
+// (source unique pour le calcul initial côté Discord et le backfill).
+func CorrectionEmbeddingText(ec store.EditorialCorrection) string {
+	return strings.TrimSpace(ec.BeforeHeadline + "\n" + ec.AfterHeadline + "\n" + ec.Reason)
+}
+
 // RankTopCorrections sélectionne les corrections humaines (« Avant / Après »)
-// les plus proches du sujet courant (cosinus >= 0.72, ou repli lexical >= 0.22).
+// les plus proches du sujet courant (cosinus >= correctionDenseThreshold, ou repli lexical >= 0.22).
 func RankTopCorrections(queryVec []float32, queryText string, list []store.EditorialCorrection, topK int) []store.EditorialCorrection {
 	if topK <= 0 || len(list) == 0 {
 		return nil
@@ -157,7 +166,7 @@ func BackfillMissingCorrectionEmbeddings(ctx context.Context, client *store.Clie
 			return updated, ctx.Err()
 		default:
 		}
-		embedText := strings.TrimSpace(ec.BeforeHeadline + "\n" + ec.AfterHeadline + "\n" + ec.Reason)
+		embedText := CorrectionEmbeddingText(ec)
 		if embedText == "" {
 			continue
 		}

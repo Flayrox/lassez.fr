@@ -291,7 +291,7 @@ func saveAsyncEmbedding(ctx context.Context, client *store.Client, resolver *con
 		if len(keyPool) == 0 {
 			return
 		}
-		embedText := strings.TrimSpace(bh + "\n" + fh + "\n" + rsn)
+		embedText := nodes.CorrectionEmbeddingText(store.EditorialCorrection{BeforeHeadline: bh, AfterHeadline: fh, Reason: rsn})
 		if embedText == "" {
 			return
 		}

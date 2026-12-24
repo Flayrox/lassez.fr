@@ -13,6 +13,11 @@ import (
 const (
 	outletPattern    = `(?:plusieurs\s+médias|la\s+presse|les\s+médias|nos\s+informations|(?:[lL]['’])?(?-i:AFP)|(?:[lL]e\s+)?(?-i:Monde)|(?-i:Libération)|(?-i:Mediapart)|(?:[lL]e\s+)?(?-i:Figaro)|(?:[lL]e\s+)?(?-i:Parisien)|[lL]['’](?-i:Humanité)|[fF](?-i:ranceinfo)|(?-i:France\s*Inter|France\s*[23])|(?:[lL]a\s+)?(?-i:Croix)|(?:[lL]['’])?(?-i:Élysée)|(?-i:Matignon|RTL|BFM(?:TV)?|TF1|CNews|LCI|RMC|Arte|Europe\s*1)|(?:[lL]e\s+)?(?-i:Point)|[lL]['’](?-i:Express)|(?-i:Marianne|Les\s+Échos)|[lL]['’](?-i:Opinion)|(?-i:La\s+Tribune)|(?:[lL]e\s+)?(?-i:Canard(?:\s+enchaîné)?|Actu17|Actu\.fr|StreetPress|Basta|France\s?24|RFI|Sud\s+Ouest|Ouest-France|20\s+Minutes|Huff(?:ington\s+)?Post)|(?-i:Journal\s+[oO]fficiel))`
 	outletEndPattern = `(?:[\s,.;:!?)]|$)`
+
+	// forbiddenAgencyTurnsPhrase — formulation canonique (source unique) des
+	// tournures d'agence interdites, partagée par le prompt de rédaction et
+	// celui de réécriture pour rester alignée avec agencyVoiceChecks.
+	forbiddenAgencyTurnsPhrase = "« Selon X / D'après X / , selon X / , rapporte X / , révèle X / , explique X / De son côté / relayé par X / rapporté par X / cité par X / a-t-on appris »"
 )
 
 var (
@@ -97,7 +102,7 @@ func violatesLengthBudget(taxonomy, body string) string {
 func buildRewritePrompt(userPrompt, agencyReason, lenReason, jargonReason string) string {
 	parts := make([]string, 0, 3)
 	if agencyReason != "" {
-		parts = append(parts, "tournure d'agence interdite ("+agencyReason+") : réécris d'abord un angle_editorial franchement offensif et partisan, puis rédige en voix active sans aucun « selon », « d'après », « rapporté/relayé/cité par », « a-t-on appris » ni sources anonymes, sans équilibrer façon AFP")
+		parts = append(parts, "tournure d'agence interdite ("+agencyReason+") : réécris d'abord un angle_editorial franchement offensif et partisan, puis rédige en voix active sans aucune tournure d'agence ("+forbiddenAgencyTurnsPhrase+") ni sources anonymes, sans équilibrer façon AFP")
 	}
 	if lenReason != "" {
 		parts = append(parts, "texte trop long ("+lenReason+") : coupe le secondaire et resserre en 250-650 caractères pour un FLASH (480-820 pour une ALERTE) en gardant les faits, noms, camps et citations clés")

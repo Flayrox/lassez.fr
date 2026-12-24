@@ -111,7 +111,28 @@ type geminiParams struct {
 	noInlineFallbacks bool            // ne pas couper google_search ni changer de modèle sur place (le pool gère la rotation)
 	responseSchema    map[string]any  // sortie JSON structurée (nil = texte libre)
 	responseSchemaRaw json.RawMessage // sortie JSON ordonnée (préserve l'ordre exact des clés)
+	safetyThreshold   string          // seuil safetySettings (ex: "BLOCK_ONLY_HIGH", "BLOCK_NONE") — vide = défaut Google
 	vertex            *vertexConfig   // secours Vertex AI (nil = pas de secours)
+}
+
+var geminiSafetyCategories = []string{
+	"HARM_CATEGORY_HARASSMENT",
+	"HARM_CATEGORY_HATE_SPEECH",
+	"HARM_CATEGORY_SEXUALLY_EXPLICIT",
+	"HARM_CATEGORY_DANGEROUS_CONTENT",
+	"HARM_CATEGORY_CIVIC_INTEGRITY",
+}
+
+func buildSafetySettings(threshold string) []any {
+	lvl := strings.ToUpper(strings.TrimSpace(threshold))
+	if lvl == "" {
+		return nil
+	}
+	settings := make([]any, 0, len(geminiSafetyCategories))
+	for _, cat := range geminiSafetyCategories {
+		settings = append(settings, map[string]any{"category": cat, "threshold": lvl})
+	}
+	return settings
 }
 
 var geminiHTTPClient = &http.Client{Timeout: 250 * time.Second}
@@ -215,6 +236,9 @@ func buildGeminiBody(p geminiParams, prov geminiProvider) map[string]any {
 			// celui d'AI Studio (googleSearch, pas googleSearchRetrieval).
 			body["tools"] = []any{map[string]any{"googleSearch": map[string]any{}}}
 		}
+		if ss := buildSafetySettings(p.safetyThreshold); len(ss) > 0 {
+			body["safetySettings"] = ss
+		}
 		return body
 	}
 	body = map[string]any{
@@ -226,6 +250,9 @@ func buildGeminiBody(p geminiParams, prov geminiProvider) map[string]any {
 		// Grounding Google Search : le modèle fait de VRAIES recherches web
 		// pendant la génération et peut citer ses sources.
 		body["tools"] = []any{map[string]any{"google_search": map[string]any{}}}
+	}
+	if ss := buildSafetySettings(p.safetyThreshold); len(ss) > 0 {
+		body["safetySettings"] = ss
 	}
 	return body
 }

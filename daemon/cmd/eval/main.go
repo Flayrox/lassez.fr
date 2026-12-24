@@ -34,7 +34,7 @@ type datasetItem struct {
 func main() {
 	dbPath := flag.String("db", "", "chemin vers une COPIE lecture seule de pipeline.db (requis)")
 	cfgPath := flag.String("config", "config/config.yaml", "chemin vers config YAML candidate")
-	mode := flag.String("mode", "all", "triage | editorial | ablation | ablation2 | ablation3 | all")
+	mode := flag.String("mode", "all", "triage | editorial | ablation | ablation2 | ablation3 | ablation4 | ablation5 | all")
 	datasetPath := flag.String("dataset", "", "fichier JSON labellisé pour le benchmark triage")
 	signalIDsFlag := flag.String("signal-ids", "", "liste d'IDs de signaux séparés par des virgules (ex: 378,384)")
 	thresholdsFlag := flag.String("thresholds", "42,46,50,55,60,65,70", "seuils scoreThreshold à balayer")
@@ -172,6 +172,52 @@ func main() {
 		if strings.TrimSpace(*jsonOutPath) != "" {
 			jb, _ := json.MarshalIndent(rawResults, "", "  ")
 			_ = os.WriteFile(*jsonOutPath, jb, 0644)
+		}
+	}
+
+	if *mode == "ablation4" {
+		ids := parseInt64List(*signalIDsFlag)
+		if len(ids) == 0 {
+			ids = []int64{358, 360, 409, 410, 412, 413, 398, 378}
+		}
+		paidKey := nodes.GeminiPaidAPIKey()
+		if strings.TrimSpace(paidKey) == "" {
+			fmt.Fprintln(os.Stderr, "Erreur : GEMINI_PAID_API_KEY requise pour ablation4 (contexte prod + recherche payante).")
+			os.Exit(1)
+		}
+		section, rawResults := runAblation4Matrix(ctx, client, resolver, ids, paidKey, *concurrency, !*noJudge, defaultAblationV4Variants(), "Round 4", "V4_A_prod_base")
+		report.WriteString(section)
+		fmt.Print(section)
+		if strings.TrimSpace(*jsonOutPath) != "" {
+			jb, _ := json.MarshalIndent(rawResults, "", "  ")
+			if err := os.WriteFile(*jsonOutPath, jb, 0644); err != nil {
+				fmt.Fprintf(os.Stderr, "Erreur écriture JSON (%s) : %v\n", *jsonOutPath, err)
+			} else {
+				fmt.Printf("\nJSON écrit dans : %s\n", *jsonOutPath)
+			}
+		}
+	}
+
+	if *mode == "ablation5" {
+		ids := parseInt64List(*signalIDsFlag)
+		if len(ids) == 0 {
+			ids = []int64{358, 360, 368, 370, 371, 378, 383, 384, 386, 389, 399, 402, 403, 405, 409, 410}
+		}
+		paidKey := nodes.GeminiPaidAPIKey()
+		if strings.TrimSpace(paidKey) == "" {
+			fmt.Fprintln(os.Stderr, "Erreur : GEMINI_PAID_API_KEY requise pour ablation5.")
+			os.Exit(1)
+		}
+		section, rawResults := runAblation4Matrix(ctx, client, resolver, ids, paidKey, *concurrency, !*noJudge, defaultAblationV5Variants(), "Round 5", "V5_A_prod_base")
+		report.WriteString(section)
+		fmt.Print(section)
+		if strings.TrimSpace(*jsonOutPath) != "" {
+			jb, _ := json.MarshalIndent(rawResults, "", "  ")
+			if err := os.WriteFile(*jsonOutPath, jb, 0644); err != nil {
+				fmt.Fprintf(os.Stderr, "Erreur écriture JSON (%s) : %v\n", *jsonOutPath, err)
+			} else {
+				fmt.Printf("\nJSON écrit dans : %s\n", *jsonOutPath)
+			}
 		}
 	}
 

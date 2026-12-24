@@ -314,6 +314,10 @@ func PreviewSignalDraftEval(
 
 	if topic.ThreadID != nil && *topic.ThreadID > 0 {
 		if threadArts, tErr := client.GetThreadArticles(*topic.ThreadID); tErr == nil && len(threadArts) > 0 {
+			threadTitle := ""
+			if th, thErr := client.GetStoryThread(*topic.ThreadID); thErr == nil && th != nil {
+				threadTitle = th.CanonicalTitle
+			}
 			seenURLs := map[string]bool{}
 			for _, a := range raw.Articles {
 				if u := strings.TrimSpace(a.URL); u != "" {
@@ -325,7 +329,7 @@ func PreviewSignalDraftEval(
 				if u == "" || seenURLs[u] {
 					continue
 				}
-				if TokenSimilarity(raw.ClusterTitle, ta.Title) < 0.12 {
+				if TokenSimilarity(raw.ClusterTitle, ta.Title) < 0.12 && TokenSimilarity(threadTitle, ta.Title) < 0.12 {
 					continue
 				}
 				seenURLs[u] = true

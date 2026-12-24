@@ -357,6 +357,63 @@ func TestBlackHoleLexicalGuardPreventsFalseMerge(t *testing.T) {
 	}
 }
 
+func TestFindMatchingStoryThreadUsesThreadArticleTitlesForLexicalGuard(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	client, err := store.NewLocal(dbPath, func() (map[string]any, error) {
+		return map[string]any{}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+
+	vec := make([]float32, 768)
+	vec[0] = 1.0
+	emb := EncodeFloat32(vec)
+	threadID, err := client.CreateStoryThread(
+		"Présidentielle 2027 : le premier tour de l'élection avancé au 11 avril et le second tour au 25 avril",
+		"récapitulatif des dates",
+		nil, emb,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := client.AddThreadArticle(store.ThreadArticle{
+		ThreadID:     threadID,
+		ArticleHash:  "hash-direct-melenchon",
+		URL:          "https://www.leparisien.fr/direct-presidentielle-2027",
+		SourceDomain: "leparisien.fr",
+		Title:        "DIRECT. Présidentielle 2027 : les dates du scrutin avancées, Jean-Luc Mélenchon fustige une situation insupportable",
+		Summary:      "Réactions politiques après l'annonce des nouvelles dates.",
+	}, ""); err != nil {
+		t.Fatal(err)
+	}
+	threads, err := client.GetActiveStoryThreads(time.Now().AddDate(0, 0, -14), 500)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	article := IngestedArticle{
+		Title:      "La France insoumise estime que la modification des dates de la présidentielle engendra un surcoût de 1,4 à 2 millions d'euros pour la campagne de Jean-Luc Mélenchon",
+		SourceName: "Franceinfo",
+	}
+	// Le titre du dossier ne partage presque rien avec l'article (sous le verrou 0.12),
+	// mais un article du dossier (le direct Mélenchon) oui : le dossier doit matcher.
+	if TokenSimilarity(article.Title, threads[0].CanonicalTitle) >= threadAttachMinLex {
+		t.Fatalf("expected low overlap with canonical title")
+	}
+	matched, sim, lex := findMatchingStoryThread(client, threads, vec, article, "")
+	if matched == nil || matched.ID != threadID || sim < threadAttachThreshold || lex < threadAttachMinLex {
+		t.Fatalf("expected match on thread #%d via article title, got matched=%+v sim=%.3f lex=%.3f", threadID, matched, sim, lex)
+	}
+
+	// Trous noirs : un dossier sans aucun article proche du titre reste rejeté malgré cosinus 1.0.
+	unrelated := IngestedArticle{Title: "Lycéen éborgné à Tours : les parents portent plainte", SourceName: "Humanite"}
+	if matched, _, _ := findMatchingStoryThread(client, threads, vec, unrelated, ""); matched != nil {
+		t.Fatalf("unrelated article must not attach to thread #%d", threadID)
+	}
+}
+
 func itoa64(v int64) string {
 	return strconv.FormatInt(v, 10)
 }

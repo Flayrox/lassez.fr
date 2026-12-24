@@ -108,7 +108,8 @@ func (c *Client) HasInFlightSignalForThread(threadID int64) (bool, error) {
 	}
 	var dummy int
 	err := c.db.QueryRow(
-		`SELECT 1 FROM daemon_signals WHERE thread_id = ? AND status IN ('STAGING','RESEARCHED','DRAFTED','PENDING','QUEUED','REVIEW') LIMIT 1`,
+		`SELECT 1 FROM daemon_signals s WHERE s.thread_id = ? AND s.status IN ('STAGING','RESEARCHED','DRAFTED','PENDING','QUEUED','REVIEW')
+		 AND NOT EXISTS (SELECT 1 FROM daemon_publications p WHERE p.topic_id = s.id AND p.status = 'PUBLISHED') LIMIT 1`,
 		threadID,
 	).Scan(&dummy)
 	if err == sql.ErrNoRows {

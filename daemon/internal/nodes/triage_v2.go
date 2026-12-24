@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -187,35 +188,12 @@ func ProcessIncomingArticle(
 	queryBlob := EncodeFloat32(queryVec)
 
 	// Recherche du dossier (story_thread) actif/staging/muté le plus proche sur 14 jours.
-	// Verrou hybride : quand on compare par embedding, on exige aussi un minimum de mots
-	// significatifs communs sur le titre pour éviter les trous noirs dus au plancher 0.81-0.88.
+	// Verrou hybride : le seuil sémantique d'abord, puis un minimum de mots significatifs
+	// communs avec le titre du dossier OU le titre d'un de ses articles (pour éviter les
+	// trous noirs dus au plancher 0.81-0.88 sans perdre un développement du dossier
+	// reformulé autrement, ex: surcoût LFI après l'annonce des dates).
 	threads, _ := client.GetActiveStoryThreads(time.Now().AddDate(0, 0, -14), 500)
-	var matchedThread *store.StoryThread
-	bestSim := 0.0
-	bestLex := 0.0
-	for i := range threads {
-		t := &threads[i]
-		titleSim := TokenSimilarity(article.Title, t.CanonicalTitle)
-		var sim float64
-		if len(queryVec) > 0 && len(t.Embedding) > 0 {
-			if titleSim < threadAttachMinLex {
-				continue
-			}
-			sim = CosineSimilarity(queryVec, DecodeFloat32(t.Embedding))
-		} else {
-			fullSim := TokenSimilarity(article.Title+" "+cleanedContent, t.CanonicalTitle+" "+t.Summary)
-			if titleSim > fullSim {
-				sim = titleSim
-			} else {
-				sim = fullSim
-			}
-		}
-		if sim > bestSim {
-			bestSim = sim
-			bestLex = titleSim
-			matchedThread = t
-		}
-	}
+	matchedThread, bestSim, bestLex := findMatchingStoryThread(client, threads, queryVec, article, cleanedContent)
 
 	// Thread muté : on ignore proprement tant que le mute court.
 	if matchedThread != nil && matchedThread.Status == "MUTED" && bestSim >= threadAttachThreshold {
@@ -699,6 +677,103 @@ func ProcessIncomingArticle(
 		ModelUsed:        decision.ModelUsed,
 		Reason:           status,
 	}, nil
+}
+
+// findMatchingStoryThread sélectionne le dossier existant le plus proche d'une dépêche.
+// Avec embedding : on classe les candidats au-dessus du seuil cosinus, puis on vérifie
+// le verrou lexical (titre du dossier ou d'un de ses articles). Sans embedding :
+// repli tokens classique sur le titre + résumé du dossier.
+func findMatchingStoryThread(client *store.Client, threads []store.StoryThread, queryVec []float32, article IngestedArticle, cleanedContent string) (*store.StoryThread, float64, float64) {
+	lexicalGuard := func(t *store.StoryThread, titleSim float64) (bool, float64) {
+		if titleSim >= threadAttachMinLex {
+			return true, titleSim
+		}
+		arts, err := client.GetThreadArticles(t.ID)
+		if err != nil {
+			return false, titleSim
+		}
+		maxLex := titleSim
+		for _, ta := range arts {
+			if s := TokenSimilarity(article.Title, ta.Title); s > maxLex {
+				maxLex = s
+			}
+		}
+		return maxLex >= threadAttachMinLex, maxLex
+	}
+
+	var matched *store.StoryThread
+	bestSim := 0.0
+	bestLex := 0.0
+
+	if len(queryVec) > 0 {
+		type threadCandidate struct {
+			thread   *store.StoryThread
+			sim      float64
+			titleSim float64
+		}
+		var candidates []threadCandidate
+		for i := range threads {
+			t := &threads[i]
+			if len(t.Embedding) == 0 {
+				continue
+			}
+			sim := CosineSimilarity(queryVec, DecodeFloat32(t.Embedding))
+			if sim >= threadAttachThreshold {
+				candidates = append(candidates, threadCandidate{
+					thread:   t,
+					sim:      sim,
+					titleSim: TokenSimilarity(article.Title, t.CanonicalTitle),
+				})
+			}
+		}
+		sort.Slice(candidates, func(i, j int) bool { return candidates[i].sim > candidates[j].sim })
+		for _, c := range candidates {
+			ok, lex := lexicalGuard(c.thread, c.titleSim)
+			if !ok {
+				continue
+			}
+			matched = c.thread
+			bestSim = c.sim
+			bestLex = lex
+			break
+		}
+		if matched == nil {
+			for i := range threads {
+				t := &threads[i]
+				if len(t.Embedding) > 0 {
+					continue
+				}
+				titleSim := TokenSimilarity(article.Title, t.CanonicalTitle)
+				fullSim := TokenSimilarity(article.Title+" "+cleanedContent, t.CanonicalTitle+" "+t.Summary)
+				sim := titleSim
+				if fullSim > sim {
+					sim = fullSim
+				}
+				if sim > bestSim {
+					bestSim = sim
+					bestLex = titleSim
+					matched = t
+				}
+			}
+		}
+		return matched, bestSim, bestLex
+	}
+
+	for i := range threads {
+		t := &threads[i]
+		titleSim := TokenSimilarity(article.Title, t.CanonicalTitle)
+		fullSim := TokenSimilarity(article.Title+" "+cleanedContent, t.CanonicalTitle+" "+t.Summary)
+		sim := titleSim
+		if fullSim > sim {
+			sim = fullSim
+		}
+		if sim > bestSim {
+			bestSim = sim
+			bestLex = titleSim
+			matched = t
+		}
+	}
+	return matched, bestSim, bestLex
 }
 
 func findMatchingEventCluster(client *store.Client, queryVec []float32, title, content string) int64 {

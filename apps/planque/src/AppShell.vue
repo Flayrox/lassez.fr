@@ -175,6 +175,37 @@
       @update:open="paletteOpen = $event"
       @action="onPaletteAction"
     />
+
+    <Teleport to="body">
+      <Transition name="fadeup">
+        <div
+          v-if="configStore.dirty"
+          class="pointer-events-auto fixed bottom-5 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-3 rounded-lg border border-amber-500/40 bg-card/95 px-4 py-2 text-xs shadow-2xl backdrop-blur"
+        >
+          <span class="size-2 rounded-full bg-amber-400"></span>
+          <span class="font-medium text-foreground">Modifications non enregistrées</span>
+          <div class="flex items-center gap-1.5">
+            <Button
+              variant="outline"
+              size="sm"
+              class="h-7 px-2.5 text-xs"
+              :disabled="configStore.saveState === 'saving'"
+              @click="configStore.discardChanges()"
+            >
+              Annuler
+            </Button>
+            <Button
+              size="sm"
+              class="h-7 px-2.5 text-xs"
+              :disabled="configStore.saveState === 'saving'"
+              @click="configStore.save()"
+            >
+              {{ configStore.saveState === 'saving' ? 'Enregistrement…' : 'Enregistrer' }}
+            </Button>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
   </SidebarProvider>
 </template>
 
@@ -195,20 +226,41 @@ import CommandPalette from './components/CommandPalette.vue'
 import TokenHealthBanner from './components/TokenHealthBanner.vue'
 import { useSystemStore } from './stores/system'
 import { useAuthStore } from './stores/auth'
+import { useConfigStore } from './stores/config'
 
 const route = useRoute()
 const paletteOpen = ref(false)
 const system = useSystemStore()
 const auth = useAuthStore()
+const configStore = useConfigStore()
+
+function onKeydown(e: KeyboardEvent) {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's' && configStore.dirty) {
+    e.preventDefault()
+    configStore.save()
+  }
+}
+
+function onBeforeUnload(e: BeforeUnloadEvent) {
+  if (!configStore.dirty) return
+  e.preventDefault()
+  e.returnValue = ''
+}
 
 onMounted(() => {
   document.documentElement.setAttribute('data-theme', 'dark')
   system.fetchHealth()
+  window.addEventListener('keydown', onKeydown)
+  window.addEventListener('beforeunload', onBeforeUnload)
 })
 
 let heartbeat: ReturnType<typeof setInterval> | null = null
 onMounted(() => { heartbeat = setInterval(() => system.fetchHealth(), 30_000) })
-onUnmounted(() => { if (heartbeat) clearInterval(heartbeat) })
+onUnmounted(() => {
+  if (heartbeat) clearInterval(heartbeat)
+  window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('beforeunload', onBeforeUnload)
+})
 
 interface SubTab { to: string; label: string }
 interface NavSection {

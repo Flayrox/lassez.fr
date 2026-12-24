@@ -182,12 +182,33 @@
     <Sheet :open="activeDrawer === 'robot'" @update:open="(v: boolean) => { if (!v) closeDrawer() }">
       <SheetContent side="right" class="flex w-full flex-col gap-0 p-0 sm:max-w-2xl">
         <SheetHeader class="border-b px-5 py-3.5 pr-12">
-          <div class="flex items-center gap-2">
-            <SheetTitle class="text-sm">Réglages robot</SheetTitle>
-            <span v-if="saveBadgeLabel" class="text-[10px] font-medium" :class="saveBadgeClass">{{ saveBadgeLabel }}</span>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <SheetTitle class="text-sm">Réglages robot</SheetTitle>
+              <span v-if="saveBadgeLabel" class="text-[10px] font-medium" :class="saveBadgeClass">{{ saveBadgeLabel }}</span>
+            </div>
+            <div v-if="store.dirty" class="flex items-center gap-1.5">
+              <Button
+                variant="outline"
+                size="xs"
+                class="h-6 px-2 text-[11px]"
+                :disabled="store.saveState === 'saving'"
+                @click="store.discardChanges()"
+              >
+                Annuler
+              </Button>
+              <Button
+                size="xs"
+                class="h-6 px-2 text-[11px]"
+                :disabled="store.saveState === 'saving'"
+                @click="store.save()"
+              >
+                Enregistrer
+              </Button>
+            </div>
           </div>
           <SheetDescription class="text-xs">
-            Collecte, tri, ligne éditoriale, formats et visuels. Sauvegarde automatique.
+            Collecte, tri, ligne éditoriale, formats et visuels. Clique sur Enregistrer pour appliquer.
           </SheetDescription>
         </SheetHeader>
         <div class="min-h-0 flex-1 overflow-y-auto px-6 py-5">
@@ -266,13 +287,16 @@ const activeDrawer = ref<DrawerKind>(null)
 const pendingCount = computed(() => system.counts.PENDING ?? 0)
 
 const saveBadgeLabel = computed(() => {
-  if (store.dirty || store.saveState === 'saving') return 'Sauvegarde…'
+  if (store.saveState === 'saving') return 'Enregistrement…'
+  if (store.dirty) return 'Non enregistré'
   if (store.saveState === 'saved') return 'Enregistré'
   return ''
 })
-const saveBadgeClass = computed(() =>
-  store.dirty || store.saveState === 'saving' ? 'text-muted-foreground' : 'text-emerald-400',
-)
+const saveBadgeClass = computed(() => {
+  if (store.saveState === 'saving') return 'text-muted-foreground'
+  if (store.dirty) return 'text-amber-400'
+  return 'text-emerald-400'
+})
 
 const watchActive = computed(() => {
   const ing = store.atelier.find(n => n.type === 'ingestion')
@@ -353,17 +377,19 @@ onMounted(() => {
   system.fetchQuotas()
 })
 
-function toggleWatch() {
+async function toggleWatch() {
   const ing = store.atelier.find(n => n.type === 'ingestion')
   if (!ing) return
   ing.enabled = !ing.enabled
   store.markDirty()
+  await store.save()
   toast.success(ing.enabled ? 'Veille RSS activée' : 'Veille RSS mise en pause')
 }
 
-function toggleAutoPublish() {
+async function toggleAutoPublish() {
   store.partage.auto = !store.partage.auto
   store.markDirty()
+  await store.save()
   toast.success(store.partage.auto ? 'Publication automatique de la file activée' : 'Publication automatique de la file en pause')
 }
 

@@ -115,7 +115,7 @@
         </details>
       </div>
       <DialogFooter>
-        <span class="mr-auto text-[11px] text-muted-foreground">Sauvegarde automatique</span>
+        <span class="mr-auto text-[11px] text-muted-foreground">Pense à cliquer sur Enregistrer pour appliquer</span>
         <Button size="sm" @click="emit('close')">Fermer</Button>
       </DialogFooter>
     </DialogContent>

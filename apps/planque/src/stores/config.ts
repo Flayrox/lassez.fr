@@ -201,7 +201,6 @@ export const useConfigStore = defineStore('config', () => {
   }>>({})
 
   let baseline = ''
-  let saveTimer: ReturnType<typeof setTimeout> | null = null
   let loadsInFlight = 0
 
   function normalizeETag(raw: string | null): string | null {
@@ -367,7 +366,21 @@ export const useConfigStore = defineStore('config', () => {
     await pushSecretsToDaemon()
     lastSavedAt.value = new Date()
     configPending.value = false
-    saveState.value = apiError.value ? 'error' : 'saved'
+    if (apiError.value) {
+      saveState.value = 'error'
+    } else {
+      baseline = stateSnapshot()
+      dirty.value = false
+      saveState.value = 'saved'
+      toast.success('Configuration enregistrée')
+    }
+  }
+
+  async function discardChanges() {
+    await loadFromDaemon()
+    dirty.value = false
+    saveState.value = 'clean'
+    toast('Modifications annulées')
   }
 
   async function loadFromDaemon() {
@@ -398,7 +411,6 @@ export const useConfigStore = defineStore('config', () => {
       hydrating.value = false
       if (stateSnapshot() === baseline) {
         dirty.value = false
-        if (saveTimer) { clearTimeout(saveTimer); saveTimer = null }
         configPending.value = false
       }
     }
@@ -414,26 +426,16 @@ export const useConfigStore = defineStore('config', () => {
   baseline = stateSnapshot()
   loadFromDaemon()
 
-  watch(dirty, (d) => {
-    if (!d || hydrating.value) return
-    if (saveTimer) clearTimeout(saveTimer)
-    saveTimer = setTimeout(() => { save() }, 600)
-  })
-
   watch([atelier, positions, sources, filtres, ecriture, formats, partage, planning, media, systeme, matrix, modelRegistry], () => {
     if (hydrating.value) return
-    const s = stateSnapshot()
-    if (s !== baseline) {
-      baseline = s
-      dirty.value = true
-    }
+    dirty.value = stateSnapshot() !== baseline
   }, { deep: true })
   baseline = stateSnapshot()
 
   return {
     atelier, positions, sources, filtres, ecriture, formats,
     partage, planning, media, systeme, matrix, modelRegistry, secrets,
-    sourceHealth, dirty, markDirty, save, saveState, lastSavedAt, apiOk, apiError, loadFromDaemon,
+    sourceHealth, dirty, markDirty, save, discardChanges, saveState, lastSavedAt, apiOk, apiError, loadFromDaemon,
     pushSecretsToDaemon, loadSourceHealth, configPending,
     pipelines, activePipelineId, activePipeline, switchPipeline, loadPipelines,
   }

@@ -148,14 +148,14 @@ func TestViolatesJournalese(t *testing.T) {
 }
 
 func TestViolatesLengthBudget(t *testing.T) {
-	if got := violatesLengthBudget("FLASH", strings.Repeat("a", 520)); got != "" {
-		t.Fatalf("520-char FLASH should pass: %q", got)
+	if got := violatesLengthBudget("FLASH", strings.Repeat("a", 650)); got != "" {
+		t.Fatalf("650-char FLASH should pass: %q", got)
 	}
-	if got := violatesLengthBudget("FLASH", strings.Repeat("a", 590)); got != "" {
-		t.Fatalf("590-char FLASH should pass soft cap: %q", got)
+	if got := violatesLengthBudget("FLASH", strings.Repeat("a", 710)); got != "" {
+		t.Fatalf("710-char FLASH should pass soft cap: %q", got)
 	}
-	if got := violatesLengthBudget("FLASH", strings.Repeat("a", 620)); got == "" {
-		t.Fatalf("620-char FLASH should be flagged")
+	if got := violatesLengthBudget("FLASH", strings.Repeat("a", 740)); got == "" {
+		t.Fatalf("740-char FLASH should be flagged")
 	}
 	if got := violatesLengthBudget("ALERTE", strings.Repeat("a", 820)); got != "" {
 		t.Fatalf("820-char ALERTE should pass: %q", got)

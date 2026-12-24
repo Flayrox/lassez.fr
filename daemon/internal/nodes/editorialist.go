@@ -461,7 +461,7 @@ func persistEditorialDraft(client *store.Client, topic store.Signal, taxonomy st
 	reviewReason := strings.TrimSpace(draft.ReviewReason)
 	stillAgency := violatesAgencyVoice(draft.Body)
 	bodyRunes := len([]rune(strings.TrimSpace(draft.Body)))
-	hardTooLong := (strings.EqualFold(taxonomy, "FLASH") && bodyRunes > 700) || (strings.EqualFold(taxonomy, "ALERTE") && bodyRunes > 1050)
+	hardTooLong := (strings.EqualFold(taxonomy, "FLASH") && bodyRunes > 820) || (strings.EqualFold(taxonomy, "ALERTE") && bodyRunes > 1050)
 	if stillAgency != "" || hardTooLong {
 		draft.NeedsHumanReview = true
 		guardMsg := "Garde-fou auto : tournure d'agence ou longueur excessive persistante après réécriture — validation humaine requise."

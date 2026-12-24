@@ -29,7 +29,7 @@ var (
 )
 
 const (
-	flashSoftMaxChars  = 600
+	flashSoftMaxChars  = 720
 	alerteSoftMaxChars = 900
 )
 
@@ -67,7 +67,7 @@ func violatesLengthBudget(taxonomy, body string) string {
 	switch strings.ToUpper(strings.TrimSpace(taxonomy)) {
 	case "FLASH":
 		if n > flashSoftMaxChars {
-			return fmt.Sprintf("FLASH trop long (%d caractères, max conseillé 520)", n)
+			return fmt.Sprintf("FLASH trop long (%d caractères, max conseillé 650)", n)
 		}
 	case "ALERTE":
 		if n > alerteSoftMaxChars {
@@ -83,7 +83,7 @@ func buildRewritePrompt(userPrompt, agencyReason, lenReason, jargonReason string
 		parts = append(parts, "tournure d'agence interdite ("+agencyReason+") : réécris d'abord un angle_editorial franchement offensif et partisan, puis rédige en voix active sans aucun « selon », « d'après », « rapporté par » ni « relayé par », sans équilibrer façon AFP")
 	}
 	if lenReason != "" {
-		parts = append(parts, "texte trop long ("+lenReason+") : coupe le secondaire et resserre en 250-520 caractères pour un FLASH (480-820 pour une ALERTE) en gardant le fait choc, le coupable et le contexte essentiel")
+		parts = append(parts, "texte trop long ("+lenReason+") : coupe le secondaire et resserre en 250-650 caractères pour un FLASH (480-820 pour une ALERTE) en gardant les faits, noms, camps et citations clés")
 	}
 	if jargonReason != "" {
 		parts = append(parts, "jargon de journaliste ou de tribunal ("+jargonReason+") : réécris en français parlé simple compris en 2 secondes par un lycéen, mets le rôle avant le nom pour les personnes peu connues, zéro cliché tonton")

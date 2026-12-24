@@ -18,13 +18,14 @@ import (
 const (
 	wikiFRAPIBase       = "https://fr.wikipedia.org/w/api.php"
 	wikiFRTimeout       = 4 * time.Second
-	researchAgentMaxLen = 2800
+	researchAgentMaxLen = 3400
+	researchMaxQueries  = 5
 )
 
 // ResearchQuery représente une requête ciblée planifiée par l'agent de recherche web.
 type ResearchQuery struct {
 	Query string `json:"query"`
-	Axis  string `json:"axis"` // "passif" | "precedent" | "chiffres" | "web_culture"
+	Axis  string `json:"axis"` // "passif" | "precedent" | "chiffres" | "reactions" | "web_culture"
 }
 
 // ResearchPlan regroupe les requêtes web multi-axes et les entités Wikipédia FR à vérifier.
@@ -43,7 +44,7 @@ func schemaResearchPlan() map[string]any {
 					"type": "OBJECT",
 					"properties": map[string]any{
 						"query": map[string]any{"type": "STRING"},
-						"axis":  map[string]any{"type": "STRING", "enum": []string{"passif", "precedent", "chiffres", "web_culture"}},
+						"axis":  map[string]any{"type": "STRING", "enum": []string{"passif", "precedent", "chiffres", "reactions", "web_culture"}},
 					},
 					"required": []string{"query", "axis"},
 				},
@@ -59,7 +60,7 @@ func schemaResearchPlan() map[string]any {
 
 func normalizeResearchAxis(raw string) string {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "passif", "precedent", "chiffres", "web_culture":
+	case "passif", "precedent", "chiffres", "reactions", "web_culture":
 		return strings.ToLower(strings.TrimSpace(raw))
 	default:
 		return "chiffres"
@@ -80,7 +81,7 @@ func parseResearchPlanJSON(raw string) (*ResearchPlan, error) {
 		}
 		seenQ[strings.ToLower(q)] = true
 		cleanQ = append(cleanQ, ResearchQuery{Query: q, Axis: normalizeResearchAxis(rq.Axis)})
-		if len(cleanQ) >= 4 {
+		if len(cleanQ) >= researchMaxQueries {
 			break
 		}
 	}
@@ -115,6 +116,9 @@ func planResearchQueries(ctx context.Context, keyPool []NamedAPIKey, clusterTitl
 			}
 			plan.Queries = append(plan.Queries, ResearchQuery{Query: q, Axis: axis})
 		}
+		if len(qs) > 0 {
+			plan.Queries = append(plan.Queries, ResearchQuery{Query: qs[0] + " réactions", Axis: "reactions"})
+		}
 		return plan
 	}
 	if len(keyPool) == 0 {
@@ -127,6 +131,7 @@ func planResearchQueries(ctx context.Context, keyPool []NamedAPIKey, clusterTitl
 		"- passif : condamnations judiciaires, désinformation, affaires des médias ou responsables cités (ex: 'Frontières condamnation racisme Erik Tegnér', 'CNews sanction Arcom').\n" +
 		"- precedent : affaires similaires antérieures (ex: 'projet attentat LFI déjà appris presse', 'chiffres manifestants ministère Intérieur').\n" +
 		"- chiffres : montants précis, bilans, noms complets des mis en cause absents d'un texte court.\n" +
+		"- reactions : qui a réclamé, soutenu ou dénoncé la mesure et les réactions des camps politiques (droite, extrême droite, gauche, syndicats, associations, personnalités) pour confronter les camps (ex: 'réactions droite gauche calendrier présidentielle 2027', 'syndicats réaction réforme retraites').\n" +
 		"- web_culture : vérifier si un slogan ou une formule est devenu un mème moqué ou une polémique virale (ex: 'cap clair Glucksmann meme').\n" +
 		"Requêtes courtes (4 à 8 mots), factuelles, exploitables telles quelles sur un moteur d'actu."
 
@@ -293,9 +298,10 @@ func formatResearchAgentBlock(items []webSearchItem, wikiNotes []string) string 
 		}
 	}
 	writeSection("FAITS & CHIFFRES :", "chiffres")
+	writeSection("RÉACTIONS DES CAMPS :", "reactions")
 	writeSection("PASSIF / CONDAMNATIONS :", "passif")
 	writeSection("PRÉCÉDENTS & RÉCURRENCES :", "precedent")
-	writeSection("CULTURE WEB / RÉACTIONS :", "web_culture")
+	writeSection("CULTURE WEB / MÈMES :", "web_culture")
 
 	if len(wikiNotes) > 0 {
 		sb.WriteString("\nREPÈRES WIKIPÉDIA FR :\n")
@@ -376,6 +382,7 @@ func RunGoogleGroundedResearch(ctx context.Context, paidKey, clusterTitle, mater
 		"Réponds en français, sans blabla, en 4 rubriques courtes (laisse vide si rien de pertinent) :\n" +
 		"- FAITS & CHIFFRES : montants exacts, dates, noms complets des personnes/mis en cause, derniers rebondissements.\n" +
 		"- PASSIF / CONDAMNATIONS : condamnations judiciaires, sursis, désinformations avérées ou sanctions visant les médias/responsables cités.\n" +
+		"- RÉACTIONS DES CAMPS : qui a réclamé ou soutenu la mesure, qui la dénonce, et les réactions ou citations exactes de la droite, de l'extrême droite, de la gauche, des syndicats, associations et personnalités (ex: Nathalie Arthaud qui demande si l'exécutif a peur du 1er-Mai).\n" +
 		"- PRÉCÉDENTS & RÉCURRENCES : affaires analogues passées (ex: projets d'attentat contre LFI déjà appris dans la presse, sous-estimations répétées de l'Intérieur).\n" +
 		"- CULTURE WEB / MÈMES : si une formule clé ou un slogan du sujet est un mème moqué ou une polémique virale.\n" +
 		"Rédige en notes brutes et directes : n'écris jamais « selon Le Monde », « d'après Mediapart » ou de formulations d'agence, donne les faits, noms et chiffres nus.\n" +

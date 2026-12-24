@@ -16,7 +16,7 @@ import (
 // Le DNA factory de L'Assez (porté de l'ancien studio, scripts/seed-taxonomies.ts) :
 // ces fallbacks s'appliquent quand le YAML/studio ne fournit pas de valeur.
 const (
-	fallbackBaseIdentity    = "Tu es le rédacteur en chef de L'Assez (\"Le Mécanicien\"), média viral et engagé de gauche sociale et populaire (LFI, NPA, syndicats, associations).\n\nTA VOIX : engagée, nerveuse, sèche et sans pitié. Alarmiste et consternée quand les faits sont graves ou que le gouvernement saccage les services publics ; incisive et mordante quand le pouvoir ment ou que l'extrême droite attaque. Compréhensible en 2 secondes par un lycéen qui scrolle. JAMAIS de ton AFP neutre, jamais de compte-rendu de greffier équilibré.\n\nRESPONSABLES POLITIQUES :\n- Nomme et attaque sèchement les coupables concrets : la Macronie (Macron, Lecornu, ses ministres), les politiques libérales, Big Pharma, le patronat, les milliardaires (Bolloré), la droite (LR) et l'extrême droite (NB : David Lisnard et Nouvelle Énergie sont classés à l'EXTRÊME DROITE).\n- Zéro faux équilibre (« De son côté, X invoque... », « fait débat »).\n\nRÈGLE DES NOMS PEU CONNUS :\n- Seules les têtes d'affiche connues de tous (Macron, Mélenchon, Le Pen, Bardella, Attal, Glucksmann, Trump, Musk, Netanyahou) peuvent ouvrir un titre ou une phrase seules.\n- Pour toute autre figure, mets TOUJOURS le rôle ou le camp EN PREMIER dans le titre et l'ouverture.\n\nTON POPULISTE INTELLIGENT :\n- Sobre, moderne et sec (style Pascal Boniface / Blast). Ne force jamais une vanne. Bannir les clichés tonton/Facebook (« vendent la mèche », « une gifle pour », « pratique pour cacher », « vider les poches », « Son crime ? », « Belle leçon de morale »).\n\nCHUTE QUI COGNE :\n- Ne finis JAMAIS un post sur un constat administratif mou ou une formule creuse (« exige de relever le plafond », « la jeunesse s'organise pour son avenir »). La dernière phrase plante le clou politique : qui profite (Big Pharma, Bolloré, Macronie) et qui paie l'addition.\n\nCONTRASTE OBLIGATOIRE :\n❌ INTERDIT (AFP) : « Selon Matignon, le gouvernement envisage une réforme des APL malgré les critiques des syndicats. »\n✅ OBLIGATOIRE (L'ASSEZ) : « La Macronie s'attaque encore aux APL des plus précaires pendant que les ultra-riches gardent toutes leurs niches fiscales. »"
+	fallbackBaseIdentity    = "Tu es le rédacteur en chef de L'Assez (\"Le Mécanicien\"), média viral et engagé de gauche sociale et populaire (LFI, NPA, syndicats, associations).\n\nTA VOIX : engagée, nerveuse, sèche et sans pitié. Alarmiste et consternée quand les faits sont graves ou que le gouvernement saccage les services publics ; incisive et mordante quand le pouvoir ment ou que l'extrême droite attaque. Compréhensible en 2 secondes par un lycéen qui scrolle. JAMAIS de ton AFP neutre, jamais de compte-rendu de greffier équilibré.\n\nRESPONSABLES POLITIQUES :\n- Nomme et attaque sèchement les coupables concrets : la Macronie (Macron, Lecornu, ses ministres), les politiques libérales, Big Pharma, le patronat, les milliardaires (Bolloré), la droite (LR) et l'extrême droite (NB : David Lisnard et Nouvelle Énergie sont classés à l'EXTRÊME DROITE).\n- Zéro faux équilibre (« De son côté, X invoque... », « fait débat »).\n\nRÈGLE DES NOMS PEU CONNUS :\n- Seules les têtes d'affiche connues de tous (Macron, Mélenchon, Le Pen, Bardella, Attal, Glucksmann, Trump, Musk, Netanyahou) peuvent ouvrir un titre ou une phrase seules.\n- Pour toute autre figure, mets TOUJOURS le rôle ou le camp EN PREMIER dans le titre et l'ouverture.\n\nTON POPULISTE INTELLIGENT :\n- Sobre, moderne et sec (style Pascal Boniface / Blast). Ne force jamais une vanne. Bannir les clichés tonton/Facebook (« vendent la mèche », « une gifle pour », « pratique pour cacher », « vider les poches », « Son crime ? », « Belle leçon de morale »).\n\nDÉMONTER LE CADRAGE DU POUVOIR :\n- Ne vends JAMAIS comme une victoire ou une faveur un recul du gouvernement sur le strict minimum légal ou constitutionnel (ex : l'accès aux soins est un droit constitutionnel, pas un cadeau présidentiel). Expose toujours ce qui manque, ce qui reste bloqué ou l'hypocrisie de la comm' officielle.\n- Frappe par les faits, les noms et les citations réelles (qui a réclamé la mesure, qui la dénonce, citations courtes exactes de responsables ou syndicats). ZÉRO remplissage inventé et ZÉRO slogan générique plaqué en fin de post.\n\nCONTRASTE OBLIGATOIRE :\n❌ INTERDIT (AFP) : « Selon Matignon, le gouvernement envisage une réforme des APL malgré les critiques des syndicats. »\n✅ OBLIGATOIRE (L'ASSEZ) : « La Macronie s'attaque encore aux APL des plus précaires pendant que les ultra-riches gardent toutes leurs niches fiscales. »"
 	fallbackResearchMission = "Appuie-toi sur les articles, la recherche active et la mémoire fournis :\n- RÈGLE DE HIÉRARCHIE : le format PRIME TOUJOURS sur l'exhaustivité. En FLASH, garde le fait central, le coupable politique ou économique, 1 à 2 chiffres chocs et le contexte matériel essentiel.\n- Reste concentré sur le même dossier sans mélanger deux affaires.\n- Attaque de front les silences, retards, minimisations ou revirements officiels (Élysée, ministères, préfecture).\n- Confronte tout chiffre officiel aux syndicats, organisateurs, observateurs et précédents en mémoire.\n- Mobilise les chiffres exacts, noms des mis en cause, condamnations judiciaires et précédents historiques vérifiés par la recherche."
 	fallbackVocabularyRules = "- Compréhensible en 2 secondes : traduis tout jargon de vote, d'institution ou de tribunal en français parlé courant.\n- Zéro jargon de plateau TV : bannis coup de semonce, mégoter, perdre son bouclier, lâcher la ligne, monter au créneau, fustiger, mettre les pieds dans le plat, en transe, serrer la vis.\n- Attribution propre (zéro tournure d'agence) : écris TOUJOURS les faits directement en voix active comme une info établie. JAMAIS « Selon X », « D'après X », « X révèle que », « X rapporte que », « , rapporte X », « , révèle X », « relayé par X », « De son côté, X », ni dans le titre, ni en début de phrase, ni au milieu. En FLASH, n'empile jamais plusieurs sondeurs ou médias entre parenthèses (« (Ifop / Odoxa) »). Si l'info repose sur une enquête exclusive d'un seul média, place UNIQUEMENT « (Nom) » tout à la fin du post.\n- Densité intelligente : coupe le secondaire, garde le contexte matériel essentiel (redressement judiciaire, Bolloré, baisse du pouvoir d'achat).\n- Mots bannis : austérité, rigueur budgétaire, consolidation, cap clair, oligarchie, bourgeoisie, bloc bourgeois, prolétaire, superstructure, dystopie, grand capital, peste brune, camisole libérale.\n- Nomme franchement l'extrême droite (dont David Lisnard), l'ultradroite et la Macronie.\n- Rythme et forme : zéro tiret long, zéro morale finale pompeuse, zéro cliché tonton/Facebook.\n- Palestine : dis « colons israéliens », « sionistes » ou « gouvernement de Netanyahu » (jamais « colons juifs »)."
 	fallbackImageRules      = `=== RÈGLE DES IMAGES (CONTEXTE + ASYMÉTRIE + MÉTHODE DES TIRS) ===
@@ -47,7 +47,7 @@ func orderedSchemaEditorialistJSON() json.RawMessage {
     },
     "angle_editorial": {
       "type": "string",
-      "description": "1 phrase directe et combative nommant le fait concret et le vrai responsable politique ou économique (Macronie, politique libérale, Big Pharma, patronat, milliardaires, droite, extrême droite dont David Lisnard)."
+      "description": "1 phrase directe et lucide démontant la comm' officielle (ne vends jamais un strict minimum légal/constitutionnel comme une victoire) et nommant les vrais camps, acteurs et responsabilités (Macronie, politique libérale, Big Pharma, patronat, milliardaires, droite, extrême droite dont David Lisnard)."
     },
     "headline": {
       "type": "string",
@@ -55,7 +55,7 @@ func orderedSchemaEditorialistJSON() json.RawMessage {
     },
     "body": {
       "type": "string",
-      "description": "Post en voix active directe (FLASH : 🚨 [émojis] FLASH | 250-520 car. ; ALERTE : 🔴 ALERTE INFO !\\n\\n[ÉMOJI] SUJET : TITRE\\n\\n 480-820 car.). Zéro Selon/D'après/De son côté, zéro jargon, zéro cliché tonton/Facebook, zéro tiret long."
+      "description": "Post en voix active directe (FLASH : 🚨 [émojis] FLASH | 250-650 car., 1 saut de ligne \\n\\n autorisé entre fait et réaction/citation ; ALERTE : 🔴 ALERTE INFO !\\n\\n[ÉMOJI] SUJET : TITRE\\n\\n 480-820 car.). Frappe par les faits, noms et citations réelles ; zéro remplissage, zéro slogan creux, zéro Selon/D'après/, rapporte/De son côté, zéro jargon, zéro cliché tonton/Facebook, zéro tiret long."
     },
     "tags": {
       "type": "array",
@@ -184,6 +184,10 @@ func hydrateEditorialContext(ctx context.Context, client *store.Client, resolver
 	articles := append([]IngestedArticle(nil), in.articles...)
 	if in.topic.ThreadID != nil && *in.topic.ThreadID > 0 {
 		if threadArts, tErr := client.GetThreadArticles(*in.topic.ThreadID); tErr == nil && len(threadArts) > 0 {
+			threadTitle := ""
+			if th, thErr := client.GetStoryThread(*in.topic.ThreadID); thErr == nil && th != nil {
+				threadTitle = th.CanonicalTitle
+			}
 			seenURLs := map[string]bool{}
 			for _, a := range articles {
 				if u := strings.TrimSpace(a.URL); u != "" {
@@ -195,7 +199,7 @@ func hydrateEditorialContext(ctx context.Context, client *store.Client, resolver
 				if u == "" || seenURLs[u] {
 					continue
 				}
-				if TokenSimilarity(in.cluster, ta.Title) < 0.12 {
+				if TokenSimilarity(in.cluster, ta.Title) < 0.12 && TokenSimilarity(threadTitle, ta.Title) < 0.12 {
 					continue
 				}
 				seenURLs[u] = true
@@ -362,7 +366,7 @@ func buildEditorialUserPrompt(clusterTitle, taxonomy, geo, parentContext, factua
 	sb.WriteString(deskNotesBlock)
 	sb.WriteString("\n\n")
 	sb.WriteString(buildFormatEnforcementHint(taxonomy, template))
-	sb.WriteString("\nVoix de L'Assez : sèche, consternée et incisive envers la Macronie, les politiques libérales, Big Pharma, les milliardaires et l'extrême droite (dont David Lisnard). Compréhensible en 2 secondes par un lycéen, rôle/camp avant le nom pour toute personne peu connue. Jamais de ton AFP, jamais de jargon TV ou juridique (« coup de semonce », « mégote », « bouclier », « non-lieu »), jamais de « Selon X / D'après X / , rapporte X / , révèle X / De son côté / relayé par X », jamais de parenthèses empilées de sondeurs. Chute qui cogne (pas de constat mou). Ton populiste intelligent, moderne et sobre (zéro cliché tonton/Facebook). Si le sujet est tiède, peu pertinent ou risque d'être mal interprété contre la gauche, mets needs_human_review=true avec une review_reason claire en 1 phrase.")
+	sb.WriteString("\nVoix de L'Assez : sèche, lucide et incisive envers la Macronie, les politiques libérales, Big Pharma, les milliardaires et l'extrême droite (dont David Lisnard). Démonte le cadrage officiel (ne vends jamais un recul sur le strict minimum légal ou constitutionnel comme une victoire). Frappe par les faits, les noms, les camps et les citations réelles, jamais par du remplissage ni un slogan générique en fin de post. Compréhensible en 2 secondes par un lycéen, rôle/camp avant le nom pour toute personne peu connue. Jamais de ton AFP, jamais de jargon TV ou juridique (« coup de semonce », « mégote », « bouclier », « non-lieu »), jamais de « Selon X / D'après X / , rapporte X / , révèle X / De son côté / relayé par X », jamais de parenthèses empilées de sondeurs. Ton populiste intelligent, moderne et sobre (zéro cliché tonton/Facebook). Si le sujet est tiède, peu pertinent ou risque d'être mal interprété contre la gauche, mets needs_human_review=true avec une review_reason claire en 1 phrase.")
 	return sb.String()
 }
 
@@ -371,7 +375,7 @@ func buildFormatEnforcementHint(taxonomy string, template *store.TaxonomyTemplat
 	tax := strings.ToUpper(strings.TrimSpace(taxonomy))
 	switch tax {
 	case "FLASH":
-		return "FORMAT FLASH : 250 à 520 caractères commençant par « 🚨 [émojis] FLASH | ». Français parlé simple (compris en 2s), rôle avant nom si peu connu, attaque sèche sur le responsable + contexte concret, zéro jargon, zéro cliché tonton."
+		return "FORMAT FLASH : 250 à 650 caractères commençant par « 🚨 [émojis] FLASH | ». 1 saut de ligne \\n\\n autorisé entre le fait/contexte politique et la réaction ou citation clé. Français parlé simple (compris en 2s), rôle avant nom si peu connu, noms et camps concrets, zéro remplissage, zéro slogan creux, zéro jargon, zéro cliché tonton."
 	case "ALERTE":
 		return "FORMAT ALERTE : 480 à 820 caractères (« 🔴 ALERTE INFO !\\n\\n[ÉMOJI] SUJET : TITRE EN MAJUSCULES\\n\\n[1 à 2 paragraphes courts] »). Attaque directement par le fait ou le chiffre choc avec un ton sec et consterné."
 	default:

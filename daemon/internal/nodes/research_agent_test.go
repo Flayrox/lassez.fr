@@ -11,6 +11,7 @@ func TestParseResearchPlanJSON(t *testing.T) {
 			{"query": "Frontières condamnation racisme Erik Tegnér", "axis": "passif"},
 			{"query": "projet attentat LFI déjà appris presse", "axis": "precedent"},
 			{"query": "cap clair Glucksmann meme", "axis": "web_culture"},
+			{"query": "réactions droite gauche calendrier présidentielle 2027", "axis": "reactions"},
 			{"query": "x", "axis": "chiffres"},
 			{"query": "Arrêts maladie chiffres Sécu Lecornu", "axis": "unknown_axis"}
 		],
@@ -21,10 +22,10 @@ func TestParseResearchPlanJSON(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parseResearchPlanJSON failed: %v", err)
 	}
-	if len(plan.Queries) != 4 {
-		t.Fatalf("expected 4 filtered queries, got %d: %+v", len(plan.Queries), plan.Queries)
+	if len(plan.Queries) != 5 {
+		t.Fatalf("expected 5 filtered queries, got %d: %+v", len(plan.Queries), plan.Queries)
 	}
-	if plan.Queries[0].Axis != "passif" || plan.Queries[2].Axis != "web_culture" || plan.Queries[3].Axis != "chiffres" {
+	if plan.Queries[0].Axis != "passif" || plan.Queries[2].Axis != "web_culture" || plan.Queries[3].Axis != "reactions" || plan.Queries[4].Axis != "chiffres" {
 		t.Fatalf("unexpected axes: %+v", plan.Queries)
 	}
 	if len(plan.WikiEntities) != 2 {
@@ -45,12 +46,13 @@ func TestParseWikiHelpersAndFormatting(t *testing.T) {
 
 	block := formatResearchAgentBlock(
 		[]webSearchItem{
+			{Angle: "reactions", PubDate: "2026-12-24", Title: "Arthaud demande si l'exécutif a peur du 1er-Mai", Snippet: "La gauche dénonce un coup de force."},
 			{Angle: "passif", PubDate: "2026-06-12", Title: "Condamnation d'Erik Tegnér", Snippet: "Six mois avec sursis."},
 			{Angle: "precedent", PubDate: "2025-04-01", Title: "Précédent projet visant LFI", Snippet: "Appris dans la presse."},
 		},
 		[]string{"- [Wikipédia] Frontières (média) : Média d'extrême droite."},
 	)
-	for _, want := range []string{"PASSIF / CONDAMNATIONS", "PRÉCÉDENTS & RÉCURRENCES", "REPÈRES WIKIPÉDIA FR", "Erik Tegnér"} {
+	for _, want := range []string{"RÉACTIONS DES CAMPS", "PASSIF / CONDAMNATIONS", "PRÉCÉDENTS & RÉCURRENCES", "REPÈRES WIKIPÉDIA FR", "Erik Tegnér"} {
 		if !strings.Contains(block, want) {
 			t.Fatalf("missing %q in block:\n%s", want, block)
 		}

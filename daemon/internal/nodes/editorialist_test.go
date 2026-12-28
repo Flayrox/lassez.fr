@@ -260,3 +260,12 @@ func TestViolatesAgencyVoiceCatchesIncise(t *testing.T) {
 		}
 	}
 }
+
+func TestNormalizeDraftLayoutUnescapesFlashNewlines(t *testing.T) {
+	in := `🚨 🇫🇷 FLASH | Premier paragraphe.\n\nDeuxième paragraphe.`
+	got := normalizeDraftLayout("FLASH", in)
+	want := "🚨 🇫🇷 FLASH | Premier paragraphe.\n\nDeuxième paragraphe."
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}

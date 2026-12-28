@@ -194,14 +194,20 @@ func (c *Client) UpdateSignal(id ID, data map[string]any) error {
 			continue
 		}
 		val := v
-		if t, isTime := v.(time.Time); isTime {
-			val = t.UTC().Format(time.RFC3339)
-		}
-		if s, isStr := val.(string); !isStr {
+		switch tv := v.(type) {
+		case time.Time:
+			val = tv.UTC().Format(time.RFC3339)
+		case bool:
+			if tv {
+				val = 1
+			} else {
+				val = 0
+			}
+		case int, int64, float64, string, nil:
+			val = tv
+		default:
 			b, _ := json.Marshal(val)
 			val = string(b)
-		} else if k == "publishedAt" {
-			val = s
 		}
 		sets = append(sets, col+" = ?")
 		args = append(args, val)

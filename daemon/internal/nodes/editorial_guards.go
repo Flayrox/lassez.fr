@@ -163,15 +163,18 @@ func ensureFormatPrefix(taxonomy, geo, body string) string {
 	return "🚨 🌍 FLASH | " + s
 }
 
-// normalizeDraftLayout garantit une mise en page aérée pour les posts ALERTE
-// lorsque le modèle compresse bannière, titre en majuscules et corps sur une même ligne.
+// normalizeDraftLayout déséchappe les sauts de ligne littéraux (\n) sur tous les
+// formats et garantit une mise en page aérée pour les posts ALERTE.
 func normalizeDraftLayout(taxonomy, body string) string {
 	s := strings.TrimSpace(body)
-	if s == "" || !strings.EqualFold(strings.TrimSpace(taxonomy), "ALERTE") {
+	if s == "" {
 		return s
 	}
-	if strings.Contains(s, `\n`) && !strings.Contains(s, "\n") {
+	if strings.Contains(s, `\n`) {
 		s = strings.ReplaceAll(s, `\n`, "\n")
+	}
+	if !strings.EqualFold(strings.TrimSpace(taxonomy), "ALERTE") {
+		return s
 	}
 	if m := alerteBannerInlineRe.FindStringSubmatchIndex(s); m != nil {
 		banner := strings.TrimSpace(s[m[2]:m[3]])

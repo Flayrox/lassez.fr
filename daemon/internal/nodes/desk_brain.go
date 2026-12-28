@@ -353,7 +353,7 @@ func RunDeskBrain(ctx context.Context, client *store.Client, resolver *config.Re
 						IsUpdate:       true,
 					})
 					if cErr == nil && childID > 0 {
-						_ = client.UpdateSignal(store.ID(strconv.FormatInt(childID, 10)), map[string]any{"is_update": true})
+						_ = client.UpdateSignal(store.ID(strconv.FormatInt(childID, 10)), map[string]any{"is_update": 1})
 						log.Printf("[DeskBrain] 🔄 Évolution promue en MISE À JOUR du signal #%d (#%d) : %s", matchedID, childID, lead.Title)
 					}
 				} else {

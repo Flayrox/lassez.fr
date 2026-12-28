@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -16,7 +17,7 @@ const defaultDecisionModel = "gemini-decision-2"
 // DecisionsEndpointBase peut être surchargé dans les tests (httptest.Server).
 var DecisionsEndpointBase = geminiRESTBase
 
-var decisionsHTTPClient = &http.Client{Timeout: 15 * time.Second}
+var decisionsHTTPClient = &http.Client{Timeout: 25 * time.Second}
 
 // DecisionRequest suit le contrat officiel Gemini Decisions API (v1beta/decisions).
 type DecisionRequest struct {
@@ -229,26 +230,71 @@ func EvaluateArticleWithPool(ctx context.Context, keys []NamedAPIKey, model, inp
 	var lastErr error
 	if isDecisionModel {
 		questions := BuildTriageQuestions(taxonomies, hasThread, inCooldown)
-		tried := map[int]bool{}
-		for attempt := 0; attempt < len(keys); attempt++ {
-			k, ok := globalQuota.reserveModelSlot(keys, trimmed, tried)
-			if !ok {
-				break
+		tryDecisionPass := func(pass int, bypassCooldown bool) (*TriageDecision, bool, error) {
+			tried := map[int]bool{}
+			sawTransient := false
+			var passErr error
+			for attempt := 0; attempt < len(keys); attempt++ {
+				var k NamedAPIKey
+				var ok bool
+				if bypassCooldown {
+					for _, cand := range keys {
+						if !tried[cand.Index] && strings.TrimSpace(cand.Key) != "" {
+							k, ok = cand, true
+							break
+						}
+					}
+				} else {
+					k, ok = globalQuota.reserveModelSlot(keys, trimmed, tried)
+				}
+				if !ok {
+					break
+				}
+				tried[k.Index] = true
+				globalQuota.limiterForKey(k.Index, trimmed).Wait()
+				resp, err := CallGeminiDecision2(ctx, k.Key, trimmed, input, questions)
+				if err == nil {
+					return parseDecisionResponse(resp, trimmed), false, nil
+				}
+				passErr = err
+				low := strings.ToLower(err.Error())
+				transient := isTransientQuotaOrUnavailableError(err) || strings.Contains(low, "timeout") || strings.Contains(low, "deadline exceeded") || strings.Contains(low, "eof")
+				if transient {
+					sawTransient = true
+				}
+				log.Printf("[Decision2] ⚠️ Passe %d · clé #%d (%s) : %s", pass, k.Index, trimmed, truncateRunes(err.Error(), 180))
+				if !bypassCooldown {
+					if isDailyQuotaError(err) || isTransientQuotaOrUnavailableError(err) {
+						globalQuota.recordSlotFailure(k.Index, trimmed, err)
+					} else {
+						globalQuota.releaseKey(k.Index, trimmed)
+					}
+				}
 			}
-			tried[k.Index] = true
-			globalQuota.limiterForKey(k.Index, trimmed).Wait()
-			resp, err := CallGeminiDecision2(ctx, k.Key, trimmed, input, questions)
-			if err == nil {
-				return parseDecisionResponse(resp, trimmed), nil
+			return nil, sawTransient, passErr
+		}
+
+		dec, sawTransient, err := tryDecisionPass(1, false)
+		if err == nil {
+			return dec, nil
+		}
+		lastErr = err
+		// Seconde tentative sur Decision 2 après courte pause (uniquement sur erreur transitoire).
+		if sawTransient && ctx.Err() == nil {
+			select {
+			case <-time.After(1500 * time.Millisecond):
+			case <-ctx.Done():
 			}
-			lastErr = err
-			if isDailyQuotaError(err) || isTransientQuotaOrUnavailableError(err) {
-				globalQuota.recordSlotFailure(k.Index, trimmed, err)
-			} else {
-				globalQuota.releaseKey(k.Index, trimmed)
+			if ctx.Err() == nil {
+				if dec2, _, err2 := tryDecisionPass(2, true); err2 == nil {
+					return dec2, nil
+				} else if err2 != nil {
+					lastErr = err2
+				}
 			}
 		}
-		// Repli automatique sur gemini-3.5-flash-lite sur le pool.
+		// Repli ultime sur gemini-3.5-flash-lite uniquement après double passe Decision 2.
+		log.Printf("[Decision2] 🛟 Fallback ultime vers gemini-3.5-flash-lite après 2 passes (%v)", lastErr)
 		fbModel := "gemini-3.5-flash-lite"
 		triedFB := map[int]bool{}
 		for attempt := 0; attempt < len(keys); attempt++ {

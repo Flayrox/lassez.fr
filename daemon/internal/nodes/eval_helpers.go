@@ -98,6 +98,16 @@ func EvaluateArticleTriagePreview(
 		Title:  article.Title,
 		Source: article.SourceName,
 	}
+	if noisy, _ := isNoiseOrLiveblogArticle(article); noisy {
+		res.FitsEditorial = false
+		res.FitsProb = 0
+		res.Score = 0
+		res.Action = "DROP"
+		res.Geo = "france"
+		res.Taxonomy = "FLASH"
+		res.ModelUsed = "prefilter-liveblog"
+		return res
+	}
 	if len(keyPool) == 0 {
 		res.Error = "aucune clé Gemini disponible pour le triage"
 		return res
@@ -132,7 +142,7 @@ func EvaluateArticleTriagePreview(
 		fmt.Fprintf(&ctxBuf, "LIGNE ÉDITORIALE :\n%s\n\n", truncateRunes(editorialFilter, 1800))
 	}
 	if rejectCriteria != "" {
-		fmt.Fprintf(&ctxBuf, "CRITÈRES DE REJET :\n%s\n\n", truncateRunes(rejectCriteria, 1200))
+		fmt.Fprintf(&ctxBuf, "CRITÈRES DE REJET :\n%s\n\n", truncateRunes(rejectCriteria, 2500))
 	}
 	fmt.Fprintf(&ctxBuf, "DÉPÊCHE ENTRANTE\nTitre : %s\nSource : %s (domaine: %s, trust %d/10, biais: %s)\nContenu : %s\n",
 		article.Title, article.SourceName, sourceDomain, article.TrustScore, article.SourceBias, truncateRunes(cleanedContent, 1600))

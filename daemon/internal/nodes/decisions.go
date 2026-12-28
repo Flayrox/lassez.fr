@@ -146,24 +146,24 @@ func BuildTriageQuestions(taxonomies map[string]string, hasThread bool, inCooldo
 		},
 		"impact_score": {
 			Type:         "score",
-			Instructions: "Évalue la force politique, sociale et éditoriale de ce sujet pour L'Assez (un fait court et percutant sur l'extrême droite, la droite, le pouvoir d'achat, les services publics ou les milliardaires mérite 3 même au format FLASH).",
+			Instructions: "Évalue la force politique, sociale et éditoriale de ce sujet pour L'Assez (un fait chaud et percutant sur nos axes prioritaires mérite 3 même en FLASH ; une dépêche froide, académique ou militaire hors zone prioritaire vaut 0 ou 1).",
 			Criteria: []string{
-				"0 — Hors-ligne, bruit, livre/expo rétrospective sans acte actuel, teaser sans décision concrète, produit de saison/lifestyle, sport/divertissement, fait divers isolé sans portée systémique.",
-				"1 — Faible intérêt, micro-vie d'appareil locale sans portée nationale, sujet trop technique ou sans rapport de force clair.",
-				"2 — Sujet politique/social correct mais secondaire, incomplet ou à faible enjeu immédiat.",
-				"3 — Bon à très bon sujet de la ligne L'Assez : fait politique, social, médiatique ou idéologique marquant (pouvoir d'achat, dérive ou condamnation droite/extrême droite, deux poids deux mesures, répression, racisme/homophobie politique, mainmise milliardaire, lutte sociale, scandale sanitaire/écologique, défaillance de service public ou anti-impérialisme), même court (FLASH).",
-				"4 — Actualité brûlante majeure : crise sociale ou sanitaire grave, passage en force budgétaire, scandale d'État, mort/répression majeure, guerre ou offensive impérialiste brûlante (ALERTE).",
+				"0 — Hors-ligne, bruit, liveblog d'introduction (« Bienvenue sur ce direct »), homélie ou vœu diplomatique sans décision, catastrophe météo brute sans responsable politique nommé, sport/lifestyle/people, fait divers isolé, sondage sans fait nouveau, source hostile attaquant sans recoupement.",
+				"1 — Faible intérêt ou trop loin de nos axes : micro-vie d'appareil locale, tribune froide ou recension académique sans événement chaud, dépêche militaire/guerre régionale sans lien direct avec la France, la Palestine/Liban, Cuba/Amérique latine ou le panafricanisme, reportage humanitaire/ONG sans cible politique.",
+				"2 — Sujet politique/social secondaire, trop froid, incomplet ou à faible enjeu d'action immédiat (souvent à écarter).",
+				"3 — Bon à très bon sujet chaud et concret sur les axes de L'Assez : social/salaires/logement/santé, Macronie/LR/RN/extrême droite (condamnations, dérives, mesures), Bolloré/médias, répression/police, scandale écologique/industriel d'État, Palestine/Cisjordanie, Cuba/impérialisme US, panafricanisme/Françafrique, même court (FLASH).",
+				"4 — Actualité brûlante majeure : crise sociale ou sanitaire grave, passage en force budgétaire, scandale d'État, mort/répression majeure, offensive impérialiste US ou israélienne brûlante (ALERTE).",
 			},
 		},
 		"action": {
 			Type:         "choice",
-			Instructions: "Quelle décision de routage prendre pour cette dépêche ? Ne choisis DROP QUE si fits_editorial est NON ou si impact_score vaut 0 (ou doublon pur sans fait nouveau). Ne mets jamais DROP sur un sujet politique, social, sanitaire ou extrême droite pertinent.",
+			Instructions: "Quelle décision de routage prendre pour cette dépêche ? Choisis DROP si fits_editorial est NON, si impact_score <= 1, si c'est un doublon sans fait nouveau, une intro de liveblog, une homélie, une catastrophe naturelle brute sans cible politique, une tribune froide ou une guerre régionale hors Palestine/Liban/Cuba/Amérique latine/Afrique.",
 			Criteria: map[string]string{
-				"DROP":           "Rejeter définitivement (fits_editorial=NON, hors-ligne, rétrospective, teaser vide ou bruit pur).",
+				"DROP":           "Rejeter définitivement (fits_editorial=NON, impact_score <= 1, hors-ligne, intro de liveblog, tribune froide, catastrophe météo brute, homélie, guerre régionale hors axes).",
 				"MERGE_SILENT":   "Fusionner silencieusement dans le dossier existant comme source complémentaire sans publier de nouveau post.",
 				"UPDATE_NOW":     "Publier une mise à jour immédiate (vrai rebondissement, chiffre inédit ou contradiction majeure sur un dossier existant).",
 				"PUBLISH_NOW":    "Traiter et publier immédiatement (actualité brûlante de niveau 4 à fort impact).",
-				"QUEUE_SCHEDULE": "Garder pour rédaction et publication programmée (tout bon sujet de niveau 2 ou 3).",
+				"QUEUE_SCHEDULE": "Garder pour rédaction et publication programmée (bon sujet concret de niveau 3, ou niveau 2 vraiment utile).",
 			},
 		},
 		"geo": {
@@ -319,7 +319,15 @@ func callTriageJSONWithModel(ctx context.Context, apiKey, modelName, input strin
 		taxKeys = []string{"FLASH", "ALERTE", "INFO", "DECRYPTAGE"}
 	}
 
-	prompt := fmt.Sprintf(`Tu es le trieur éditorial de L'Assez (média indépendant français : politique, social, pouvoir d'achat, écologie, scandales de pouvoir, médias, international majeur).
+	prompt := fmt.Sprintf(`Tu es le trieur éditorial STRICT de L'Assez (média populaire, gauche sociale, anti-impérialiste, panafricaniste).
+Barème obligatoire pour "score" (0 à 100) :
+- 0-24 : hors-ligne, intro/stub de liveblog (« Bienvenue sur ce direct »), homélie/vœu diplomatique sans décision, catastrophe météo brute sans responsable politique nommé, sport/lifestyle/people, fait divers isolé, sondage sans fait nouveau, source d'extrême droite attaquant sans recoupement.
+- 25-44 : faible intérêt ou trop loin de nos axes : tribune froide / recension académique sans événement chaud, dépêche militaire/guerre régionale sans lien direct avec la France, la Palestine/Liban, Cuba/Amérique latine ou le panafricanisme, reportage humanitaire/ONG sans cible politique, vie d'appareil locale.
+- 45-64 : sujet politique/social secondaire, trop froid, incomplet ou à faible enjeu d'action immédiat (souvent DROP si hors cœur de ligne).
+- 65-82 : bon à très bon sujet CHAUD et CONCRET sur nos axes prioritaires (social/salaires/logement/santé, Macronie/LR/RN/extrême droite, Bolloré/médias, répression/police, scandale écologique/industriel d'État, Palestine/Cisjordanie, Cuba/impérialisme US, panafricanisme/Françafrique), même court (FLASH).
+- 83-100 : actualité brûlante majeure (ALERTE : crise sociale/sanitaire grave, passage en force, mort/répression majeure, agression US ou israélienne brûlante).
+
+Choisis "action": "DROP" si fits_editorial=false ou score < 45 (ou doublon pur sans fait nouveau).
 Analyse la dépêche ci-dessous et réponds UNIQUEMENT par un objet JSON valide avec ces champs exacts :
 {
   "fits_editorial": boolean,

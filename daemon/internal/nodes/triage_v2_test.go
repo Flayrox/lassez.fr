@@ -414,6 +414,31 @@ func TestFindMatchingStoryThreadUsesThreadArticleTitlesForLexicalGuard(t *testin
 	}
 }
 
+func TestIsNoiseOrLiveblogArticle(t *testing.T) {
+	dropCases := []IngestedArticle{
+		{Title: "Bienvenue sur ce direct", URL: "https://www.humanite.fr/-/-/bienvenue-sur-ce-direct-27"},
+		{Title: "Suivez notre direct sur Cuba", URL: "https://www.humanite.fr/-/-/direct-cuba"},
+		{Title: "Fin de ce direct", URL: "https://www.lemonde.fr/live"},
+		{Title: "En direct", URL: "https://www.humanite.fr/-/-/en-direct-28"},
+		{Title: "   ", URL: "https://www.lemonde.fr/x"},
+	}
+	for _, a := range dropCases {
+		if noisy, _ := isNoiseOrLiveblogArticle(a); !noisy {
+			t.Fatalf("expected liveblog/noise drop for %+v", a)
+		}
+	}
+	keepCases := []IngestedArticle{
+		{Title: "8 agressions en deux ans sous Trump, 30 en Amérique latine depuis 180 ans", URL: "https://www.humanite.fr/-/-/8-agressions-en-deux-ans-sous-trump"},
+		{Title: "La CGT invite à participer aux rassemblements", URL: "https://www.humanite.fr/-/-/la-cgt-invite-a-participer-aux-rassemblements"},
+		{Title: "Antonio Guterres dénonce une violation du droit international", URL: "https://www.humanite.fr/-/-/une-violation-du-droit-international-antonio-guterres-onu"},
+	}
+	for _, a := range keepCases {
+		if noisy, reason := isNoiseOrLiveblogArticle(a); noisy {
+			t.Fatalf("expected keep for %+v, got dropped (%s)", a, reason)
+		}
+	}
+}
+
 func itoa64(v int64) string {
 	return strconv.FormatInt(v, 10)
 }

@@ -169,6 +169,20 @@ func ProcessIncomingArticle(
 		keyPool = []NamedAPIKey{{Index: 1, Key: strings.TrimSpace(opts.APIKey)}}
 	}
 
+	// Pré-filtre déterministe (0 appel IA) : intros/stubs de liveblog sans fait nouveau.
+	if noisy, reason := isNoiseOrLiveblogArticle(article); noisy {
+		emitEvent(opts.Emit, TriageEvent{
+			Type:   "signal_dropped",
+			Title:  article.Title,
+			Action: "DROP",
+			Reason: reason,
+		})
+		return &TriageResult{
+			Action: "DROP",
+			Reason: reason,
+		}, nil
+	}
+
 	sourceDomain := store.NormalizeSourceDomain(article.URL, article.SourceName)
 	cleanedContent := cleanForEmbedding(article.Content)
 	articleSummary := truncateRunes(cleanedContent, 1500)
@@ -264,43 +278,45 @@ func ProcessIncomingArticle(
 	if !hasThread {
 		matchedThread = nil
 	}
-	if hasThread && matchedThread != nil && !article.IsUpdate {
-		if inFlight, _ := client.HasInFlightSignalForThread(matchedThread.ID); inFlight {
-			_, distinctCount, _ := client.AddThreadArticle(store.ThreadArticle{
-				ThreadID:     matchedThread.ID,
-				ArticleHash:  article.ContentHash,
-				URL:          article.URL,
-				SourceDomain: sourceDomain,
-				Title:        article.Title,
-				Summary:      truncateRunes(cleanedContent, 600),
-				PublishedAt:  pubISO,
-			}, article.SourceName+": "+article.Title)
-			if matchedThread.Status == "STAGING" && distinctCount >= stagingFastTrackMinOutlets {
-				_, _ = client.PromoteThreadSignals(matchedThread.ID, effectiveTargetStatus(opts))
-				emitEvent(opts.Emit, TriageEvent{
-					Type:        "signal_ready",
-					Title:       matchedThread.CanonicalTitle,
-					ThreadID:    matchedThread.ID,
-					SourceCount: distinctCount,
-					Action:      "PROMOTE_STAGING",
-					Reason:      fmt.Sprintf("corroboré par %d médias distincts", distinctCount),
-				})
-			}
+	hasInFlightThread := false
+	if hasThread && matchedThread != nil {
+		hasInFlightThread, _ = client.HasInFlightSignalForThread(matchedThread.ID)
+	}
+	if hasInFlightThread && !article.IsUpdate {
+		_, distinctCount, _ := client.AddThreadArticle(store.ThreadArticle{
+			ThreadID:     matchedThread.ID,
+			ArticleHash:  article.ContentHash,
+			URL:          article.URL,
+			SourceDomain: sourceDomain,
+			Title:        article.Title,
+			Summary:      truncateRunes(cleanedContent, 600),
+			PublishedAt:  pubISO,
+		}, article.SourceName+": "+article.Title)
+		if matchedThread.Status == "STAGING" && distinctCount >= stagingFastTrackMinOutlets {
+			_, _ = client.PromoteThreadSignals(matchedThread.ID, effectiveTargetStatus(opts))
 			emitEvent(opts.Emit, TriageEvent{
-				Type:        "duplicate_merged",
-				Title:       article.Title,
+				Type:        "signal_ready",
+				Title:       matchedThread.CanonicalTitle,
 				ThreadID:    matchedThread.ID,
 				SourceCount: distinctCount,
-				Action:      "MERGE_SILENT",
-				Reason:      "signal déjà en cours sur ce dossier",
+				Action:      "PROMOTE_STAGING",
+				Reason:      fmt.Sprintf("corroboré par %d médias distincts", distinctCount),
 			})
-			return &TriageResult{
-				Action:      "MERGE_SILENT",
-				ThreadID:    matchedThread.ID,
-				SourceCount: distinctCount,
-				Reason:      "signal déjà en cours sur ce dossier",
-			}, nil
 		}
+		emitEvent(opts.Emit, TriageEvent{
+			Type:        "duplicate_merged",
+			Title:       article.Title,
+			ThreadID:    matchedThread.ID,
+			SourceCount: distinctCount,
+			Action:      "MERGE_SILENT",
+			Reason:      "signal déjà en cours sur ce dossier",
+		})
+		return &TriageResult{
+			Action:      "MERGE_SILENT",
+			ThreadID:    matchedThread.ID,
+			SourceCount: distinctCount,
+			Reason:      "signal déjà en cours sur ce dossier",
+		}, nil
 	}
 	inCooldown := hasThread && isFutureISO(matchedThread.CooldownUntil)
 
@@ -556,7 +572,10 @@ func ProcessIncomingArticle(
 		_, _ = client.PromoteThreadSignals(threadID, effectiveTargetStatus(opts))
 	}
 
-	if decision.Action == "MERGE_SILENT" || (inCooldown && !decision.BreaksCooldown) {
+	// Plafond strict anti-doublon : si un signal est déjà en cours sur le dossier,
+	// une mise à jour doit atteindre >= stagingFastTrackScore (82) pour ouvrir un second post.
+	capInFlightDup := hasInFlightThread && decision.Score < stagingFastTrackScore
+	if decision.Action == "MERGE_SILENT" || (inCooldown && !decision.BreaksCooldown) || capInFlightDup {
 		emitEvent(opts.Emit, TriageEvent{
 			Type:        "duplicate_merged",
 			Title:       article.Title,
@@ -810,4 +829,36 @@ func isFutureISO(iso string) bool {
 		return false
 	}
 	return time.Now().Before(t)
+}
+
+// isNoiseOrLiveblogArticle écarte avant tout appel IA les intros/stubs de liveblog
+// et titres vides génériques sans supprimer les vraies mises à jour de fond
+// (ex: dépêches humanite.fr/-/-/ portant un fait nouveau concret).
+func isNoiseOrLiveblogArticle(article IngestedArticle) (bool, string) {
+	title := strings.ToLower(strings.TrimSpace(article.Title))
+	if title == "" {
+		return true, "titre vide"
+	}
+	introPhrases := []string{
+		"bienvenue sur ce direct",
+		"suivez notre direct",
+		"notre direct est terminé",
+		"fin de ce direct",
+		"merci d'avoir suivi ce direct",
+		"merci d’avoir suivi ce direct",
+		"ce direct est désormais terminé",
+		"retrouvez l'ensemble de notre direct",
+		"retrouvez l’ensemble de notre direct",
+	}
+	for _, p := range introPhrases {
+		if strings.Contains(title, p) {
+			return true, "intro/clôture de liveblog"
+		}
+	}
+	// Citation pure ou micro-stub sans verbe d'action sur un liveblog /-/–/
+	urlLower := strings.ToLower(strings.TrimSpace(article.URL))
+	if strings.Contains(urlLower, "/-/-/") && len([]rune(title)) < 24 {
+		return true, "micro-brève de liveblog trop courte"
+	}
+	return false, ""
 }

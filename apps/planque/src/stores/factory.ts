@@ -74,15 +74,13 @@ RÈGLE DU BIAIS : Observe le source_bias. Si une source de 'Droite/Extrême-Droi
 
   // researcherRejectCriteria
   criteresRejet: `REJETTE CATÉGORIQUEMENT :
-- Les marronniers saisonniers et sujets société mous (repas de Noël tendus, tendances cadeaux, départs en vacances, psychologie familiale aux fêtes) sans décision politique, conflit social ni scandale concret.
-- Les livres rétrospectifs, recueils de citations ou de slogans, expositions, documentaires nostalgiques ou portraits culturels sans acte politique actuel.
-- Les teasers ou résumés « ce qu'il faut retenir » d'une rencontre diplomatique sans décision concrète, accord signé ni déclaration choc.
-- Les reportages consommation, produits de saison ou filières exotiques sans enjeu social ou anti-impérialiste massif.
-- Les infos internationales ANECDOTIQUES sans enjeu systémique : monarchies, culture people étrangère, faits divers locaux hors de France, sport, « histoire incroyable » dans un pays lointain qui n'illustre aucune lutte. L'international ne passe QUE s'il touche l'impérialisme, la Palestine, l'Afrique et le panafricanisme, la guerre et ses victimes, la montée de l'extrême droite ou la politique américaine.
-- Les faits divers isolés (accidents, crimes passionnels, vols), sauf s'ils révèlent une injustice systémique (violences policières, racisme, impunité des puissants, scandale d'État, défaillance grave de service public).
-- Lifestyle, divertissement, sport, culture people, tech "gadget".
-- Les micro-polémiques de réseaux sociaux sans enjeu de pouvoir réel.
-- La communication gouvernementale classique (annonces sans substance).`,
+- Les intros ou micro-brèves génériques de liveblog (« Bienvenue sur ce direct », « Suivez notre direct ») sans fait nouveau concret.
+- Les catastrophes météo ou naturelles brutes (pluies, séismes, incendies) sans responsable politique nommé ni scandale d'État.
+- Les homélies, vœux ou appels diplomatiques généraux sans décision concrète, sanction ni accord signé.
+- Les dépêches militaires ou guerres conventionnelles régionales hors Palestine, Liban direct, agression US (Cuba/Amérique latine) ou impérialisme/Françafrique direct.
+- Les tribunes froides d'experts, recensions académiques, essais macro abstraits, sondages sans fait nouveau et livres/expos/documentaires rétrospectifs sans acte politique actuel.
+- Les marronniers saisonniers et sujets société mous (repas de Noël, dîner du Ritz, tendances cadeaux, psychologie familiale, consommation) sans conflit social ni scandale concret.
+- Les faits divers isolés, lifestyle, divertissement, sport, people, tech gadget, cybersécurité purement technique, micro-polémiques réseaux sociaux et communication gouvernementale creuse.`,
 }
 
 export interface FactoryFormat {

@@ -276,6 +276,10 @@ func hydrateEditorialContext(ctx context.Context, client *store.Client, resolver
 	if len(in.hotNotes) > 0 {
 		deskNotesBlock += FormatHotContextBlock(in.hotNotes)
 	}
+	// Fiches de fond versionnées (config/dossiers/*.md) : injectées uniquement si le sujet matche.
+	if dossierBlock := loadMatchingDossiers(in.cluster); dossierBlock != "" {
+		deskNotesBlock += dossierBlock
+	}
 	var appliedCorrections []store.EditorialCorrection
 	if len(in.corrections) > 0 {
 		textCorrections := make([]store.EditorialCorrection, 0, len(in.corrections))

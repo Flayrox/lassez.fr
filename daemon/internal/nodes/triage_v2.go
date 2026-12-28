@@ -348,7 +348,7 @@ func ProcessIncomingArticle(
 		fmt.Fprintf(&ctxBuf, "LIGNE ÉDITORIALE :\n%s\n\n", truncateRunes(editorialFilter, 1800))
 	}
 	if rejectCriteria != "" {
-		fmt.Fprintf(&ctxBuf, "CRITÈRES DE REJET :\n%s\n\n", truncateRunes(rejectCriteria, 1000))
+		fmt.Fprintf(&ctxBuf, "CRITÈRES DE REJET :\n%s\n\n", truncateRunes(rejectCriteria, 2500))
 	}
 	fmt.Fprintf(&ctxBuf, "DÉPÊCHE ENTRANTE\nTitre : %s\nSource : %s (domaine: %s, trust %d/10, biais: %s)\nContenu : %s\n",
 		article.Title, article.SourceName, sourceDomain, article.TrustScore, article.SourceBias, truncateRunes(cleanedContent, 1600))

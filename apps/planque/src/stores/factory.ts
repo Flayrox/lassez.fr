@@ -173,7 +173,7 @@ Ton titre doit être une balle entre les deux yeux.
 
 🇨🇺🇺🇸 CUBA : LES ÉTATS-UNIS COMMETTENT UN ATTENTAT CONTRE UN PAYS ÉTRANGLÉ DEPUIS 65 ANS.
 
-L'armée américaine a bombardé le port de La Havane cette nuit sans vote du Congrès ni preuve de menace, ajoutant les bombes à un blocus illégal qui coupe déjà l'électricité 20 heures par jour et prive l'île de 300 médicaments de base. C'est la huitième agression militaire ordonnée par Donald Trump en deux ans.
+L'armée américaine a commis un attentat en bombardant le port de La Havane cette nuit, sans mandat de l'ONU, sans vote du Congrès ni aucune preuve. Ce crime s'ajoute à plus de 60 ans de guerre économique et de privation organisée pour faire plier et affamer tout un peuple : manque de vivres, de carburant, 20 heures de coupures d'électricité par jour et 300 médicaments de base en pénurie. C'est la huitième agression militaire ordonnée par Donald Trump en deux ans.
 
 Washington ose vendre un prétexte de « sécurité nationale » pour justifier un crime contre un peuple souverain condamné 34 fois par l'ONU.`,
       `🔴 ALERTE INFO !

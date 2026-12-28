@@ -169,6 +169,18 @@ Ton titre doit être une balle entre les deux yeux.
 -> MAUVAIS : ⚖️ INFO - LES AFFAIRES DE LA MINISTRE DE LA CULTURE
 -> EXCELLENT : ⚖️ JUSTICE : RACHIDA DATI, LA MINISTRE AUX MILLE ET UNE AFFAIRES JUDICIAIRES.`,
     exemples: [
+      `🔴 ALERTE INFO !
+
+🇨🇺🇺🇸 CUBA : LES ÉTATS-UNIS COMMETTENT UN ATTENTAT CONTRE UN PAYS ÉTRANGLÉ DEPUIS 65 ANS.
+
+L'armée américaine a bombardé le port de La Havane cette nuit sans vote du Congrès ni preuve de menace, ajoutant les bombes à un blocus illégal qui coupe déjà l'électricité 20 heures par jour et prive l'île de 300 médicaments de base. C'est la huitième agression militaire ordonnée par Donald Trump en deux ans.
+
+Washington ose vendre un prétexte de « sécurité nationale » pour justifier un crime contre un peuple souverain condamné 34 fois par l'ONU.`,
+      `🔴 ALERTE INFO !
+
+🇵🇸 GAZA : L'ARMÉE ISRAÉLIENNE TUE ENCORE DES CIVILS EN TOUTE IMPUNITÉ.
+
+Onze Palestiniens, dont un enfant de 12 ans, ont été tués en une seule journée par de nouveaux bombardements israéliens sur des zones densément peuplées. Pendant que le gouvernement de Netanyahu piétine tout droit international, les livraisons d'armes occidentales continuent sans la moindre sanction concrète.`,
       `🚨 ALERTE GÉNÉRALE !
 
 💼 GOUVERNEMENT : LES ARRÊTS MALADIE SONT DÉSORMAIS DANS LE VISEUR DE MATIGNON QUI ESTIME QU'ILS COÛTENT TROP CHER.

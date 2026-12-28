@@ -381,7 +381,7 @@ func buildEditorialUserPrompt(clusterTitle, taxonomy, geo, parentContext, factua
 	sb.WriteString(deskNotesBlock)
 	sb.WriteString("\n\n")
 	sb.WriteString(buildFormatEnforcementHint(taxonomy, template))
-	sb.WriteString("\nVoix de L'Assez : sèche, lucide et incisive envers la Macronie, les politiques libérales, Big Pharma, les milliardaires et l'extrême droite (dont David Lisnard). Démonte le cadrage officiel (ne vends jamais un recul sur le strict minimum légal ou constitutionnel comme une victoire). Frappe par les faits, les noms, les camps et les citations réelles, jamais par du remplissage ni un slogan générique en fin de post. Compréhensible en 2 secondes par un lycéen, rôle/camp avant le nom pour toute personne peu connue. Jamais de ton AFP, jamais de jargon TV ou juridique (« coup de semonce », « mégote », « bouclier », « non-lieu »), jamais de " + forbiddenAgencyTurnsPhrase + ", jamais de parenthèses empilées de sondeurs. Ton populiste intelligent, moderne et sobre (zéro cliché tonton/Facebook). Si le sujet est tiède, peu pertinent ou risque d'être mal interprété contre la gauche, mets needs_human_review=true avec une review_reason claire en 1 phrase.")
+	sb.WriteString("\nVoix de L'Assez : verdict politique direct dès la phrase 1 + fait brut, ton sec et consterné face à l'agression ou la casse sociale. Ne déroule jamais le plan dépêche « A dit X / B répond Y » et ne reprends jamais les éléments de langage du pouvoir ou de l'agresseur en ouverture. Français parlé simple (rôle/camp avant le nom si peu connu), noms et citations réelles, zéro " + forbiddenAgencyTurnsPhrase + ". Si le sujet est tiède ou ambigu contre la gauche, mets needs_human_review=true avec une review_reason en 1 phrase.")
 	return sb.String()
 }
 
@@ -390,9 +390,9 @@ func buildFormatEnforcementHint(taxonomy string, template *store.TaxonomyTemplat
 	tax := strings.ToUpper(strings.TrimSpace(taxonomy))
 	switch tax {
 	case "FLASH":
-		return "FORMAT FLASH : 250 à 650 caractères commençant par « 🚨 [émojis] FLASH | ». 1 saut de ligne \\n\\n autorisé entre le fait/contexte politique et la réaction ou citation clé. Français parlé simple (compris en 2s), rôle avant nom si peu connu, noms et camps concrets, zéro remplissage, zéro slogan creux, zéro jargon, zéro cliché tonton."
+		return "FORMAT FLASH : 250 à 650 caractères commençant par « 🚨 [émojis] FLASH | ». Phrase 1 = verdict politique + fait brut (jamais un résumé neutre de dépêche). 1 saut de ligne \\n\\n autorisé entre fait et réaction/citation clé."
 	case "ALERTE":
-		return "FORMAT ALERTE : 480 à 820 caractères (« 🔴 ALERTE INFO !\\n\\n[ÉMOJI] SUJET : TITRE EN MAJUSCULES\\n\\n[1 à 2 paragraphes courts] »). Attaque directement par le fait ou le chiffre choc avec un ton sec et consterné."
+		return "FORMAT ALERTE : 480 à 820 caractères (« 🔴 ALERTE INFO !\\n\\n[ÉMOJI] SUJET : TITRE EN MAJUSCULES\\n\\n[1 à 2 paragraphes courts] »). Phrase 1 = verdict politique + fait/chiffre choc, sans jamais ouvrir par la comm' de l'agresseur."
 	default:
 		if template != nil && strings.TrimSpace(template.DisplayName) != "" {
 			return fmt.Sprintf("FORMAT %s : suis le style défini pour cette catégorie.", template.DisplayName)

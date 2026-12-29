@@ -4,11 +4,17 @@
     <div class="flex items-center gap-5 border-b text-xs font-medium">
       <button
         type="button"
-        class="relative rounded-t-sm pb-2.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        class="relative inline-flex items-center gap-1.5 rounded-t-sm pb-2.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         :class="activeTab === 'general' ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'"
         @click="activeTab = 'general'"
       >
-        Général
+        <span>Général</span>
+        <span
+          v-if="(system.daemonErrorsSummary?.open_count ?? 0) > 0"
+          class="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-medium text-destructive-foreground"
+        >
+          {{ system.daemonErrorsSummary?.open_count }}
+        </span>
         <span v-if="activeTab === 'general'" class="absolute inset-x-0 bottom-0 h-[2px] rounded-t bg-foreground"></span>
       </button>
       <button
@@ -59,6 +65,9 @@
         </div>
         <p v-if="system.error" class="text-xs text-destructive">{{ system.error }}</p>
       </section>
+
+      <!-- Erreurs pipeline (observabilité unifiée) -->
+      <DaemonErrorsPanel />
 
       <!-- Journaux -->
       <section class="space-y-1">
@@ -486,6 +495,7 @@ import { useAuthStore } from '../stores/auth'
 import { api, getStoredDaemonToken, setDaemonToken } from '../lib/api'
 import { CASCADE_MODELS, formatPTResetCountdown, isSlotCoolingDown, quotaPct, type QuotaKeyRow, type QuotaModelSlot } from '../lib/quotas'
 import { Button } from '../components/ui/button'
+import DaemonErrorsPanel from '../components/DaemonErrorsPanel.vue'
 import { Input } from '../components/ui/input'
 import { Label } from '../components/ui/label'
 import { Progress } from '../components/ui/progress'
@@ -503,6 +513,7 @@ const daemonTokenInput = ref(getStoredDaemonToken())
 onMounted(() => {
   system.fetchHealth()
   system.fetchQuotas()
+  system.fetchErrors()
   fetchGeminiKeyPool()
 })
 
@@ -557,6 +568,7 @@ function saveDaemonToken() {
   toast.success('Token daemon enregistré localement')
   system.fetchHealth()
   system.fetchQuotas()
+  system.fetchErrors()
   fetchGeminiKeyPool()
 }
 
@@ -567,7 +579,7 @@ function clearDaemonToken() {
 }
 
 async function refresh() {
-  await Promise.all([system.fetchHealth(), system.fetchQuotas(), fetchGeminiKeyPool()])
+  await Promise.all([system.fetchHealth(), system.fetchQuotas(), system.fetchErrors(), fetchGeminiKeyPool()])
 }
 async function scan() {
   try {

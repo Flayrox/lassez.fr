@@ -66,6 +66,31 @@ export interface OrchestrationDecision {
   created_at: string
 }
 
+export interface DaemonErrorItem {
+  id: number
+  fingerprint: string
+  severity: 'error' | 'warn' | string
+  component: string
+  operation: string
+  signal_id?: number
+  model?: string
+  key_index?: number
+  http_status?: number
+  message: string
+  detail?: string
+  occurrences: number
+  first_seen_at: string
+  last_seen_at: string
+  resolved: boolean
+}
+
+export interface DaemonErrorSummary {
+  open_count: number
+  error_count: number
+  warn_count: number
+  by_component: Record<string, number>
+}
+
 export const useSystemStore = defineStore('system', () => {
   const bricks = ref<Brick[]>([])
   const daemon = ref<DaemonInfo | null>(null)
@@ -82,6 +107,11 @@ export const useSystemStore = defineStore('system', () => {
   const quotas = ref<QuotaSnapshot | null>(null)
   const quotasLoading = ref(false)
   const quotasError = ref<string | null>(null)
+  const daemonErrors = ref<DaemonErrorItem[]>([])
+  const daemonErrorsSummary = ref<DaemonErrorSummary | null>(null)
+  const daemonErrorsLoading = ref(false)
+  const daemonErrorsError = ref<string | null>(null)
+  let lastIncludeResolved = false
   let scanPollTimer: ReturnType<typeof setInterval> | null = null
 
   async function fetchHealth() {
@@ -186,9 +216,54 @@ export const useSystemStore = defineStore('system', () => {
     } catch { /* daemon down → agenda vide */ }
   }
 
+  async function fetchErrors(includeResolved = false) {
+    lastIncludeResolved = includeResolved
+    daemonErrorsLoading.value = true
+    try {
+      const res = await api(`/api/errors?resolved=${includeResolved}&limit=50`)
+      if (res.status === 404 || res.status === 501) {
+        daemonErrors.value = []
+        daemonErrorsSummary.value = null
+        daemonErrorsError.value = null
+        return
+      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const payload = await res.json()
+      daemonErrors.value = payload?.data ?? []
+      daemonErrorsSummary.value = payload?.summary ?? null
+      daemonErrorsError.value = null
+    } catch (e: any) {
+      daemonErrorsError.value = e?.message || String(e)
+    } finally {
+      daemonErrorsLoading.value = false
+    }
+  }
+
+  async function resolveError(id: number) {
+    const res = await api(`/api/errors/${id}/resolve`, { method: 'POST' })
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}))
+      throw new Error(body?.error || `HTTP ${res.status}`)
+    }
+    const target = daemonErrors.value.find((e) => e.id === id)
+    if (target && !target.resolved && daemonErrorsSummary.value) {
+      daemonErrorsSummary.value = {
+        ...daemonErrorsSummary.value,
+        open_count: Math.max(0, daemonErrorsSummary.value.open_count - 1),
+      }
+    }
+    if (lastIncludeResolved) {
+      daemonErrors.value = daemonErrors.value.map((e) => (e.id === id ? { ...e, resolved: true } : e))
+    } else {
+      daemonErrors.value = daemonErrors.value.filter((e) => e.id !== id)
+    }
+  }
+
   return {
     bricks, daemon, counts, loading, error, scanning, scanDone,
     cycles, logs, orchestration, quotas, quotasLoading, quotasError,
+    daemonErrors, daemonErrorsSummary, daemonErrorsLoading, daemonErrorsError,
     fetchHealth, triggerScan, fetchCycles, fetchLogs, fetchOrchestration, fetchQuotas,
+    fetchErrors, resolveError,
   }
 })

@@ -541,6 +541,55 @@ func SelectBestMedia(ctx context.Context, keyPool []NamedAPIKey, headline, body 
 		return &MediaSelection{URL: validURLs[0], Candidates: validURLs}
 	}
 	if bestIdx == -1 {
+		// Second tir automatique sur les requêtes secondaires (queries[1:]) en excluant
+		// les URLs déjà rejetées : évite de publier sans image quand le tir 1 tombe sur
+		// des plateaux TV ou des watermarks (ex: #579, #581).
+		if len(queries) > 1 && ctx.Err() == nil {
+			retryCands := collectMediaCandidates(ctx, client, queries[1:], "", nil)
+			var retryThumbs []thumb
+			for _, u := range retryCands {
+				if len(retryThumbs) >= mediaSelectMaxCands {
+					break
+				}
+				if seenURL[u] || isVideoMediaURL(u) {
+					continue
+				}
+				data, mime, err := downloadImageThumb(ctx, client, u)
+				if err != nil {
+					continue
+				}
+				seenURL[u] = true
+				retryThumbs = append(retryThumbs, thumb{url: u, mime: mime, data: data, label: "[WEB / TIR 2]"})
+			}
+			if len(retryThumbs) > 0 {
+				retryURLs := make([]string, len(retryThumbs))
+				retryParts := []any{
+					map[string]any{
+						"text": fmt.Sprintf(
+							"Tu es le directeur photo de L'Assez. Tir 1 rejeté (%s). "+
+								"Choisis LA meilleure image propre (index 0 à %d) parmi ces nouvelles candidates issues des requêtes secondaires.%s\n"+
+								"Même charte : cohérence sujet/camp, zéro watermark, zéro bandeau média concurrent, zéro logo seul, zéro image floue. Sinon best_index = -1.\n"+
+								"Réponds UNIQUEMENT en JSON : {\"best_index\": <int>, \"reason\": \"<1 phrase>\"}.\n\n"+
+								"Titre : %s\nTexte : %s",
+							reason, len(retryThumbs)-1, memSection, strings.TrimSpace(headline), truncateRunes(body, 280),
+						),
+					},
+				}
+				for i, th := range retryThumbs {
+					retryURLs[i] = th.url
+					retryParts = append(retryParts,
+						map[string]any{"text": fmt.Sprintf("Image %d %s :", i, th.label)},
+						map[string]any{"inlineData": map[string]any{"mimeType": th.mime, "data": base64.StdEncoding.EncodeToString(th.data)}},
+					)
+				}
+				rIdx, rReason, _, rOK := selectMediaWithFallback(ctx, keyPool, retryParts, len(retryURLs))
+				if rOK && rIdx >= 0 && rIdx < len(retryURLs) {
+					log.Printf("[MediaSelect] 🔁 Tir 2 réussi → index %d (%s)", rIdx, rReason)
+					return &MediaSelection{URL: retryURLs[rIdx], Candidates: append(validURLs, retryURLs...), Reason: rReason}
+				}
+				log.Printf("[MediaSelect] ⏭️ Tir 2 également rejeté (%s).", rReason)
+			}
+		}
 		log.Printf("[MediaSelect] ⏭️ Aucune image propre retenue (%s).", reason)
 		return &MediaSelection{URL: "", Candidates: validURLs, Reason: reason}
 	}

@@ -415,6 +415,14 @@ func dispatchPublication(client *store.Client, resolver *config.Resolver, regist
 
 	if err := channel.Publish(msg); err != nil {
 		log.Printf("[Node 6: Phase B] ❌ %v", err)
+		ReportError(ErrorEvent{
+			Severity:  "error",
+			Component: "publisher",
+			Operation: strings.ToLower(pub.Platform) + "_failed",
+			SignalID:  parseSignalID(string(topic.ID)),
+			Message:   fmt.Sprintf("Échec publication %s", pub.Platform),
+			Err:       err,
+		})
 		markFailed()
 		return nil
 	}

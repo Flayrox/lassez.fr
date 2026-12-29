@@ -5,16 +5,21 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 )
 
-const (
+var (
 	blueskyPublicAPI = "https://bsky.social"
 	plcDirectoryURL  = "https://plc.directory"
+	bskyURLRe        = regexp.MustCompile(`https?://[^\s<>"']+`)
 )
+
+const blueskyMaxImageBytes = 950_000
 
 // BlueskyConfig configures the Bluesky channel (ATProto).
 type BlueskyConfig struct {
@@ -27,6 +32,11 @@ type BlueskyConfig struct {
 
 type blueskyChannel struct {
 	cfg BlueskyConfig
+}
+
+type bskyPostRef struct {
+	URI string `json:"uri"`
+	CID string `json:"cid"`
 }
 
 // NewBluesky creates the Bluesky channel.
@@ -65,40 +75,158 @@ func (c *blueskyChannel) Publish(msg Message) error {
 		return err
 	}
 
-	// 3. Post the record.
-	text := BuildText(msg, c.cfg.MaxLength, c.cfg.IncludeSourceURL)
+	// 3. Build clean thread chunks (1 post if it fits, otherwise (1/N) .. (N/N)).
+	chunks := SplitThread(BuildSocialBody(msg), msg.URL, c.cfg.IncludeSourceURL, c.cfg.MaxLength)
+	if len(chunks) == 0 {
+		return fmt.Errorf("[BLUESKY] message vide")
+	}
+
+	// 4. Optional image upload (best-effort: falls back to text-only if download/upload fails).
+	var imageBlob map[string]any
+	if strings.TrimSpace(msg.ImageURL) != "" {
+		data, ct, _, imgErr := downloadPublishImage(c.cfg.HTTP, msg.ImageURL, blueskyMaxImageBytes)
+		if imgErr != nil {
+			log.Printf("[BLUESKY] ⚠️ Image ignorée (%v) — publication texte seul.", imgErr)
+		} else if blob, upErr := c.uploadBlob(pdsURL, accessJWT, data, ct); upErr != nil {
+			log.Printf("[BLUESKY] ⚠️ Upload blob échoué (%v) — publication texte seul.", upErr)
+		} else {
+			imageBlob = blob
+		}
+	}
+
+	// 5. Publish chunk(s) as a chained ATProto thread.
+	var rootRef, prevRef bskyPostRef
+	alt := Truncate(strings.TrimSpace(msg.Headline), 300)
+	if alt == "" {
+		alt = "Illustration L'Assez"
+	}
+	for i, text := range chunks {
+		post := map[string]any{
+			"$type":     "app.bsky.feed.post",
+			"text":      text,
+			"langs":     []string{"fr"},
+			"createdAt": time.Now().UTC().Format(time.RFC3339),
+		}
+		if facets := extractURLFacets(text); len(facets) > 0 {
+			post["facets"] = facets
+		}
+		if i == 0 && imageBlob != nil {
+			post["embed"] = map[string]any{
+				"$type": "app.bsky.embed.images",
+				"images": []map[string]any{
+					{"alt": alt, "image": imageBlob},
+				},
+			}
+		}
+		if i > 0 && rootRef.URI != "" && prevRef.URI != "" {
+			post["reply"] = map[string]any{
+				"root":   map[string]string{"uri": rootRef.URI, "cid": rootRef.CID},
+				"parent": map[string]string{"uri": prevRef.URI, "cid": prevRef.CID},
+			}
+		}
+
+		ref, err := c.createRecord(pdsURL, accessJWT, did, post)
+		if err != nil {
+			return err
+		}
+		if i == 0 {
+			rootRef = ref
+		}
+		prevRef = ref
+	}
+	return nil
+}
+
+func extractURLFacets(text string) []map[string]any {
+	idxs := bskyURLRe.FindAllStringIndex(text, -1)
+	if len(idxs) == 0 {
+		return nil
+	}
+	var facets []map[string]any
+	for _, pair := range idxs {
+		start, end := pair[0], pair[1]
+		raw := text[start:end]
+		trimmed := strings.TrimRight(raw, ".,;:!?)»\"")
+		if trimmed == "" {
+			continue
+		}
+		end = start + len(trimmed)
+		facets = append(facets, map[string]any{
+			"index": map[string]int{
+				"byteStart": start,
+				"byteEnd":   end,
+			},
+			"features": []map[string]any{
+				{
+					"$type": "app.bsky.richtext.facet#link",
+					"uri":   trimmed,
+				},
+			},
+		})
+	}
+	return facets
+}
+
+func (c *blueskyChannel) uploadBlob(pdsURL, accessJWT string, data []byte, contentType string) (map[string]any, error) {
+	req, err := http.NewRequest(http.MethodPost, pdsURL+"/xrpc/com.atproto.repo.uploadBlob", bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", contentType)
+	req.Header.Set("Authorization", "Bearer "+accessJWT)
+
+	resp, err := c.cfg.HTTP.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 300))
+		return nil, fmt.Errorf("uploadBlob HTTP %d: %s", resp.StatusCode, truncateStr(string(b), 300))
+	}
+	var out struct {
+		Blob map[string]any `json:"blob"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return nil, err
+	}
+	if len(out.Blob) == 0 {
+		return nil, fmt.Errorf("uploadBlob sans objet blob")
+	}
+	return out.Blob, nil
+}
+
+func (c *blueskyChannel) createRecord(pdsURL, accessJWT, did string, post map[string]any) (bskyPostRef, error) {
 	record := map[string]any{
 		"repo":       did,
 		"collection": "app.bsky.feed.post",
-		"record": map[string]any{
-			"$type":     "app.bsky.feed.post",
-			"text":      text,
-			"createdAt": time.Now().UTC().Format(time.RFC3339),
-		},
+		"record":     post,
 	}
 	body, _ := json.Marshal(record)
 
 	req, err := http.NewRequest(http.MethodPost, pdsURL+"/xrpc/com.atproto.repo.createRecord", bytes.NewReader(body))
 	if err != nil {
-		return fmt.Errorf("[BLUESKY] %w", err)
+		return bskyPostRef{}, fmt.Errorf("[BLUESKY] %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+accessJWT)
 
 	resp, err := c.cfg.HTTP.Do(req)
 	if err != nil {
-		return fmt.Errorf("[BLUESKY] %w", err)
+		return bskyPostRef{}, fmt.Errorf("[BLUESKY] %w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		data, _ := io.ReadAll(io.LimitReader(resp.Body, 300))
-		return fmt.Errorf("[BLUESKY] erreur HTTP %d: %s", resp.StatusCode, truncateStr(string(data), 300))
+		return bskyPostRef{}, fmt.Errorf("[BLUESKY] erreur HTTP %d: %s", resp.StatusCode, truncateStr(string(data), 300))
 	}
-	return nil
+	var ref bskyPostRef
+	_ = json.NewDecoder(resp.Body).Decode(&ref)
+	return ref, nil
 }
 
 func (c *blueskyChannel) resolveHandle(handle string) (string, error) {
-	endpoint := blueskyPublicAPI + "/xrpc/com.atproto.identity.resolveHandle?handle=" + url.QueryEscape(handle)
+	endpoint := strings.TrimRight(blueskyPublicAPI, "/") + "/xrpc/com.atproto.identity.resolveHandle?handle=" + url.QueryEscape(handle)
 	req, _ := http.NewRequest(http.MethodGet, endpoint, nil)
 	resp, err := c.cfg.HTTP.Do(req)
 	if err != nil {
@@ -123,7 +251,7 @@ func (c *blueskyChannel) resolveHandle(handle string) (string, error) {
 // pdsFor finds the atproto PDS endpoint from the DID document hosted on the
 // PLC directory, falling back to the public API.
 func (c *blueskyChannel) pdsFor(did string) (string, error) {
-	req, _ := http.NewRequest(http.MethodGet, plcDirectoryURL+"/"+url.PathEscape(did), nil)
+	req, _ := http.NewRequest(http.MethodGet, strings.TrimRight(plcDirectoryURL, "/")+"/"+url.PathEscape(did), nil)
 	resp, err := c.cfg.HTTP.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("[BLUESKY] DID document: %w", err)
@@ -142,7 +270,7 @@ func (c *blueskyChannel) pdsFor(did string) (string, error) {
 		return blueskyPublicAPI, nil
 	}
 	for _, s := range doc.Service {
-		if s.ID == "#atproto_pds" && strings.HasPrefix(s.ServiceEndpoint, "https://") {
+		if s.ID == "#atproto_pds" && (strings.HasPrefix(s.ServiceEndpoint, "https://") || strings.HasPrefix(s.ServiceEndpoint, "http://")) {
 			return strings.TrimRight(s.ServiceEndpoint, "/"), nil
 		}
 	}

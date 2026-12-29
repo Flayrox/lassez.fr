@@ -159,6 +159,7 @@ func newInstance(m config.PipelineMeta, all []config.PipelineMeta, daemonRoot, r
 		log.Fatalf("[Daemon:%s] 💥 SQLite indisponible (%s) : %v", m.ID, dbPath, err)
 	}
 	nodes.AttachQuotaStore(client)
+	nodes.AttachErrorStore(client)
 
 	// Logger : fichier dédié par instance (logs/daemon-<id>.log).
 	resolver.Invalidate()
@@ -258,6 +259,12 @@ func (inst *instance) run(ctx context.Context) {
 
 			if err := inst.runCycle(); err != nil {
 				inst.log.Error("Daemon", "❌ Erreur critique dans le pipeline : "+err.Error())
+				nodes.ReportError(nodes.ErrorEvent{
+					Severity:  "error",
+					Component: "pipeline",
+					Operation: "cycle_error",
+					Err:       err,
+				})
 			}
 		}
 	})

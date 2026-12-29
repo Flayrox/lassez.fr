@@ -288,6 +288,51 @@ func SendDiscordTechAlert(botToken, techChannelID, key, label, status, message s
 	return postDiscordBotJSON(tok, chID, payload, "tech alert")
 }
 
+// SendDiscordOpsError poste une alerte d'erreur pipeline structurée dans #alertes-tech
+// (sans bouton de mise à jour de token).
+func SendDiscordOpsError(botToken, techChannelID, title, severity string, fields [][2]string, detail string) error {
+	tok := strings.TrimSpace(botToken)
+	chID := strings.TrimSpace(techChannelID)
+	if tok == "" || chID == "" {
+		return nil
+	}
+	color := 0xDC2626
+	prefix := "🚨"
+	if strings.EqualFold(strings.TrimSpace(severity), "warn") {
+		color = 0xF59E0B
+		prefix = "⚠️"
+	}
+	embedFields := make([]map[string]any, 0, len(fields))
+	for _, f := range fields {
+		k := strings.TrimSpace(f[0])
+		v := strings.TrimSpace(f[1])
+		if k == "" || v == "" {
+			continue
+		}
+		embedFields = append(embedFields, map[string]any{
+			"name":   Truncate(k, 80),
+			"value":  Truncate(v, 300),
+			"inline": true,
+		})
+	}
+	desc := ""
+	if strings.TrimSpace(detail) != "" {
+		desc = "```\n" + Truncate(strings.TrimSpace(detail), 1200) + "\n```"
+	}
+	embed := map[string]any{
+		"title":       fmt.Sprintf("%s %s", prefix, Truncate(strings.TrimSpace(title), 220)),
+		"description": desc,
+		"color":       color,
+		"fields":      embedFields,
+		"footer":      map[string]any{"text": "L'Assez • Observabilité unifiée"},
+		"timestamp":   time.Now().UTC().Format(time.RFC3339),
+	}
+	payload := map[string]any{
+		"embeds": []map[string]any{embed},
+	}
+	return postDiscordBotJSON(tok, chID, payload, "ops error alert")
+}
+
 func postDiscordBotJSON(botToken, channelID string, payload map[string]any, label string) error {
 	reqBody, _ := json.Marshal(payload)
 	endpoint := fmt.Sprintf("%s/channels/%s/messages", strings.TrimRight(discordAPIBase, "/"), channelID)

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -262,7 +261,17 @@ func EvaluateArticleWithPool(ctx context.Context, keys []NamedAPIKey, model, inp
 				if transient {
 					sawTransient = true
 				}
-				log.Printf("[Decision2] ⚠️ Passe %d · clé #%d (%s) : %s", pass, k.Index, trimmed, truncateRunes(err.Error(), 180))
+				ReportError(ErrorEvent{
+					Severity:  "warn",
+					Component: "decision2",
+					Operation: "call_failed",
+					Model:     trimmed,
+					KeyIndex:  k.Index,
+					Message:   fmt.Sprintf("Passe %d échouée", pass),
+					Err:       err,
+					Detail:    map[string]any{"pass": pass, "transient": transient},
+					NoDiscord: true, // évite le spam tant que le fallback/retry réussit
+				})
 				if !bypassCooldown {
 					if isDailyQuotaError(err) || isTransientQuotaOrUnavailableError(err) {
 						globalQuota.recordSlotFailure(k.Index, trimmed, err)
@@ -294,7 +303,14 @@ func EvaluateArticleWithPool(ctx context.Context, keys []NamedAPIKey, model, inp
 			}
 		}
 		// Repli ultime sur gemini-3.5-flash-lite uniquement après double passe Decision 2.
-		log.Printf("[Decision2] 🛟 Fallback ultime vers gemini-3.5-flash-lite après 2 passes (%v)", lastErr)
+		ReportError(ErrorEvent{
+			Severity:  "warn",
+			Component: "decision2",
+			Operation: "fallback_used",
+			Model:     "gemini-3.5-flash-lite",
+			Message:   "Fallback ultime vers gemini-3.5-flash-lite après 2 passes Decision 2",
+			Err:       lastErr,
+		})
 		fbModel := "gemini-3.5-flash-lite"
 		triedFB := map[int]bool{}
 		for attempt := 0; attempt < len(keys); attempt++ {

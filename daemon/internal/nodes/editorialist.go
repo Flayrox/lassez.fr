@@ -314,15 +314,41 @@ func generateAndGuardDraft(ctx context.Context, keyPool []NamedAPIKey, resolver 
 		}
 		globalQuota.releaseKey(slot.Key.Index, slot.Model)
 		log.Printf("[Node 4] ↪️ Erreur rédaction %s (clé #%d · %s): %v — rotation slot suivant (RPD libéré).", logID, slot.Key.Index, slot.Model, err)
+		ReportError(ErrorEvent{
+			Severity:  "warn",
+			Component: "editorialist",
+			Operation: "slot_error",
+			SignalID:  parseSignalID(logID),
+			Model:     slot.Model,
+			KeyIndex:  slot.Key.Index,
+			Err:       err,
+		})
 	}
 	if err != nil {
 		log.Printf("[Node 4] ❌ Tous les slots ont échoué pour %s: %v", logID, err)
+		ReportError(ErrorEvent{
+			Severity:  "error",
+			Component: "editorialist",
+			Operation: "all_slots_failed",
+			SignalID:  parseSignalID(logID),
+			Model:     prefModel,
+			Err:       err,
+		})
 		return draftResult{}, false
 	}
 
 	var draft draftResult
 	if err := json.Unmarshal([]byte(stripMarkdownFences(text)), &draft); err != nil {
 		log.Printf("[Node 4] ❌ JSON invalide pour %s: %v", logID, err)
+		ReportError(ErrorEvent{
+			Severity:  "error",
+			Component: "editorialist",
+			Operation: "invalid_json",
+			SignalID:  parseSignalID(logID),
+			Model:     prefModel,
+			Err:       err,
+			Detail:    map[string]any{"preview": truncateRunes(text, 300)},
+		})
 		return draftResult{}, false
 	}
 	draft = maybeRewriteDraft(ctx, "Node 4", keyPool, resolver, logID, taxonomy, prefModel, systemPrompt, userPrompt, thinkingBudget, thinkingLevel, draft)
@@ -349,17 +375,27 @@ func maybeRewriteDraft(ctx context.Context, tag string, keyPool []NamedAPIKey, r
 	if jargonReason != "" {
 		reasons = append(reasons, jargonReason)
 	}
-	log.Printf("[%s] ⚠️ Garde-fou déclenché sur %s (%s) — réécriture multi-clés (max 2 essais).", tag, logID, strings.Join(reasons, " ; "))
+	const maxRewriteTries = 3
+	log.Printf("[%s] ⚠️ Garde-fou déclenché sur %s (%s) — réécriture multi-clés (max %d essais).", tag, logID, strings.Join(reasons, " ; "), maxRewriteTries)
 	retryPrompt := buildRewritePrompt(userPrompt, agencyReason, lenReason, jargonReason)
+	sigID := parseSignalID(logID)
 	rewritten := false
-	for rTry := 0; rTry < 2; rTry++ {
+	for rTry := 0; rTry < maxRewriteTries; rTry++ {
 		fixSlot, ok := globalQuota.reserveEditorialSlot(keyPool, prefModel)
 		if !ok {
-			log.Printf("[%s] ⚠️ Aucun slot libre pour réécrire %s (essai %d/2).", tag, logID, rTry+1)
+			log.Printf("[%s] ⚠️ Aucun slot libre pour réécrire %s (essai %d/%d).", tag, logID, rTry+1, maxRewriteTries)
+			ReportError(ErrorEvent{
+				Severity:  "warn",
+				Component: "rewrite",
+				Operation: "no_slot",
+				SignalID:  sigID,
+				Model:     prefModel,
+				Message:   fmt.Sprintf("Aucun slot libre à l'essai %d/%d", rTry+1, maxRewriteTries),
+			})
 			break
 		}
 		globalQuota.limiterForKey(fixSlot.Key.Index, fixSlot.Model).Wait()
-		fixCtx, fixCancel := context.WithTimeout(ctx, 180*time.Second)
+		fixCtx, fixCancel := context.WithTimeout(ctx, 90*time.Second)
 		fixText, fixErr := callGemini(fixCtx, geminiParams{
 			apiKey:            fixSlot.Key.Key,
 			model:             fixSlot.Model,
@@ -380,17 +416,43 @@ func maybeRewriteDraft(ctx context.Context, tag string, keyPool []NamedAPIKey, r
 			if fixErr == nil {
 				fixErr = fmt.Errorf("réponse vide de %s", fixSlot.Model)
 			}
+			lowErr := strings.ToLower(fixErr.Error())
+			isTimeout := strings.Contains(lowErr, "deadline exceeded") || strings.Contains(lowErr, "timeout")
 			if isDailyQuotaError(fixErr) || isTransientQuotaOrUnavailableError(fixErr) {
 				globalQuota.recordSlotFailure(fixSlot.Key.Index, fixSlot.Model, fixErr)
+			} else if isTimeout {
+				globalQuota.releaseKey(fixSlot.Key.Index, fixSlot.Model)
+				globalQuota.markCooldownKey(fixSlot.Key.Index, fixSlot.Model, transientSlotCooldown)
 			} else {
 				globalQuota.releaseKey(fixSlot.Key.Index, fixSlot.Model)
 			}
-			log.Printf("[%s] ⚠️ Réécriture %s essai %d/2 échouée (%s · clé #%d) : %v — rotation slot.", tag, logID, rTry+1, fixSlot.Model, fixSlot.Key.Index, fixErr)
+			log.Printf("[%s] ⚠️ Réécriture %s essai %d/%d échouée (%s · clé #%d) : %v — rotation slot.", tag, logID, rTry+1, maxRewriteTries, fixSlot.Model, fixSlot.Key.Index, fixErr)
+			ReportError(ErrorEvent{
+				Severity:  "warn",
+				Component: "rewrite",
+				Operation: "call_failed",
+				SignalID:  sigID,
+				Model:     fixSlot.Model,
+				KeyIndex:  fixSlot.Key.Index,
+				Message:   fmt.Sprintf("Essai %d/%d échoué", rTry+1, maxRewriteTries),
+				Err:       fixErr,
+				Detail:    map[string]any{"try": rTry + 1, "timeout": isTimeout},
+			})
 			continue
 		}
 		var fixed draftResult
 		if uErr := json.Unmarshal([]byte(stripMarkdownFences(fixText)), &fixed); uErr != nil {
-			log.Printf("[%s] ⚠️ Réécriture %s essai %d/2 JSON invalide : %v", tag, logID, rTry+1, uErr)
+			log.Printf("[%s] ⚠️ Réécriture %s essai %d/%d JSON invalide : %v", tag, logID, rTry+1, maxRewriteTries, uErr)
+			ReportError(ErrorEvent{
+				Severity:  "warn",
+				Component: "rewrite",
+				Operation: "invalid_json",
+				SignalID:  sigID,
+				Model:     fixSlot.Model,
+				KeyIndex:  fixSlot.Key.Index,
+				Err:       uErr,
+				Detail:    map[string]any{"try": rTry + 1, "preview": truncateRunes(fixText, 240)},
+			})
 			continue
 		}
 		if shouldAcceptRewrite(draft, fixed, agencyReason, lenReason, jargonReason) {
@@ -399,10 +461,40 @@ func maybeRewriteDraft(ctx context.Context, tag string, keyPool []NamedAPIKey, r
 			log.Printf("[%s] ✅ Réécriture %s retenue via %s (clé #%d · %d car., agence=%q, jargon=%q).", tag, logID, fixSlot.Model, fixSlot.Key.Index, len([]rune(strings.TrimSpace(draft.Body))), violatesAgencyVoice(draft.Body), violatesJournalese(draft.Body))
 			break
 		}
-		log.Printf("[%s] ⚠️ Réécriture %s essai %d/2 écartée (%d car. -> %d car.).", tag, logID, rTry+1, len([]rune(strings.TrimSpace(draft.Body))), len([]rune(strings.TrimSpace(fixed.Body))))
+		origLen := len([]rune(strings.TrimSpace(draft.Body)))
+		fixedLen := len([]rune(strings.TrimSpace(fixed.Body)))
+		fixedAgency := violatesAgencyVoice(fixed.Body)
+		fixedJargon := violatesJournalese(fixed.Body)
+		log.Printf("[%s] ⚠️ Réécriture %s essai %d/%d écartée (%d car. -> %d car., agence=%q, jargon=%q).", tag, logID, rTry+1, maxRewriteTries, origLen, fixedLen, fixedAgency, fixedJargon)
+		ReportError(ErrorEvent{
+			Severity:  "warn",
+			Component: "rewrite",
+			Operation: "discarded",
+			SignalID:  sigID,
+			Model:     fixSlot.Model,
+			KeyIndex:  fixSlot.Key.Index,
+			Message:   fmt.Sprintf("Réécriture %d/%d écartée", rTry+1, maxRewriteTries),
+			Detail: map[string]any{
+				"orig_len":      origLen,
+				"fixed_len":     fixedLen,
+				"orig_agency":   agencyReason,
+				"orig_jargon":   jargonReason,
+				"fixed_agency":  fixedAgency,
+				"fixed_jargon":  fixedJargon,
+			},
+		})
 	}
 	if !rewritten {
 		log.Printf("[%s] ⚠️ Réécriture %s non retenue après rotation.", tag, logID)
+		ReportError(ErrorEvent{
+			Severity:  "error",
+			Component: "rewrite",
+			Operation: "exhausted",
+			SignalID:  sigID,
+			Model:     prefModel,
+			Message:   "Réécriture non retenue après rotation — envoi REVIEW probable",
+			Detail:    map[string]any{"reasons": reasons},
+		})
 	}
 	return draft
 }

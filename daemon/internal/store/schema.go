@@ -170,6 +170,26 @@ func (c *Client) migrate() error {
 			updated_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
 			PRIMARY KEY (day, key_index, model)
 		)`,
+		// Journal structuré unifié des erreurs & anomalies du pipeline (dédupliqué par fingerprint).
+		`CREATE TABLE IF NOT EXISTS daemon_errors (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			fingerprint TEXT NOT NULL,
+			severity TEXT NOT NULL DEFAULT 'error',
+			component TEXT NOT NULL,
+			operation TEXT NOT NULL,
+			signal_id INTEGER DEFAULT 0,
+			model TEXT DEFAULT '',
+			key_index INTEGER DEFAULT 0,
+			http_status INTEGER DEFAULT 0,
+			message TEXT NOT NULL,
+			detail TEXT DEFAULT '',
+			occurrences INTEGER NOT NULL DEFAULT 1,
+			first_seen_at TEXT NOT NULL,
+			last_seen_at TEXT NOT NULL,
+			resolved INTEGER NOT NULL DEFAULT 0
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_daemon_errors_open ON daemon_errors(resolved, last_seen_at DESC)`,
+		`CREATE INDEX IF NOT EXISTS idx_daemon_errors_fp ON daemon_errors(fingerprint, resolved, last_seen_at DESC)`,
 	}
 	for _, s := range stmts {
 		if _, err := c.db.Exec(s); err != nil {

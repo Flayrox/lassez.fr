@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { IconChevronRight } from '@tabler/icons-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { IconChevronLeft, IconChevronRight } from '@tabler/icons-react';
 import { CesureButton } from '@/components/lassez/FinalButtons';
 import {
   HoverCoverProvider,
@@ -8,6 +8,7 @@ import {
 import { LassezApostropheWalker } from '@/components/lassez/LassezSigneEnMarche';
 import type { Post } from '@/lib/types';
 import { getArticleUrl } from '@/lib/getArticleUrl';
+import { formatRelativeFrenchTime, type LiveFeedItem } from '@/lib/liveFeedFormat';
 import type { QoeNote } from '@/lib/parseQoeNotes';
 import {
   DEFAULT_FALLBACK_IMAGE,
@@ -55,17 +56,35 @@ function RelatedCoverLink({ post }: { post: Post }) {
 export function SiteArticleIsland({
   post,
   relatedPosts,
+  recentLiveItems = [],
   sanitizedHtml = '',
   notes = [],
 }: {
   post: Post;
   relatedPosts: Post[];
+  recentLiveItems?: LiveFeedItem[];
   sanitizedHtml?: string;
   notes?: QoeNote[];
 }) {
-  const [activeNoteNum, setActiveNoteNum] = useState<number | null>(null);
+  const [activeNoteNum, setActiveNoteNum] = useState<number | null>(
+    notes.length > 0 ? notes[0].num : null
+  );
+  const [mobileNoteOpen, setMobileNoteOpen] = useState(false);
+  const [showAllNotes, setShowAllNotes] = useState(false);
   const [copied, setCopied] = useState(false);
   const articleBodyRef = useRef<HTMLDivElement | null>(null);
+  const manualLockUntilRef = useRef<number>(0);
+
+  const selectNote = useCallback((num: number, scrollToMark = false) => {
+    manualLockUntilRef.current = Date.now() + 1200;
+    setActiveNoteNum(num);
+    if (scrollToMark) {
+      const target = articleBodyRef.current?.querySelector<HTMLElement>(
+        `mark.lassez-qoe-mark[data-note-num="${num}"]`
+      );
+      target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, []);
 
   const cat = getPrimaryCategory(post);
   const author = getPostAuthorName(post);
@@ -126,11 +145,14 @@ export function SiteArticleIsland({
       if (!target) return;
       const num = Number(target.dataset.noteNum || '0');
       if (!num) return;
-      setActiveNoteNum((prev) => (prev === num ? null : num));
+      manualLockUntilRef.current = Date.now() + 1200;
+      setActiveNoteNum(num);
+      setMobileNoteOpen(true);
     };
 
     const onPointerOver = (e: PointerEvent) => {
       if (e.pointerType !== 'mouse') return;
+      if (Date.now() < manualLockUntilRef.current) return;
       const target = (e.target as HTMLElement)?.closest<HTMLElement>(
         'mark.lassez-qoe-mark'
       );
@@ -147,16 +169,52 @@ export function SiteArticleIsland({
       if (!target) return;
       e.preventDefault();
       const num = Number(target.dataset.noteNum || '0');
-      if (num) setActiveNoteNum((prev) => (prev === num ? null : num));
+      if (num) {
+        manualLockUntilRef.current = Date.now() + 1200;
+        setActiveNoteNum(num);
+        setMobileNoteOpen(true);
+      }
     };
 
     container.addEventListener('click', onClick);
     container.addEventListener('pointerover', onPointerOver);
     container.addEventListener('keydown', onKeyDown);
+
+    // Synchronise la note affichée avec le passage visible pendant le scroll
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined') {
+      const marks = Array.from(
+        container.querySelectorAll<HTMLElement>('mark.lassez-qoe-mark')
+      );
+      if (marks.length > 0) {
+        const visible = new Set<HTMLElement>();
+        observer = new IntersectionObserver(
+          (entries) => {
+            for (const entry of entries) {
+              const el = entry.target as HTMLElement;
+              if (entry.isIntersecting) visible.add(el);
+              else visible.delete(el);
+            }
+            if (Date.now() < manualLockUntilRef.current || visible.size === 0) {
+              return;
+            }
+            const topMark = Array.from(visible).sort(
+              (a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top
+            )[0];
+            const num = Number(topMark?.dataset.noteNum || '0');
+            if (num) setActiveNoteNum(num);
+          },
+          { rootMargin: '-18% 0px -55% 0px', threshold: 0.1 }
+        );
+        marks.forEach((m) => observer?.observe(m));
+      }
+    }
+
     return () => {
       container.removeEventListener('click', onClick);
       container.removeEventListener('pointerover', onPointerOver);
       container.removeEventListener('keydown', onKeyDown);
+      observer?.disconnect();
     };
   }, [proseHtml]);
 
@@ -175,6 +233,13 @@ export function SiteArticleIsland({
     }
   };
 
+  const activeNoteIdx = useMemo(() => {
+    if (notes.length === 0) return -1;
+    const idx = notes.findIndex((n) => n.num === activeNoteNum);
+    return idx >= 0 ? idx : 0;
+  }, [notes, activeNoteNum]);
+
+  const displayedNote = activeNoteIdx >= 0 ? notes[activeNoteIdx] : null;
   const activeNote = notes.find((n) => n.num === activeNoteNum) ?? null;
 
   return (
@@ -262,7 +327,7 @@ export function SiteArticleIsland({
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 xl:gap-12 items-start">
           <article className="lg:col-span-8 min-w-0 space-y-6">
-            {activeNote && (
+            {mobileNoteOpen && activeNote && (
               <div
                 role="status"
                 aria-live="polite"
@@ -274,7 +339,7 @@ export function SiteArticleIsland({
                   </span>
                   <button
                     type="button"
-                    onClick={() => setActiveNoteNum(null)}
+                    onClick={() => setMobileNoteOpen(false)}
                     className="lassez-btn lassez-btn-ghost lassez-btn-sm"
                   >
                     Fermer
@@ -300,6 +365,26 @@ export function SiteArticleIsland({
               ) : null
             )}
 
+            {notes.length > 0 && (
+              <details className="lg:hidden bg-[#EDEBE4] border-t-2 border-[#0B0B0D] p-5 space-y-3">
+                <summary className="cursor-pointer font-display font-black text-base tracking-[-0.02em] text-[#0B0B0D]">
+                  Notes de la rédaction ({notes.length})
+                </summary>
+                <ol className="pt-3 space-y-3 divide-y divide-[#0B0B0D]/10">
+                  {notes.map((n) => (
+                    <li key={n.num} className="pt-3 first:pt-0 space-y-1">
+                      <span className="inline-block px-1.5 py-0.5 text-xs font-bold bg-[#FDE047] text-[#0B0B0D] tabular-nums">
+                        [{n.num}]
+                      </span>
+                      <p className="text-sm leading-relaxed text-[#0B0B0D]">
+                        {n.note}
+                      </p>
+                    </li>
+                  ))}
+                </ol>
+              </details>
+            )}
+
             <section className="mt-12 bg-[#0B0B0D] text-[#FAF9F6] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6 border-l-4 border-[#FF1E00]">
               <div className="flex items-center gap-4">
                 <LassezApostropheWalker size={58} onDark mode="kick" interactive />
@@ -323,62 +408,142 @@ export function SiteArticleIsland({
             </section>
           </article>
 
-          <aside className="lg:col-span-4 lg:sticky lg:top-24 space-y-8">
-            {notes.length > 0 && (
-              <div className="bg-[#EDEBE4] p-5 space-y-4 border-t-2 border-[#0B0B0D]">
+          <aside className="lg:col-span-4 lg:sticky lg:top-24 space-y-6">
+            {notes.length > 0 && displayedNote && (
+              <div className="hidden lg:block bg-[#EDEBE4] p-5 space-y-4 border-t-2 border-[#0B0B0D]">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="font-display font-black text-lg tracking-[-0.02em]">
                     Notes de la rédaction
                   </h2>
-                  <span className="text-xs font-bold text-[#C81700] tabular-nums">
-                    {notes.length}
-                  </span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <span className="text-xs font-bold text-[#C81700] tabular-nums mr-1">
+                      {activeNoteIdx + 1} / {notes.length}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Note précédente"
+                      disabled={activeNoteIdx <= 0}
+                      onClick={() => {
+                        const prev = notes[activeNoteIdx - 1];
+                        if (prev) selectNote(prev.num, true);
+                      }}
+                      className="inline-flex items-center justify-center w-7 h-7 bg-[#FAF9F6] border border-[#0B0B0D]/15 text-[#0B0B0D] hover:border-[#FF1E00] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer lassez-focus"
+                    >
+                      <IconChevronLeft size={14} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Note suivante"
+                      disabled={activeNoteIdx >= notes.length - 1}
+                      onClick={() => {
+                        const next = notes[activeNoteIdx + 1];
+                        if (next) selectNote(next.num, true);
+                      }}
+                      className="inline-flex items-center justify-center w-7 h-7 bg-[#FAF9F6] border border-[#0B0B0D]/15 text-[#0B0B0D] hover:border-[#FF1E00] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer lassez-focus"
+                    >
+                      <IconChevronRight size={14} aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
 
-                <div className="space-y-3 divide-y divide-[#0B0B0D]/10">
-                  {notes.map((n) => {
-                    const isActive = activeNoteNum === n.num;
-                    return (
-                      <button
-                        key={n.num}
-                        type="button"
-                        aria-pressed={isActive}
-                        onClick={() =>
-                          setActiveNoteNum((prev) =>
-                            prev === n.num ? null : n.num
-                          )
-                        }
-                        className={`w-full text-left pt-3 first:pt-0 space-y-1 transition-[opacity] duration-150 cursor-pointer lassez-focus ${
-                          isActive ? 'opacity-100' : 'opacity-85 hover:opacity-100'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 text-xs font-bold">
-                          <span
-                            className={`px-1.5 py-0.5 tabular-nums ${
-                              isActive
-                                ? 'bg-[#FF1E00] text-[#FAF9F6]'
-                                : 'bg-[#FDE047] text-[#0B0B0D]'
-                            }`}
-                          >
-                            [{n.num}]
-                          </span>
-                          {n.isOfficial && (
-                            <span className="text-[#45454B]">
-                              Source / précision
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs sm:text-sm leading-relaxed text-[#0B0B0D]">
-                          {n.note}
-                        </p>
-                      </button>
-                    );
-                  })}
+                <div className="space-y-2.5 bg-[#FAF9F6] p-3.5 border-l-2 border-[#FF1E00]">
+                  <div className="flex items-center justify-between gap-2 text-xs font-bold">
+                    <div className="flex items-center gap-2">
+                      <span className="px-1.5 py-0.5 tabular-nums bg-[#FF1E00] text-[#FAF9F6]">
+                        [{displayedNote.num}]
+                      </span>
+                      {displayedNote.isOfficial && (
+                        <span className="text-[#45454B]">
+                          Source / précision
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => selectNote(displayedNote.num, true)}
+                      className="text-[#C81700] hover:underline underline-offset-4 cursor-pointer lassez-focus"
+                    >
+                      Aller au passage
+                    </button>
+                  </div>
+                  <p className="text-sm leading-relaxed text-[#0B0B0D]">
+                    {displayedNote.note}
+                  </p>
                 </div>
+
+                {notes.length > 1 && (
+                  <div className="flex flex-wrap gap-1.5 pt-2 border-t border-[#0B0B0D]/10">
+                    {notes.map((n) => {
+                      const isActive = n.num === displayedNote.num;
+                      return (
+                        <button
+                          key={n.num}
+                          type="button"
+                          aria-pressed={isActive}
+                          aria-label={`Afficher la note ${n.num}`}
+                          onClick={() => selectNote(n.num, true)}
+                          className={`min-w-[28px] h-7 px-1.5 text-xs font-bold tabular-nums transition-[background-color,color] duration-150 cursor-pointer lassez-focus ${
+                            isActive
+                              ? 'bg-[#FF1E00] text-[#FAF9F6]'
+                              : 'bg-[#FDE047]/80 text-[#0B0B0D] hover:bg-[#FACC15]'
+                          }`}
+                        >
+                          {n.num}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {notes.length > 1 && (
+                  <div className="space-y-3 pt-1">
+                    <button
+                      type="button"
+                      aria-expanded={showAllNotes}
+                      onClick={() => setShowAllNotes((v) => !v)}
+                      className="text-xs font-bold text-[#0B0B0D] hover:text-[#C81700] underline underline-offset-4 cursor-pointer lassez-focus"
+                    >
+                      {showAllNotes
+                        ? 'Masquer la liste des notes'
+                        : `Afficher toutes les notes (${notes.length})`}
+                    </button>
+
+                    {showAllNotes && (
+                      <div className="max-h-[38vh] overflow-y-auto pr-1 space-y-2.5 divide-y divide-[#0B0B0D]/10 border-t border-[#0B0B0D]/10 pt-2">
+                        {notes.map((n) => {
+                          const isActive = n.num === displayedNote.num;
+                          return (
+                            <button
+                              key={n.num}
+                              type="button"
+                              onClick={() => selectNote(n.num, true)}
+                              className={`w-full text-left pt-2.5 first:pt-0 space-y-1 cursor-pointer lassez-focus ${
+                                isActive ? 'opacity-100' : 'opacity-80 hover:opacity-100'
+                              }`}
+                            >
+                              <span
+                                className={`inline-block px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
+                                  isActive
+                                    ? 'bg-[#FF1E00] text-[#FAF9F6]'
+                                    : 'bg-[#FDE047] text-[#0B0B0D]'
+                                }`}
+                              >
+                                [{n.num}]
+                              </span>
+                              <p className="text-xs leading-relaxed text-[#0B0B0D]">
+                                {n.note}
+                              </p>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
-            {relatedPosts.length > 0 && (
+            {relatedPosts.length > 0 ? (
               <div className="space-y-3 border-t border-[#0B0B0D]/15 pt-5">
                 <h2 className="font-display text-sm font-bold text-[#C81700]">
                   À lire aussi
@@ -395,7 +560,38 @@ export function SiteArticleIsland({
                   Voir plus d’articles
                 </a>
               </div>
-            )}
+            ) : recentLiveItems.length > 0 ? (
+              <div className="space-y-3 border-t border-[#0B0B0D]/15 pt-5">
+                <h2 className="font-display text-sm font-bold text-[#C81700]">
+                  En continu
+                </h2>
+                <div className="divide-y divide-[#0B0B0D]/15">
+                  {recentLiveItems.map((item) => (
+                    <a
+                      key={item.id}
+                      href={`/en-continu#${item.id}`}
+                      className="group block py-3 space-y-1 lassez-focus"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs font-semibold">
+                        <span className="text-[#C81700]">{item.category}</span>
+                        <span className="text-[#45454B] tabular-nums">
+                          {formatRelativeFrenchTime(item.publishedAt)}
+                        </span>
+                      </div>
+                      <p className="font-display font-bold text-sm leading-snug text-[#0B0B0D] group-hover:text-[#C81700] transition-[color] duration-150 line-clamp-2">
+                        {item.title}
+                      </p>
+                    </a>
+                  ))}
+                </div>
+                <a
+                  href="/en-continu"
+                  className="inline-block text-xs font-bold text-[#0B0B0D] hover:text-[#C81700] hover:underline underline-offset-4 pt-1 lassez-focus"
+                >
+                  Tout le fil en continu
+                </a>
+              </div>
+            ) : null}
           </aside>
         </div>
       </div>

@@ -8,9 +8,34 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Flayrox/lassez.fr/daemon/internal/store"
 )
+
+var searchAccentFolder = strings.NewReplacer(
+	"à", "a", "á", "a", "â", "a", "ä", "a", "ã", "a", "å", "a",
+	"ç", "c",
+	"è", "e", "é", "e", "ê", "e", "ë", "e",
+	"ì", "i", "í", "i", "î", "i", "ï", "i",
+	"ñ", "n",
+	"ò", "o", "ó", "o", "ô", "o", "ö", "o", "õ", "o",
+	"ù", "u", "ú", "u", "û", "u", "ü", "u",
+	"ý", "y", "ÿ", "y",
+	"œ", "oe", "æ", "ae",
+)
+
+func foldSearchText(s string) string {
+	return searchAccentFolder.Replace(strings.ToLower(strings.TrimSpace(s)))
+}
+
+func truncateRunes(s string, max int) string {
+	if max <= 0 || utf8.RuneCountInString(s) <= max {
+		return s
+	}
+	r := []rune(s)
+	return string(r[:max])
+}
 
 // LiveFeedItem représente un signal éditorial assaini exposé publiquement
 // sur GET /api/site/live-feed (sans raw_data, prompts, scores ni erreurs).
@@ -204,10 +229,10 @@ func importanceRank(sig store.Signal, item LiveFeedItem) float64 {
 
 // GET /api/site/live-feed — flux public lecture seule des derniers signaux
 // validés ou publiés (QUEUED, PUBLISHED), sans DRAFTED ni données internes.
-// Paramètres : ?limit=1..40&sort=recent|important&type=all|alerte|flash&days=7|14|30
+// Paramètres : ?limit=1..60&offset=0..&sort=recent|important&type=all|alerte|flash|analyse&days=7|14|30&q=...
 func (srv *Server) getLiveFeed(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	limit := 12
+	limit := 20
 	if raw := strings.TrimSpace(q.Get("limit")); raw != "" {
 		if n, err := strconv.Atoi(raw); err == nil {
 			limit = n
@@ -215,9 +240,19 @@ func (srv *Server) getLiveFeed(w http.ResponseWriter, r *http.Request) {
 	}
 	if limit < 1 {
 		limit = 1
-	} else if limit > 40 {
-		limit = 40
+	} else if limit > 60 {
+		limit = 60
 	}
+
+	offset := 0
+	if rawOffset := strings.TrimSpace(q.Get("offset")); rawOffset != "" {
+		if n, err := strconv.Atoi(rawOffset); err == nil && n > 0 {
+			offset = n
+		}
+	}
+
+	searchRaw := truncateRunes(strings.TrimSpace(q.Get("q")), 120)
+	searchTokens := strings.Fields(foldSearchText(searchRaw))
 
 	sortMode := strings.ToLower(strings.TrimSpace(q.Get("sort")))
 	if sortMode != "important" {
@@ -234,10 +269,24 @@ func (srv *Server) getLiveFeed(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	cacheHeader := "public, max-age=15"
+	if len(searchTokens) > 0 {
+		cacheHeader = "no-store"
+	}
+
 	items := make([]LiveFeedItem, 0, limit)
 	if srv.Client == nil {
-		w.Header().Set("Cache-Control", "public, max-age=15")
-		writeJSON(w, http.StatusOK, map[string]any{"items": items, "count": 0})
+		w.Header().Set("Cache-Control", cacheHeader)
+		writeJSON(w, http.StatusOK, map[string]any{
+			"items":   items,
+			"count":   0,
+			"total":   0,
+			"offset":  offset,
+			"limit":   limit,
+			"hasMore": false,
+			"sort":    sortMode,
+			"type":    typeFilter,
+		})
 		return
 	}
 
@@ -274,6 +323,19 @@ func (srv *Server) getLiveFeed(w http.ResponseWriter, r *http.Request) {
 			if sortMode == "important" && hasTS && ts.Before(cutoff) {
 				continue
 			}
+			if len(searchTokens) > 0 {
+				haystack := foldSearchText(item.Headline + " " + item.Body + " " + strings.Join(item.Tags, " "))
+				allMatch := true
+				for _, tok := range searchTokens {
+					if !strings.Contains(haystack, tok) {
+						allMatch = false
+						break
+					}
+				}
+				if !allMatch {
+					continue
+				}
+			}
 			idNum, _ := strconv.ParseInt(string(sig.ID), 10, 64)
 			candidates = append(candidates, rankedItem{
 				sig:  sig,
@@ -299,10 +361,19 @@ func (srv *Server) getLiveFeed(w http.ResponseWriter, r *http.Request) {
 	for _, c := range candidates {
 		titleByID[c.item.ID] = c.item.Headline
 	}
-	for _, c := range candidates {
-		if len(items) >= limit {
-			break
-		}
+
+	total := len(candidates)
+	safeOffset := offset
+	if safeOffset > total {
+		safeOffset = total
+	}
+	end := safeOffset + limit
+	if end > total {
+		end = total
+	}
+	hasMore := end < total
+
+	for _, c := range candidates[safeOffset:end] {
 		it := c.item
 		if it.ParentID != "" {
 			if pt, ok := titleByID[it.ParentID]; ok {
@@ -314,9 +385,15 @@ func (srv *Server) getLiveFeed(w http.ResponseWriter, r *http.Request) {
 		items = append(items, it)
 	}
 
-	w.Header().Set("Cache-Control", "public, max-age=15")
+	w.Header().Set("Cache-Control", cacheHeader)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"items": items,
-		"count": len(items),
+		"items":   items,
+		"count":   len(items),
+		"total":   total,
+		"offset":  safeOffset,
+		"limit":   limit,
+		"hasMore": hasMore,
+		"sort":    sortMode,
+		"type":    typeFilter,
 	})
 }

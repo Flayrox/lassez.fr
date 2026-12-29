@@ -1,17 +1,20 @@
 import { getEnv } from './env';
+import type { LiveFeedItem } from './liveFeedFormat';
 import { formatCategoryLabel, stripHtml } from './site-helpers';
 
-export interface LiveFeedItem {
-  id: string;
-  title: string;
-  summary: string;
-  category: string;
-  publishedAt: string;
-  sourceCount: number;
-  sourceName?: string;
-  url?: string;
-  parentId?: string;
-  parentTitle?: string;
+export {
+  formatFrenchWireTime,
+  formatRelativeFrenchTime,
+  type LiveFeedItem,
+} from './liveFeedFormat';
+
+export interface LiveFeedPageResult {
+  items: LiveFeedItem[];
+  count: number;
+  total: number;
+  offset: number;
+  limit: number;
+  hasMore: boolean;
 }
 
 const REQUEST_TIMEOUT_MS = 2500;
@@ -63,48 +66,319 @@ function stripEditorialEmojis(input: string): string {
 }
 
 const KEEP_ACRONYMS = new Set([
-  'LFI', 'NPA', 'RN', 'PS', 'LR', 'PCF', 'EELV', 'UE', 'ONU', 'OTAN', 'OMS',
-  'CRS', 'BAC', 'IGPN', 'DGSE', 'DGSI', 'LDH', 'RSF', 'AFP', 'CAC', 'SMIC',
-  'TVA', 'ISF', 'RSA', 'IVG', 'PMA', 'GPA', 'ZFE', 'ZAD', 'QPC', 'RGPD',
-  'LCEN', 'SNCF', 'RATP', 'EDF', 'BFM', 'CNEWS', 'TF1', 'USA', 'UK', 'IA',
-  'CG', 'CGT', 'CFDT', 'FO', 'FSU', 'UNEF', 'MEDEF', 'INSEE', 'SAMU', 'CHU',
+  'LFI', 'NPA', 'RN', 'PS', 'LR', 'PCF', 'EELV', 'NFP', 'UE', 'ONU', 'OTAN', 'OMS',
+  'UNICEF', 'UNRWA', 'CPI', 'CIJ', 'BHV', 'LBD', 'CRS', 'BRAV', 'BAC', 'IGPN',
+  'DGSE', 'DGSI', 'CIA', 'NSA', 'FBI', 'LDH', 'RSF', 'AFP', 'RFI', 'BBC', 'CNN',
+  'NYT', 'BFMTV', 'CNEWS', 'C8', 'BFM', 'TF1', 'CAC', 'SMIC', 'TVA', 'CSG', 'ISF',
+  'PIB', 'PDG', 'CEO', 'RSA', 'APL', 'CAF', 'IVG', 'PMA', 'GPA', 'ZFE', 'ZAD',
+  'QPC', 'RGPD', 'LCEN', 'SNCF', 'RATP', 'EDF', 'USA', 'US', 'UK', 'IA', 'JLM',
+  'CG', 'CGT', 'CFDT', 'FO', 'SUD', 'FSU', 'UNSA', 'UNEF', 'MEDEF', 'INSEE', 'SAMU',
+  'CHU', 'EHPAD', 'OQTF', 'TGV', 'TER', 'PME', 'PMI', 'TPE', 'JO', 'G7', 'G20',
+  'BRICS', 'FMI', 'BCE', 'ONG', 'QOE', 'NED', 'CIGB', 'ELAM',
 ]);
+
+const PROPER_NOUNS: Record<string, string> = {
+  // Pays, villes, régions
+  france: 'France',
+  paris: 'Paris',
+  marseille: 'Marseille',
+  lyon: 'Lyon',
+  toulouse: 'Toulouse',
+  bordeaux: 'Bordeaux',
+  nantes: 'Nantes',
+  lille: 'Lille',
+  strasbourg: 'Strasbourg',
+  rennes: 'Rennes',
+  nice: 'Nice',
+  caen: 'Caen',
+  brest: 'Brest',
+  rouen: 'Rouen',
+  montpellier: 'Montpellier',
+  grenoble: 'Grenoble',
+  cuba: 'Cuba',
+  havane: 'Havane',
+  gaza: 'Gaza',
+  palestine: 'Palestine',
+  cisjordanie: 'Cisjordanie',
+  rafah: 'Rafah',
+  israël: 'Israël',
+  israel: 'Israël',
+  liban: 'Liban',
+  beyrouth: 'Beyrouth',
+  iran: 'Iran',
+  téhéran: 'Téhéran',
+  teheran: 'Téhéran',
+  syrie: 'Syrie',
+  yémen: 'Yémen',
+  irak: 'Irak',
+  ukraine: 'Ukraine',
+  russie: 'Russie',
+  moscou: 'Moscou',
+  kiev: 'Kiev',
+  chine: 'Chine',
+  pékin: 'Pékin',
+  taïwan: 'Taïwan',
+  washington: 'Washington',
+  amérique: 'Amérique',
+  europe: 'Europe',
+  bruxelles: 'Bruxelles',
+  allemagne: 'Allemagne',
+  berlin: 'Berlin',
+  espagne: 'Espagne',
+  madrid: 'Madrid',
+  italie: 'Italie',
+  rome: 'Rome',
+  londres: 'Londres',
+  angola: 'Angola',
+  venezuela: 'Venezuela',
+  caracas: 'Caracas',
+  brésil: 'Brésil',
+  mexique: 'Mexique',
+  afrique: 'Afrique',
+  soudan: 'Soudan',
+  congo: 'Congo',
+  algérie: 'Algérie',
+  maroc: 'Maroc',
+  tunisie: 'Tunisie',
+  corse: 'Corse',
+  guadeloupe: 'Guadeloupe',
+  martinique: 'Martinique',
+  mayotte: 'Mayotte',
+  kanaky: 'Kanaky',
+  // Personnalités, institutions, médias
+  macron: 'Macron',
+  attal: 'Attal',
+  bayrou: 'Bayrou',
+  barnier: 'Barnier',
+  lecornu: 'Lecornu',
+  retailleau: 'Retailleau',
+  darmanin: 'Darmanin',
+  borne: 'Borne',
+  castex: 'Castex',
+  philippe: 'Philippe',
+  mélenchon: 'Mélenchon',
+  melenchon: 'Mélenchon',
+  bompard: 'Bompard',
+  panot: 'Panot',
+  ruffin: 'Ruffin',
+  tondelier: 'Tondelier',
+  faure: 'Faure',
+  roussel: 'Roussel',
+  glucksmann: 'Glucksmann',
+  arthaud: 'Arthaud',
+  poutou: 'Poutou',
+  bardella: 'Bardella',
+  zemmour: 'Zemmour',
+  ciotti: 'Ciotti',
+  wauquiez: 'Wauquiez',
+  pécresse: 'Pécresse',
+  lisnard: 'Lisnard',
+  morano: 'Morano',
+  trump: 'Trump',
+  biden: 'Biden',
+  vance: 'Vance',
+  musk: 'Musk',
+  rubio: 'Rubio',
+  netanyahu: 'Netanyahu',
+  nétanyahou: 'Nétanyahou',
+  poutine: 'Poutine',
+  zelensky: 'Zelensky',
+  lula: 'Lula',
+  maduro: 'Maduro',
+  bolloré: 'Bolloré',
+  arnault: 'Arnault',
+  saadé: 'Saadé',
+  niel: 'Niel',
+  élysée: 'Élysée',
+  elysee: 'Élysée',
+  matignon: 'Matignon',
+  assemblée: 'Assemblée',
+  sénat: 'Sénat',
+  bercy: 'Bercy',
+  beauvau: 'Beauvau',
+  libération: 'Libération',
+  mediapart: 'Mediapart',
+  frontières: 'Frontières',
+  datapolice: 'DataPolice',
+};
+
+const MULTI_WORD_PROPER_NOUNS: Array<[RegExp, string]> = [
+  [/\bétats-unis\b/giu, 'États-Unis'],
+  [/\betats-unis\b/giu, 'États-Unis'],
+  [/\broyaume-uni\b/giu, 'Royaume-Uni'],
+  [/\bnouvelle-calédonie\b/giu, 'Nouvelle-Calédonie'],
+  [/\bmarine le pen\b/giu, 'Marine Le Pen'],
+  [/\ble pen\b/giu, 'Le Pen'],
+  [/\bla havane\b/giu, 'La Havane'],
+  [/\ble figaro\b/giu, 'Le Figaro'],
+  [/\ble monde\b/giu, 'Le Monde'],
+  [/\bnew york\b/giu, 'New York'],
+  [/\bquai d['’]orsay\b/giu, 'Quai d’Orsay'],
+  [/\beurope 1\b/giu, 'Europe 1'],
+  [/\bfrance inter\b/giu, 'France Inter'],
+  [/\bfrance 2\b/giu, 'France 2'],
+  [/\bfront national\b/giu, 'Front national'],
+  [/\brassemblement national\b/giu, 'Rassemblement national'],
+  [/\bla france insoumise\b/giu, 'La France insoumise'],
+  [/\bl['’]assez\b/giu, 'L’Assez'],
+  [/\bcnews\b/giu, 'CNews'],
+];
+
+const IGNORE_CONTEXT_WORDS = new Set([
+  'le', 'la', 'les', 'un', 'une', 'des', 'du', 'de', 'au', 'aux', 'et', 'en',
+  'dans', 'sur', 'pour', 'par', 'avec', 'sans', 'sous', 'chez', 'vers', 'contre',
+  'entre', 'mais', 'ou', 'donc', 'or', 'ni', 'car', 'que', 'qui', 'quoi', 'dont',
+  'ce', 'cet', 'cette', 'ces', 'son', 'sa', 'ses', 'leur', 'leurs', 'nous', 'vous',
+  'ils', 'elles', 'plus', 'moins', 'très', 'tout', 'tous', 'toute', 'toutes',
+  'après', 'avant', 'depuis', 'selon', 'face', 'alors', 'encore', 'déjà', 'aussi',
+  'comme', 'être', 'avoir', 'fait', 'faites', 'sont', 'ont', 'été', 'sera', 'est',
+  'pas', 'ne', 'se', 'si', 'où', 'd', 'l', 'c', 's', 'n', 'm', 't', 'j', 'qu',
+  'alerte', 'flash', 'info', 'urgente', 'urgent', 'breaking',
+]);
+
+function extractContextCasingMap(contextText: string): Map<string, string> {
+  const map = new Map<string, string>();
+  if (!contextText) return map;
+
+  // Acronymes tout en majuscules (2 à 6 lettres) présents dans le corps
+  const acronymMatches = contextText.matchAll(/\b([A-Z]{2,6})\b/g);
+  for (const m of acronymMatches) {
+    const word = m[1];
+    if (!word) continue;
+    const key = word.toLocaleLowerCase('fr-FR');
+    if (IGNORE_CONTEXT_WORDS.has(key)) continue;
+    if (!map.has(key)) map.set(key, word);
+  }
+
+  // Noms propres capitalisés en milieu de phrase uniquement
+  const midSentencePattern =
+    /(?<=[\p{Ll}0-9](?:[\s,'’\-;:]))([\p{Lu}][\p{L}]{1,})/gu;
+  const properMatches = contextText.matchAll(midSentencePattern);
+  for (const m of properMatches) {
+    const word = m[1];
+    if (!word) continue;
+    const key = word.toLocaleLowerCase('fr-FR');
+    if (IGNORE_CONTEXT_WORDS.has(key)) continue;
+    // Ignore les mots entièrement en majuscules longs (titres répétés)
+    if (word.length > 6 && word === word.toLocaleUpperCase('fr-FR')) continue;
+    if (!map.has(key)) map.set(key, word);
+  }
+
+  return map;
+}
 
 function isMostlyUpper(text: string): boolean {
   const letters = text.match(/\p{L}/gu);
-  if (!letters || letters.length < 6) return false;
+  if (!letters || letters.length < 8) return false;
   const uppers = text.match(/\p{Lu}/gu);
   return (uppers?.length ?? 0) / letters.length >= 0.65;
 }
 
-function toSentenceCaseLine(line: string): string {
-  if (!isMostlyUpper(line)) return line;
-  const lower = line.toLocaleLowerCase('fr-FR');
-  // Capitalise la première lettre et juste après ": "
-  let cased = lower.replace(/(^|:\s+)(\p{L})/gu, (_m, prefix: string, ch: string) => {
+function toSentenceCaseLine(line: string, contextMap?: Map<string, string>): string {
+  const trimmed = line.trim();
+  if (!trimmed || !isMostlyUpper(trimmed)) return line;
+
+  let cased = trimmed.toLocaleLowerCase('fr-FR');
+
+  // Restaure les expressions multi-mots connues
+  for (const [pattern, replacement] of MULTI_WORD_PROPER_NOUNS) {
+    cased = cased.replace(pattern, replacement);
+  }
+
+  // Restaure les mots unitaires (avec gestion des apostrophes : l'angola -> l'Angola)
+  cased = cased.replace(/(^|[\s«"'’(—–\-:,;.!?/])([\p{L}0-9]+)(?=$|[\s»"'’)—–\-:,;.!?/])/gu, (
+    _full,
+    prefix: string,
+    word: string
+  ) => {
+    const lower = word.toLocaleLowerCase('fr-FR');
+    const up = word.toLocaleUpperCase('fr-FR');
+    if (KEEP_ACRONYMS.has(up)) return prefix + up;
+    if (PROPER_NOUNS[lower]) return prefix + PROPER_NOUNS[lower];
+    const fromContext = contextMap?.get(lower);
+    if (fromContext) return prefix + fromContext;
+    return prefix + word;
+  });
+
+  // Capitalise la toute première lettre et juste après une fin de phrase ou ": "
+  cased = cased.replace(/(^|(?:[.!?]|:)\s+)(\p{L})/gu, (_m, prefix: string, ch: string) => {
     return prefix + ch.toLocaleUpperCase('fr-FR');
   });
-  // Restaure les acronymes connus en majuscules
-  cased = cased.replace(/\b[\p{L}0-9]{2,6}\b/gu, (word) => {
-    const up = word.toUpperCase();
-    return KEEP_ACRONYMS.has(up) ? up : word;
-  });
+
+  // Cas particulier "L'angola" ou "L'Angola" déjà capitalisé -> assure la majuscule sur la 1re lettre
+  cased = cased.replace(/^(\p{L})/u, (ch) => ch.toLocaleUpperCase('fr-FR'));
+
   return cased;
 }
 
-function softenAllCaps(text: string): string {
+function softenAllCaps(text: string, contextText = ''): string {
+  const contextMap = extractContextCasingMap(contextText);
   return text
     .split('\n')
-    .map((line) => toSentenceCaseLine(line))
+    .map((line) => toSentenceCaseLine(line, contextMap))
     .join('\n');
 }
 
-function cleanWireTitle(raw: string): string {
+function normalizeForComparison(text: string): string {
+  return text
+    .toLocaleLowerCase('fr-FR')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function matchesLeadingTitle(candidate: string, titleNorm: string): boolean {
+  const candNorm = normalizeForComparison(candidate);
+  if (!candNorm || !titleNorm) return false;
+  if (candNorm === titleNorm) return true;
+  if (
+    candNorm.length > 12 &&
+    Math.abs(candNorm.length - titleNorm.length) <= 15 &&
+    (titleNorm.startsWith(candNorm) || candNorm.startsWith(titleNorm))
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function deduplicateLeadingTitle(title: string, summary: string): string {
+  if (!summary || !title) return summary;
+  const titleNorm = normalizeForComparison(title);
+  if (!titleNorm) return summary;
+
+  const paragraphs = summary
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  if (paragraphs.length === 0) return '';
+
+  const firstPara = paragraphs[0];
+  if (matchesLeadingTitle(firstPara, titleNorm)) {
+    return paragraphs.slice(1).join('\n\n').trim();
+  }
+
+  if (firstPara.includes('\n')) {
+    const lines = firstPara.split('\n');
+    if (matchesLeadingTitle(lines[0], titleNorm)) {
+      const restFirst = lines.slice(1).join('\n').trim();
+      const nextParas = restFirst ? [restFirst, ...paragraphs.slice(1)] : paragraphs.slice(1);
+      return nextParas.join('\n\n').trim();
+    }
+  }
+
+  return paragraphs.join('\n\n').trim();
+}
+
+function cleanWireTitle(raw: string, contextText = ''): string {
   return softenAllCaps(
     stripEditorialEmojis(stripHtml(raw))
       .replace(/^[\s|:\-–—]+/, '')
       .replace(/\s+/g, ' ')
-      .trim()
+      .trim(),
+    contextText
   );
 }
 
@@ -117,29 +391,34 @@ function cleanWireBody(raw: string): string {
     .replace(/&amp;/g, '&')
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'");
-  return softenAllCaps(
-    stripEditorialEmojis(withoutTags)
-      // Retire les préfixes réseaux sociaux redondants avec le label éditorial du site
-      .replace(/^(?:ALERTE\s+(?:INFO|G[ÉE]N[ÉE]RALE)\s*!?\s*[:|\-–—]?\s*)+/i, '')
-      .replace(/^(?:FLASH(?:\s+INFO)?\s*[|:\-–—]\s*)+/i, '')
-      .replace(/^(?:INFO\s*[:|\-–—]\s*)+/i, '')
-      .replace(/\n{3,}/g, '\n\n')
-      .trim()
-  );
+  const stripped = stripEditorialEmojis(withoutTags)
+    // Retire les préfixes réseaux sociaux redondants avec le label éditorial du site
+    .replace(/^(?:ALERTE\s+(?:INFO|G[ÉE]N[ÉE]RALE)\s*!?\s*[:|\-–—]?\s*)+/i, '')
+    .replace(/^(?:FLASH(?:\s+INFO)?\s*[|:\-–—]\s*)+/i, '')
+    .replace(/^(?:INFO\s*[:|\-–—]\s*)+/i, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return softenAllCaps(stripped, stripped);
 }
 
 function normalizeLiveItem(raw: unknown, index: number): LiveFeedItem | null {
   if (!raw || typeof raw !== 'object') return null;
   const row = raw as Record<string, unknown>;
 
-  const rawTitle =
-    row.title ?? row.headline ?? row.subject ?? row.label ?? '';
-  const title = cleanWireTitle(typeof rawTitle === 'string' ? rawTitle : '');
-  if (!title) return null;
-
   const rawSummary =
     row.summary ?? row.body ?? row.excerpt ?? row.content ?? row.description ?? '';
-  const summary = cleanWireBody(typeof rawSummary === 'string' ? rawSummary : '');
+  const summaryText = typeof rawSummary === 'string' ? rawSummary : '';
+  const cleanedBody = cleanWireBody(summaryText);
+
+  const rawTitle =
+    row.title ?? row.headline ?? row.subject ?? row.label ?? '';
+  const title = cleanWireTitle(
+    typeof rawTitle === 'string' ? rawTitle : '',
+    cleanedBody
+  );
+  if (!title) return null;
+
+  const summary = deduplicateLeadingTitle(title, cleanedBody);
 
   const rawCategory =
     row.category ?? row.taxonomy ?? row.topic ?? row.rubrique ?? row.section ?? row.tag ?? '';
@@ -183,7 +462,7 @@ function normalizeLiveItem(raw: unknown, index: number): LiveFeedItem | null {
       : undefined;
   const parentTitle =
     typeof row.parentTitle === 'string' && row.parentTitle.trim()
-      ? cleanWireTitle(row.parentTitle)
+      ? cleanWireTitle(row.parentTitle, cleanedBody)
       : undefined;
 
   return {
@@ -204,18 +483,34 @@ export interface LiveFeedOptions {
   sort?: 'recent' | 'important';
   type?: 'all' | 'alerte' | 'flash' | 'analyse';
   days?: 7 | 14 | 30;
+  offset?: number;
+  q?: string;
 }
 
-export async function getLiveFeed(limit = 6, opts: LiveFeedOptions = {}): Promise<LiveFeedItem[]> {
-  const safeLimit = Math.max(1, Math.min(100, Math.floor(limit)));
+export async function getLiveFeedPage(
+  limit = 20,
+  opts: LiveFeedOptions = {}
+): Promise<LiveFeedPageResult> {
+  const safeLimit = Math.max(1, Math.min(60, Math.floor(limit)));
+  const safeOffset =
+    typeof opts.offset === 'number' && Number.isFinite(opts.offset) && opts.offset > 0
+      ? Math.floor(opts.offset)
+      : 0;
   const baseUrl = resolveDaemonBaseUrl();
-  const params = new URLSearchParams({ limit: String(safeLimit) });
+  const params = new URLSearchParams({
+    limit: String(safeLimit),
+    offset: String(safeOffset),
+  });
   if (opts.sort === 'important') {
     params.set('sort', 'important');
     if (opts.days) params.set('days', String(opts.days));
   }
   if (opts.type === 'alerte' || opts.type === 'flash' || opts.type === 'analyse') {
     params.set('type', opts.type);
+  }
+  const cleanQuery = typeof opts.q === 'string' ? opts.q.trim().slice(0, 120) : '';
+  if (cleanQuery) {
+    params.set('q', cleanQuery);
   }
   const endpoint = `${baseUrl}/api/site/live-feed?${params.toString()}`;
 
@@ -227,10 +522,22 @@ export async function getLiveFeed(limit = 6, opts: LiveFeedOptions = {}): Promis
       signal: controller.signal,
       headers: { Accept: 'application/json' },
     });
-    if (!res.ok) return [];
+    if (!res.ok) {
+      return {
+        items: [],
+        count: 0,
+        total: 0,
+        offset: safeOffset,
+        limit: safeLimit,
+        hasMore: false,
+      };
+    }
 
     const payload: unknown = await res.json();
     let list: unknown[] = [];
+    let total: number | undefined;
+    let hasMore: boolean | undefined;
+
     if (Array.isArray(payload)) {
       list = payload;
     } else if (payload && typeof payload === 'object') {
@@ -239,55 +546,49 @@ export async function getLiveFeed(limit = 6, opts: LiveFeedOptions = {}): Promis
       else if (Array.isArray(obj.signals)) list = obj.signals;
       else if (Array.isArray(obj.docs)) list = obj.docs;
       else if (Array.isArray(obj.data)) list = obj.data;
+
+      if (typeof obj.total === 'number' && Number.isFinite(obj.total)) {
+        total = Math.max(0, Math.floor(obj.total));
+      }
+      if (typeof obj.hasMore === 'boolean') {
+        hasMore = obj.hasMore;
+      }
     }
 
-    return list
+    const items = list
       .map((entry, idx) => normalizeLiveItem(entry, idx))
       .filter((entry): entry is LiveFeedItem => entry !== null)
       .slice(0, safeLimit);
+
+    const resolvedTotal = total ?? safeOffset + items.length;
+    const resolvedHasMore = hasMore ?? safeOffset + items.length < resolvedTotal;
+
+    return {
+      items,
+      count: items.length,
+      total: resolvedTotal,
+      offset: safeOffset,
+      limit: safeLimit,
+      hasMore: resolvedHasMore,
+    };
   } catch {
-    return [];
+    return {
+      items: [],
+      count: 0,
+      total: 0,
+      offset: safeOffset,
+      limit: safeLimit,
+      hasMore: false,
+    };
   } finally {
     clearTimeout(timeout);
   }
 }
 
-export function formatRelativeFrenchTime(iso?: string | null): string {
-  if (!iso) return 'À l’instant';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '';
-
-  const diffMs = Date.now() - date.getTime();
-  const diffMin = Math.floor(diffMs / 60_000);
-
-  if (diffMin < 1) return 'À l’instant';
-  if (diffMin < 60) return `Il y a ${diffMin} min`;
-
-  const diffHours = Math.floor(diffMin / 60);
-  if (diffHours < 24) return `Il y a ${diffHours} h`;
-
-  try {
-    return new Intl.DateTimeFormat('fr-FR', {
-      day: 'numeric',
-      month: 'short',
-    }).format(date);
-  } catch {
-    return '';
-  }
-}
-
-export function formatFrenchWireTime(iso?: string | null): string {
-  if (!iso) return '';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '';
-  try {
-    return new Intl.DateTimeFormat('fr-FR', {
-      day: 'numeric',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-    }).format(date);
-  } catch {
-    return '';
-  }
+export async function getLiveFeed(
+  limit = 6,
+  opts: LiveFeedOptions = {}
+): Promise<LiveFeedItem[]> {
+  const page = await getLiveFeedPage(limit, opts);
+  return page.items;
 }

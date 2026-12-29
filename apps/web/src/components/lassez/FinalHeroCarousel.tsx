@@ -354,54 +354,56 @@ export function FinalHeroCarousel({
           )}
 
           {/* 2 Prochaines slides cliquables */}
-          <div className="space-y-2.5">
-            <div className="text-xs font-bold text-[#0B0B0D]">
-              À suivre dans la Une
-            </div>
+          {upcomingSlides.length > 0 && (
+            <div className="space-y-2.5">
+              <div className="text-xs font-bold text-[#0B0B0D]">
+                À suivre dans la Une
+              </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-3">
-              {upcomingSlides.map((preview) => (
-                <button
-                  key={preview.slideIdx}
-                  type="button"
-                  onClick={() => goTo(preview.slideIdx)}
-                  className="group relative w-full h-[106px] overflow-hidden bg-[#0B0B0D] text-left text-white cursor-pointer active:scale-[0.99] transition-[transform] duration-150 lassez-focus"
-                >
-                  <img
-                    src={preview.image}
-                    alt=""
-                    width={480}
-                    height={260}
-                    loading="lazy"
-                    onError={(e) => {
-                      const img = e.currentTarget;
-                      if (!img.dataset.fb) {
-                        img.dataset.fb = '1';
-                        img.src = DEFAULT_FALLBACK_IMAGE;
-                      }
-                    }}
-                    className="w-full h-full object-cover opacity-65 transition-[transform,opacity] duration-300 group-hover:scale-105 group-hover:opacity-85"
-                  />
-                  <div
-                    aria-hidden="true"
-                    className="absolute inset-0"
-                    style={{
-                      background:
-                        'linear-gradient(90deg, rgba(35,43,56,0.92) 0%, rgba(35,43,56,0.68) 70%, rgba(35,43,56,0.34) 100%)',
-                    }}
-                  />
-                  <div className="absolute inset-0 p-3.5 pl-6 flex flex-col justify-between">
-                    <div className="text-xs font-bold text-[#FF7B6B]">
-                      {preview.category}
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-3">
+                {upcomingSlides.map((preview) => (
+                  <button
+                    key={preview.slideIdx}
+                    type="button"
+                    onClick={() => goTo(preview.slideIdx)}
+                    className="group relative w-full h-[106px] overflow-hidden bg-[#0B0B0D] text-left text-white cursor-pointer active:scale-[0.99] transition-[transform] duration-150 lassez-focus"
+                  >
+                    <img
+                      src={preview.image}
+                      alt=""
+                      width={480}
+                      height={260}
+                      loading="lazy"
+                      onError={(e) => {
+                        const img = e.currentTarget;
+                        if (!img.dataset.fb) {
+                          img.dataset.fb = '1';
+                          img.src = DEFAULT_FALLBACK_IMAGE;
+                        }
+                      }}
+                      className="w-full h-full object-cover opacity-65 transition-[transform,opacity] duration-300 group-hover:scale-105 group-hover:opacity-85"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-0"
+                      style={{
+                        background:
+                          'linear-gradient(90deg, rgba(35,43,56,0.92) 0%, rgba(35,43,56,0.68) 70%, rgba(35,43,56,0.34) 100%)',
+                      }}
+                    />
+                    <div className="absolute inset-0 p-3.5 pl-6 flex flex-col justify-between">
+                      <div className="text-xs font-bold text-[#FF7B6B]">
+                        {preview.category}
+                      </div>
+                      <div className="font-display font-bold text-sm leading-tight text-white line-clamp-2">
+                        {preview.title}
+                      </div>
                     </div>
-                    <div className="font-display font-bold text-sm leading-tight text-white line-clamp-2">
-                      {preview.title}
-                    </div>
-                  </div>
-                </button>
-              ))}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
     </div>

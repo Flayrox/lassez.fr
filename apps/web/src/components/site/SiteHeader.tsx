@@ -310,19 +310,14 @@ export function SiteHeader({
                   type="button"
                   onClick={() => setSearchOpen(true)}
                   aria-label="Rechercher dans L'Assez"
-                  className="inline-flex items-center gap-1.5 min-h-[36px] px-2 text-xs sm:text-sm font-semibold text-[#0B0B0D] hover:text-[#C81700] active:scale-[0.97] transition-[color,transform] duration-150 cursor-pointer lassez-focus"
+                  className="inline-flex items-center gap-1.5 min-h-[36px] px-2 text-xs sm:text-sm font-semibold text-[#0B0B0D] hover:text-[#C81700] active:scale-[0.97] transition-[color,transform] duration-150 shrink-0 whitespace-nowrap cursor-pointer lassez-focus"
                 >
-                  <IconSearch size={17} stroke={2.1} aria-hidden="true" />
-                  <span
-                    aria-hidden={isScrolled}
-                    className={`hidden lg:inline-flex items-center gap-1.5 overflow-hidden transition-[max-width,opacity] duration-200 ease-out ${
-                      isScrolled
-                        ? 'max-w-0 opacity-0'
-                        : 'max-w-[140px] opacity-100'
-                    }`}
-                  >
-                    <span className="hidden xl:inline">Rechercher</span>
-                  </span>
+                  <IconSearch size={17} stroke={2.1} aria-hidden="true" className="shrink-0" />
+                  {!isScrolled && (
+                    <span className="hidden xl:inline whitespace-nowrap">
+                      Rechercher
+                    </span>
+                  )}
                 </button>
 
                 <button

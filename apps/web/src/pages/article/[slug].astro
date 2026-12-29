@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '@/layouts/BaseLayout.astro';
 import { SiteArticleIsland } from '@/components/site/SiteArticleIsland';
+import { getLiveFeed } from '@/lib/liveFeed';
 import { getPublicPostBySlug, getRelatedPosts } from '@/lib/qoe';
 import { getArticleUrl } from '@/lib/getArticleUrl';
 import { parseQoeHtmlWithNotes } from '@/lib/parseQoeNotes';
@@ -22,6 +23,7 @@ if (canonicalPath !== selfPath) {
 }
 
 const relatedPosts = await getRelatedPosts(post, 3);
+const recentLiveItems = relatedPosts.length === 0 ? await getLiveFeed(4) : [];
 const { html: sanitizedHtml, notes } = parseQoeHtmlWithNotes(post.content_html || '');
 const siteUrl = 'https://lassez.fr';
 const pageUrl = `${siteUrl}${selfPath}`;
@@ -94,6 +96,7 @@ const articleLd = {
     client:load
     post={post}
     relatedPosts={relatedPosts}
+    recentLiveItems={recentLiveItems}
     sanitizedHtml={sanitizedHtml}
     notes={notes}
   />

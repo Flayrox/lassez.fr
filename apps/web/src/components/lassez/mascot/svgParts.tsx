@@ -133,6 +133,7 @@ export function applySpringPoseToRefs(
     bodyX: number;
     bodyY: number;
     bodyRot: number;
+    bodySkew: number;
     squashX: number;
     squashY: number;
     hipL: number;
@@ -144,18 +145,19 @@ export function applySpringPoseToRefs(
     pupilScale: number;
     eyelidTop: number;
     eyelidBot: number;
+    eyelidTilt: number;
     propTilt: number;
     propShift: number;
     impactEnergy: number;
     speedLines: number;
     alertPulse: number;
   },
-  mode: WalkerMode
+  _mode: WalkerMode
 ): void {
   if (refs.bodyGroup) {
     refs.bodyGroup.setAttribute(
       'transform',
-      `translate(${pose.bodyX.toFixed(2)} ${pose.bodyY.toFixed(2)}) translate(${SQUASH_PIVOT_X} ${SQUASH_PIVOT_Y}) scale(${pose.squashX.toFixed(3)} ${pose.squashY.toFixed(3)}) translate(${-SQUASH_PIVOT_X} ${-SQUASH_PIVOT_Y}) rotate(${pose.bodyRot.toFixed(2)} ${BODY_PIVOT_X} ${BODY_PIVOT_Y})`
+      `translate(${pose.bodyX.toFixed(2)} ${pose.bodyY.toFixed(2)}) translate(${SQUASH_PIVOT_X} ${SQUASH_PIVOT_Y}) skewX(${pose.bodySkew.toFixed(2)}) scale(${pose.squashX.toFixed(3)} ${pose.squashY.toFixed(3)}) translate(${-SQUASH_PIVOT_X} ${-SQUASH_PIVOT_Y}) rotate(${pose.bodyRot.toFixed(2)} ${BODY_PIVOT_X} ${BODY_PIVOT_Y})`
     );
   }
 
@@ -195,10 +197,10 @@ export function applySpringPoseToRefs(
   // Eyelid shutter translations slice cleanly inside the clipped slanted eye polygon
   if (refs.upperLid) {
     const ty = Math.max(-2, Math.min(22, pose.eyelidTop * 19.5));
-    const tiltDeg = mode === 'squint' ? -2.2 : mode === 'push' ? 1.8 : 0;
+    const tiltDeg = Math.max(-15, Math.min(12, pose.eyelidTilt));
     refs.upperLid.setAttribute(
       'transform',
-      `translate(0 ${ty.toFixed(2)}) rotate(${tiltDeg} 64 34)`
+      `translate(0 ${ty.toFixed(2)}) rotate(${tiltDeg.toFixed(2)} 64 34)`
     );
   }
   if (refs.lowerLid) {

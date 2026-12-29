@@ -71,7 +71,7 @@ export function FinalHeroCarousel({
   );
 
   useEffect(() => {
-    if (paused || prefersReduced) return;
+    if (totalSlides <= 1 || paused || prefersReduced) return;
     const t = setInterval(() => {
       setProgress((prev) => {
         if (prev >= 100) {
@@ -82,7 +82,7 @@ export function FinalHeroCarousel({
       });
     }, 75);
     return () => clearInterval(t);
-  }, [paused, prefersReduced, idx, goTo]);
+  }, [totalSlides, paused, prefersReduced, idx, goTo]);
 
   const activeArticle = articles[idx] ?? articles[0] ?? null;
 
@@ -120,99 +120,113 @@ export function FinalHeroCarousel({
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         {/* SLIDE ACTIVE (8/12) : IMAGE DÉGAGÉE + TITRE QUI CHEVAUCHE JUSTE LE BORD BAS */}
         <div className="xl:col-span-8 space-y-4">
-          <div
-            className="relative w-full aspect-[16/10] min-h-[260px] sm:min-h-[340px] lg:h-[365px] overflow-hidden bg-[#0B0B0D] text-[#FAF9F6]"
-            style={{
-              clipPath:
-                'polygon(0 0, calc(100% - 26px) 0, 100% 26px, 100% 100%, 0 100%)',
-            }}
-          >
-            {activeArticle && (
-              <>
-                <img
-                  key={activeArticle.id}
-                  src={activeArticle.image}
-                  alt={activeArticle.title}
-                  width={1200}
-                  height={750}
-                  fetchPriority="high"
-                  onError={(e) => {
-                    const img = e.currentTarget;
-                    if (!img.dataset.fb) {
-                      img.dataset.fb = '1';
-                      img.src = DEFAULT_FALLBACK_IMAGE;
-                    }
-                  }}
-                  className={`w-full h-full object-cover object-center ${
-                    prefersReduced ? '' : 'hero-ken-burns'
-                  }`}
-                />
-                {/* Voile léger uniquement sur le bas pour préserver la photo */}
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0"
-                  style={{
-                    background:
-                      'linear-gradient(180deg, rgba(28,35,48,0) 0%, rgba(28,35,48,0.06) 55%, rgba(28,35,48,0.42) 100%)',
-                  }}
-                />
-                <div className="absolute top-3.5 left-3.5 z-20 bg-[#0B0B0D]/90 text-[#FAF9F6] px-2.5 py-1 text-xs font-semibold">
-                  {activeArticle.category}
-                </div>
-              </>
-            )}
-
-            {/* Contrôles carrousel haut-droit en ardoise */}
-            <div className="absolute top-3.5 right-7 z-20 flex items-center gap-1 bg-[#0B0B0D]/90 border border-white/15 px-1 py-0.5">
-              <button
-                type="button"
-                onClick={() => goTo(idx - 1)}
-                aria-label="Sujet précédent"
-                className="w-10 h-10 sm:w-8 sm:h-8 inline-flex items-center justify-center text-white/90 hover:text-white hover:bg-[#FF1E00] active:scale-95 transition-[background-color,color,transform] duration-150 cursor-pointer lassez-focus-dark"
-              >
-                <IconChevronLeft size={16} aria-hidden="true" />
-              </button>
-              <span className="px-1.5 text-xs font-semibold tabular-nums text-white">
-                0{idx + 1} / 0{totalSlides}
-              </span>
-              <button
-                type="button"
-                onClick={() => goTo(idx + 1)}
-                aria-label="Sujet suivant"
-                className="w-10 h-10 sm:w-8 sm:h-8 inline-flex items-center justify-center text-white/90 hover:text-white hover:bg-[#FF1E00] active:scale-95 transition-[background-color,color,transform] duration-150 cursor-pointer lassez-focus-dark"
-              >
-                <IconChevronRight size={15} aria-hidden="true" />
-              </button>
-            </div>
-
-            {/* Barre de progression 2px */}
-            <div
-              aria-hidden="true"
-              className="absolute bottom-0 inset-x-0 h-[2px] bg-white/20 z-30"
-            >
-              <div
-                className="h-full bg-[#FF1E00] transition-[width] duration-75 ease-linear"
-                style={{ width: `${progress}%` }}
-              />
-            </div>
-          </div>
-
-          {/* TITRE QUI CHEVAUCHE UNIQUEMENT LE BORD BAS DE LA PHOTO + CHAPÔ & CTA SUR PAPIER */}
-          {activeArticle && (
-            <div className="space-y-4">
-              <div className="-mt-9 sm:-mt-11 relative z-20 pr-4 sm:pr-8">
-                <h1 className="font-display font-black text-2xl sm:text-4xl lg:text-[2.45rem] leading-[1.08] tracking-[-0.03em]">
-                  <span
-                    className="box-decoration-clone bg-[#FAF9F6] text-[#0B0B0D] px-3 py-1"
-                    style={{
-                      boxDecorationBreak: 'clone',
-                      WebkitBoxDecorationBreak: 'clone',
-                    }}
+          {activeArticle ? (
+            <div className="relative space-y-4">
+              {totalSlides > 1 && (
+                /* Contrôles carrousel haut-droit en ardoise (hors lien principal) */
+                <div className="absolute top-3.5 right-7 z-30 flex items-center gap-1 bg-[#0B0B0D]/90 border border-white/15 px-1 py-0.5">
+                  <button
+                    type="button"
+                    onClick={() => goTo(idx - 1)}
+                    aria-label="Sujet précédent"
+                    className="w-10 h-10 sm:w-8 sm:h-8 inline-flex items-center justify-center text-white/90 hover:text-white hover:bg-[#FF1E00] active:scale-95 transition-[background-color,color,transform] duration-150 cursor-pointer lassez-focus-dark"
                   >
-                    {activeArticle.title}
+                    <IconChevronLeft size={16} aria-hidden="true" />
+                  </button>
+                  <span className="px-1.5 text-xs font-semibold tabular-nums text-white">
+                    0{idx + 1} / 0{totalSlides}
                   </span>
-                </h1>
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => goTo(idx + 1)}
+                    aria-label="Sujet suivant"
+                    className="w-10 h-10 sm:w-8 sm:h-8 inline-flex items-center justify-center text-white/90 hover:text-white hover:bg-[#FF1E00] active:scale-95 transition-[background-color,color,transform] duration-150 cursor-pointer lassez-focus-dark"
+                  >
+                    <IconChevronRight size={15} aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+
+              <a
+                href={activeArticle.href}
+                className="group/hero block lassez-focus space-y-0"
+              >
+                <div
+                  className="relative w-full aspect-[16/10] min-h-[260px] sm:min-h-[340px] lg:h-[365px] overflow-hidden bg-[#0B0B0D] text-[#FAF9F6]"
+                  style={{
+                    clipPath:
+                      'polygon(0 0, calc(100% - 26px) 0, 100% 26px, 100% 100%, 0 100%)',
+                  }}
+                >
+                  <img
+                    key={activeArticle.id}
+                    src={activeArticle.image}
+                    alt={activeArticle.title}
+                    width={1200}
+                    height={750}
+                    fetchPriority="high"
+                    onError={(e) => {
+                      const img = e.currentTarget;
+                      if (!img.dataset.fb) {
+                        img.dataset.fb = '1';
+                        img.src = DEFAULT_FALLBACK_IMAGE;
+                      }
+                    }}
+                    className="w-full h-full object-cover object-center"
+                  />
+                  {/* Voile léger uniquement sur le bas pour préserver la photo */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0"
+                    style={{
+                      background:
+                        'linear-gradient(180deg, rgba(28,35,48,0) 0%, rgba(28,35,48,0.06) 55%, rgba(28,35,48,0.42) 100%)',
+                    }}
+                  />
+
+                  {totalSlides > 1 && (
+                    /* Barre de progression 2px uniquement quand plusieurs slides */
+                    <div
+                      aria-hidden="true"
+                      className="absolute bottom-0 inset-x-0 h-[2px] bg-white/20 z-30"
+                    >
+                      <div
+                        className="h-full bg-[#FF1E00] transition-[width] duration-75 ease-linear"
+                        style={{ width: `${progress}%` }}
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {/* TITRE QUI CHEVAUCHE LE BORD BAS DE LA PHOTO (2 couches pour 0 jambage coupé) */}
+                <div className="-mt-[0.95em] relative z-20 pr-4 sm:pr-8 font-display font-black text-2xl sm:text-4xl lg:text-[2.45rem] leading-[1.14] tracking-[-0.03em]">
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none select-none absolute inset-0"
+                  >
+                    <span
+                      className="box-decoration-clone bg-[#FAF9F6] text-transparent px-3 py-0.5"
+                      style={{
+                        boxDecorationBreak: 'clone',
+                        WebkitBoxDecorationBreak: 'clone',
+                      }}
+                    >
+                      {activeArticle.title}
+                    </span>
+                  </div>
+                  <h1 className="relative z-10 text-[#0B0B0D]">
+                    <span
+                      className="box-decoration-clone bg-transparent px-3 py-0.5"
+                      style={{
+                        boxDecorationBreak: 'clone',
+                        WebkitBoxDecorationBreak: 'clone',
+                      }}
+                    >
+                      {activeArticle.title}
+                    </span>
+                  </h1>
+                </div>
+              </a>
 
               <p className="text-base leading-relaxed text-[#45454B]">
                 {activeArticle.excerpt}
@@ -220,7 +234,8 @@ export function FinalHeroCarousel({
 
               <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
                 <span className="text-xs font-semibold text-[#0B0B0D]">
-                  Par {activeArticle.author} · {activeArticle.date}
+                  <span className="text-[#C81700]">{activeArticle.category}</span>
+                  {' · '}Par {activeArticle.author} · {activeArticle.date}
                 </span>
                 <CesureButton
                   label="Lire l’enquête"
@@ -243,7 +258,7 @@ export function FinalHeroCarousel({
                 ))}
               </div>
             </div>
-          )}
+          ) : null}
         </div>
 
         {/* FLANC DROIT (4/12) : SOUTENIR ARDOISE BLEUE AU-DESSUS + 2 PROCHAINES SLIDES DESSOUS */}
@@ -280,6 +295,8 @@ export function FinalHeroCarousel({
                         : 'idle'
                   }
                   trackPointer={!supportHovered && !supportCelebrated}
+                  interactive
+                  scrollReactive
                 />
               </div>
 

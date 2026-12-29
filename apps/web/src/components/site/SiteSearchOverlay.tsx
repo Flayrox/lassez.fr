@@ -242,8 +242,19 @@ export function SiteSearchOverlay({
                     )}`;
                   }
                 }}
-                className="flex items-center gap-3 bg-[#EDEBE4] px-4 py-3 border-l-2 border-[#FF1E00] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#FF1E00]"
+                className="relative flex items-center gap-3 bg-[#EDEBE4] px-4 py-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#FF1E00]"
               >
+                <motion.span
+                  aria-hidden="true"
+                  initial={prefersReduced ? { scaleY: 1 } : { scaleY: 0 }}
+                  animate={{ scaleY: 1 }}
+                  transition={
+                    prefersReduced
+                      ? { duration: 0 }
+                      : { duration: 0.2, delay: 0.06, ease: [0.22, 1, 0.36, 1] }
+                  }
+                  className="pointer-events-none absolute left-0 inset-y-0 w-[2.5px] bg-[#FF1E00] origin-top"
+                />
                 <IconSearch size={20} className="text-[#C81700] shrink-0" aria-hidden="true" />
                 <input
                   ref={inputRef}

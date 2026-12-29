@@ -5,7 +5,10 @@ import {
   IconSearch,
   IconX,
 } from '@tabler/icons-react';
-import { LassezMastheadEngine } from '@/components/lassez/LassezMastheadEngine';
+import {
+  LassezMastheadEngine,
+  STEM_OPEN_PX,
+} from '@/components/lassez/LassezMastheadEngine';
 import { LassezStandaloneLogo } from '@/components/lassez/LassezRibbonLogo';
 import type { Category, HeaderNavItem, LatestActuItem } from '@/lib/types';
 import { filterPublicCategories, formatCategoryLabel } from '@/lib/site-helpers';
@@ -48,14 +51,30 @@ export function SiteHeader({
 
   const [dateShort, setDateShort] = useState('');
   const [currentPath, setCurrentPath] = useState(pathname);
-  const [isPinned, setIsPinned] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [actuIdx, setActuIdx] = useState(0);
+  const [ribbonPaused, setRibbonPaused] = useState(false);
+  const [logoHovered, setLogoHovered] = useState(false);
+  const [logoPressed, setLogoPressed] = useState(false);
 
-  const actus = latestActus.length > 0 ? latestActus : DEFAULT_ACTUS;
-  const activeActu = actus[0];
+  const actus = (latestActus.length > 0 ? latestActus : DEFAULT_ACTUS).slice(0, 3);
+  const safeActuIdx = actuIdx % Math.max(1, actus.length);
+  const activeActu = actus[safeActuIdx];
+
+  useEffect(() => {
+    setActuIdx(0);
+  }, [latestActus]);
+
+  useEffect(() => {
+    if (actus.length <= 1 || ribbonPaused || prefersReduced) return;
+    const timer = window.setInterval(() => {
+      setActuIdx((prev) => (prev + 1) % actus.length);
+    }, 7000);
+    return () => window.clearInterval(timer);
+  }, [actus.length, ribbonPaused, prefersReduced]);
 
   const navEntries = useMemo<NavEntry[]>(() => {
     const custom = headerNav.filter((item) => item.enabled && item.label && item.href);
@@ -118,12 +137,12 @@ export function SiteHeader({
       setIsMobile(window.innerWidth < 768);
     };
     const syncScroll = () => {
-      const ribbonH = ribbonRef.current?.offsetHeight ?? 44;
-      const y = window.scrollY;
-      setIsPinned(y >= ribbonH);
+      const ribbonBottom = ribbonRef.current
+        ? ribbonRef.current.getBoundingClientRect().bottom
+        : 44 - window.scrollY;
       setIsScrolled((prev) => {
-        if (!prev && y > ribbonH + 56) return true;
-        if (prev && y < ribbonH + 24) return false;
+        if (!prev && ribbonBottom <= -STEM_OPEN_PX) return true;
+        if (prev && ribbonBottom > -STEM_OPEN_PX + 12) return false;
         return prev;
       });
     };
@@ -182,8 +201,19 @@ export function SiteHeader({
         Aller au contenu
       </a>
 
-      {/* RUBAN "DERNIÈRES ACTUS" — biseau oblique signature aligné sur le fût du `l` */}
-      <div ref={ribbonRef} className="relative z-30 w-full bg-transparent">
+      {/* RUBAN "DERNIÈRES ACTUS" — télex mécanique branché sur /en-continu */}
+      <div
+        ref={ribbonRef}
+        onMouseEnter={() => setRibbonPaused(true)}
+        onMouseLeave={() => setRibbonPaused(false)}
+        onFocus={() => setRibbonPaused(true)}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+            setRibbonPaused(false);
+          }
+        }}
+        className="relative z-30 w-full bg-transparent"
+      >
         <div
           className="ml-5 sm:ml-[calc(max(0px,(100vw-1400px)/2)+32px)] bg-[#0B0B0D] text-[#FAF9F6]"
           style={{
@@ -197,14 +227,49 @@ export function SiteHeader({
                 <span className="hidden sm:inline">Dernières actus</span>
               </span>
 
-              <a
-                href={activeActu.href}
-                className="min-w-0 flex-1 overflow-hidden hover:text-[#FF7B6B] transition-[color] duration-150"
-              >
-                <span className="block truncate text-[12px] sm:text-[13px] font-medium text-white/95 leading-tight">
-                  {activeActu.title}
-                </span>
-              </a>
+              <div className="relative min-w-0 flex-1 overflow-hidden">
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.a
+                    key={`${safeActuIdx}-${activeActu.href}`}
+                    href={activeActu.href}
+                    initial={prefersReduced ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={prefersReduced ? { opacity: 0, y: 0 } : { opacity: 0, y: -10 }}
+                    transition={
+                      prefersReduced
+                        ? { duration: 0 }
+                        : { duration: 0.18, ease: [0.22, 1, 0.36, 1] }
+                    }
+                    className="flex items-center gap-2 min-w-0 hover:text-[#FF7B6B] transition-[color] duration-150 lassez-focus-dark"
+                  >
+                    {activeActu.category?.trim().toLowerCase() === 'alerte' && (
+                      <span
+                        aria-hidden="true"
+                        className="w-1.5 h-1.5 bg-[#FF1E00] shrink-0"
+                      />
+                    )}
+                    {activeActu.time && (
+                      <span className="text-[11px] font-bold tabular-nums text-[#FF7B6B] shrink-0">
+                        {activeActu.time}
+                      </span>
+                    )}
+                    <span className="block truncate text-[12px] sm:text-[13px] font-medium text-white/95 leading-tight">
+                      {activeActu.title}
+                    </span>
+                  </motion.a>
+                </AnimatePresence>
+              </div>
+
+              {actus.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setActuIdx((prev) => (prev + 1) % actus.length)}
+                  aria-label="Dépêche suivante"
+                  className="text-[11px] font-bold tabular-nums text-white/65 hover:text-[#FAF9F6] border border-white/15 hover:border-[#FF1E00] px-1.5 py-0.5 leading-none shrink-0 cursor-pointer transition-[color,border-color] duration-150 lassez-focus-dark"
+                >
+                  {safeActuIdx + 1}/{actus.length}
+                </button>
+              )}
             </div>
 
             <div className="hidden lg:flex items-center gap-5 text-xs text-white/80 shrink-0 tabular-nums">
@@ -220,17 +285,19 @@ export function SiteHeader({
         </div>
       </div>
 
-      {/* SLOT RÉSERVÉ À HAUTEUR CONSTANTE (52px mobile / 74px desktop) POUR CLS = 0 */}
-      <div className="relative h-[52px] md:h-[74px]">
-        <header
-          className={`${
-            isPinned ? 'fixed top-0 inset-x-0 z-40' : 'relative z-40'
-          } pointer-events-none bg-transparent`}
-        >
+      {/* SLOT STICKY NATIF (compositor 120fps, zéro lag JS au scroll rapide) */}
+      <div
+        className="sticky z-40 h-[52px] md:h-[74px] w-full pointer-events-none"
+        style={{ top: `${-STEM_OPEN_PX}px` }}
+      >
+        <header className="relative z-40 pointer-events-none bg-transparent">
           <LassezMastheadEngine
             isScrolled={isScrolled}
             isMobile={isMobile}
             prefersReduced={prefersReduced}
+            currentPath={currentPath}
+            logoHovered={logoHovered}
+            logoPressed={logoPressed}
             alcoveRef={alcoveRef}
             signetPhysicsRef={signetPhysicsRef}
             navRowRef={navRowRef}
@@ -250,6 +317,14 @@ export function SiteHeader({
               ref={logoHitRef}
               href="/"
               aria-label="L'Assez, retour à la Une"
+              onMouseEnter={() => setLogoHovered(true)}
+              onMouseLeave={() => {
+                setLogoHovered(false);
+                setLogoPressed(false);
+              }}
+              onPointerDown={() => setLogoPressed(true)}
+              onPointerUp={() => setLogoPressed(false)}
+              onPointerCancel={() => setLogoPressed(false)}
               className="pointer-events-auto absolute top-0 z-20 block lassez-focus"
             />
 
@@ -260,11 +335,9 @@ export function SiteHeader({
               <nav
                 ref={navLinksRef}
                 aria-label="Rubriques de L'Assez"
-                className={`snap-settle hidden lg:flex flex-1 items-stretch justify-start min-w-0 h-full ${
-                  isScrolled ? 'gap-3 xl:gap-6' : 'gap-4 xl:gap-7'
-                }`}
+                className="snap-settle hidden lg:flex flex-1 items-stretch justify-start min-w-0 h-full gap-0.5 xl:gap-1"
               >
-                {navEntries.map((entry) => {
+                {navEntries.map((entry, idx) => {
                   const active = isNavActive(entry);
                   return (
                     <a
@@ -272,34 +345,50 @@ export function SiteHeader({
                       href={entry.href}
                       onClick={() => setMobileMenuOpen(false)}
                       aria-current={active ? 'page' : undefined}
-                      className={`group relative h-full inline-flex items-center px-0.5 font-semibold tracking-[-0.01em] snap-settle-type cursor-pointer whitespace-nowrap lassez-focus ${
-                        isScrolled
-                          ? 'text-[12.5px] xl:text-[13px]'
-                          : 'text-[13px] xl:text-[14px]'
-                      } ${
-                        active
-                          ? 'text-[#C81700]'
-                          : 'text-[#0B0B0D] hover:text-[#C81700]'
+                      className={`group relative h-full -mb-[1px] pb-[1px] inline-flex items-center px-3 xl:px-4 font-display font-extrabold text-[14px] xl:text-[15px] tracking-[-0.015em] cursor-pointer whitespace-nowrap lassez-focus ${
+                        active ? 'text-[#FAF9F6]' : 'text-[#0B0B0D] hover:text-[#FAF9F6]'
                       }`}
                     >
-                      <span>{entry.label}</span>
+                      {!active && idx > 0 && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute left-0 top-1/2 -translate-y-1/2 w-[1px] h-3.5 bg-[#0B0B0D]/12 group-hover:opacity-0 transition-opacity duration-150"
+                        />
+                      )}
                       {active ? (
                         <motion.span
-                          layoutId="astro-zrail-indicator"
+                          layoutId="lassez-active-rail-tab"
                           transition={
                             prefersReduced
                               ? { duration: 0 }
-                              : { type: 'spring', stiffness: 480, damping: 38 }
+                              : { type: 'spring', stiffness: 520, damping: 40 }
                           }
                           aria-hidden="true"
-                          className="absolute inset-x-0 bottom-0 h-[3px] bg-[#FF1E00]"
+                          className="pointer-events-none absolute inset-0 bg-[#FF1E00]"
+                          style={{
+                            clipPath: 'polygon(6px 0, 100% 0, 100% 100%, 0 100%)',
+                          }}
                         />
                       ) : (
                         <span
                           aria-hidden="true"
-                          className="absolute inset-x-0 bottom-0 h-[3px] bg-[#FF1E00]/40 scale-x-0 group-hover:scale-x-100 origin-left transition-[transform] duration-200"
-                        />
+                          className="pointer-events-none absolute inset-0 overflow-hidden"
+                        >
+                          <span
+                            className={`absolute inset-0 bg-[#0B0B0D] ${
+                              prefersReduced
+                                ? 'opacity-0 group-hover:opacity-100 transition-opacity duration-150'
+                                : 'translate-y-full group-hover:translate-y-0 transition-[transform] duration-220 ease-[cubic-bezier(0.22,1,0.36,1)]'
+                            }`}
+                            style={{
+                              clipPath: 'polygon(6px 0, 100% 0, 100% 100%, 0 100%)',
+                            }}
+                          />
+                        </span>
                       )}
+                      <span className="relative z-10 transition-[color] duration-150">
+                        {entry.label}
+                      </span>
                     </a>
                   );
                 })}
@@ -310,14 +399,19 @@ export function SiteHeader({
                   type="button"
                   onClick={() => setSearchOpen(true)}
                   aria-label="Rechercher dans L'Assez"
-                  className="inline-flex items-center gap-1.5 min-h-[36px] px-2 text-xs sm:text-sm font-semibold text-[#0B0B0D] hover:text-[#C81700] active:scale-[0.97] transition-[color,transform] duration-150 shrink-0 whitespace-nowrap cursor-pointer lassez-focus"
+                  className="group inline-flex items-center gap-1.5 min-h-[36px] px-2 text-xs sm:text-sm font-semibold text-[#0B0B0D] hover:text-[#C81700] active:scale-[0.97] transition-[color,transform] duration-150 shrink-0 whitespace-nowrap cursor-pointer lassez-focus"
                 >
-                  <IconSearch size={17} stroke={2.1} aria-hidden="true" className="shrink-0" />
-                  {!isScrolled && (
-                    <span className="hidden xl:inline whitespace-nowrap">
-                      Rechercher
-                    </span>
-                  )}
+                  <IconSearch
+                    size={17}
+                    stroke={2.1}
+                    aria-hidden="true"
+                    className={`shrink-0 transition-[transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      prefersReduced ? '' : 'group-hover:-rotate-12'
+                    }`}
+                  />
+                  <span className="hidden xl:inline whitespace-nowrap">
+                    Rechercher
+                  </span>
                 </button>
 
                 <button

@@ -1,9 +1,25 @@
 import React, { useState } from 'react';
 import { IconCheck, IconLoader2 } from '@tabler/icons-react';
-import { LassezStandaloneLogo } from '@/components/lassez/LassezRibbonLogo';
+import {
+  APOSTROPHE_PATH,
+  buildUnifiedRibbonPath,
+  LOGO_VIEW_H,
+  LOGO_VIEW_W,
+} from '@/components/lassez/mastheadGeometry';
 import { LassezApostropheWalker } from '@/components/lassez/LassezSigneEnMarche';
 import type { Category, SocialLink } from '@/lib/types';
 import { filterPublicCategories, formatCategoryLabel } from '@/lib/site-helpers';
+
+const FOOTER_WORDMARK_PATH = buildUnifiedRibbonPath(0, 1583);
+
+const COLOPHON_LINKS = [
+  { label: 'Charte éditoriale', href: '/charte-editoriale' },
+  { label: 'Corrections', href: '/politique-corrections' },
+  { label: 'Vérification', href: '/methodologie-verification' },
+  { label: 'Financement', href: '/financement-independance' },
+  { label: 'Mentions légales', href: '/mentions-legales' },
+  { label: 'Plan du site', href: '/plan-du-site' },
+] as const;
 
 export function SiteFooter({
   categories = [],
@@ -16,18 +32,28 @@ export function SiteFooter({
 }) {
   const [email, setEmail] = useState('');
   const [website, setWebsite] = useState('');
+  const [emailFocused, setEmailFocused] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [confirmMsg, setConfirmMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const mascotMode = confirmMsg
+    ? 'kick'
+    : submitting
+      ? 'sprint'
+      : emailFocused
+        ? 'squint'
+        : 'idle';
+
   const rubricLinks = [
     { label: 'À la une', href: '/' },
     ...filterPublicCategories(categories)
-      .slice(0, 5)
+      .slice(0, 4)
       .map((c) => ({
         label: formatCategoryLabel(c.slug, c.name),
         href: `/${c.slug}`,
       })),
+    { label: 'En continu', href: '/en-continu' },
     { label: 'Podcasts', href: '/podcasts' },
   ];
 
@@ -67,18 +93,11 @@ export function SiteFooter({
 
   return (
     <footer className="bg-[#0B0B0D] text-[#FAF9F6] border-t-2 border-[#FF1E00]">
-      <div className="max-w-[1400px] mx-auto px-5 sm:px-8 py-14 space-y-12">
+      <div className="max-w-[1400px] mx-auto px-5 sm:px-8 pt-14 pb-10 space-y-10">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10 lg:gap-8 items-start">
-          <div className="lg:col-span-4 space-y-5">
-            <a href="/" className="inline-flex items-center select-none">
-              <LassezStandaloneLogo
-                height={28}
-                inkColor="#FAF9F6"
-                accentColor="#FF1E00"
-              />
-            </a>
-            <p className="text-sm leading-relaxed text-white/75 max-w-xs">
-              Journal indépendant. Enquêtes, reportages et actualité.
+          <div className="lg:col-span-4 space-y-4">
+            <p className="text-sm leading-relaxed text-white/80 max-w-xs">
+              Journal indépendant. Enquêtes, reportages et actualité sans actionnaires ni publicité.
             </p>
             {socials.length > 0 && (
               <ul className="flex flex-wrap gap-2" aria-label="Réseaux sociaux">
@@ -96,129 +115,82 @@ export function SiteFooter({
                 ))}
               </ul>
             )}
-            <div className="pt-1">
-              <LassezApostropheWalker
-                size={54}
-                onDark
-                mode="idle"
-                trackPointer
-                interactive
-              />
+            <div>
+              <a
+                href="/soutenir"
+                className="inline-block text-xs font-bold text-[#FF7B6B] hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150 lassez-focus-dark"
+              >
+                Soutenir L’Assez
+              </a>
             </div>
           </div>
 
-          <div className="lg:col-span-2 space-y-4">
-            <h3 className="font-display text-sm font-bold text-[#FF7B6B]">
-              Rubriques
-            </h3>
-            <ul className="space-y-2.5 text-sm">
-              {rubricLinks.map((rubric) => (
-                <li key={rubric.href}>
+          <div className="lg:col-span-4 grid grid-cols-2 gap-6">
+            <div className="space-y-3.5">
+              <h3 className="font-display text-sm font-bold text-[#FF7B6B]">
+                Rubriques
+              </h3>
+              <ul className="space-y-2 text-sm">
+                {rubricLinks.map((rubric) => (
+                  <li key={rubric.href}>
+                    <a
+                      href={rubric.href}
+                      className="text-white/80 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
+                    >
+                      {rubric.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="space-y-3.5">
+              <h3 className="font-display text-sm font-bold text-[#FF7B6B]">
+                Le journal
+              </h3>
+              <ul className="space-y-2 text-sm">
+                <li>
                   <a
-                    href={rubric.href}
+                    href="/enquetes"
                     className="text-white/80 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
                   >
-                    {rubric.label}
+                    Toutes les enquêtes
                   </a>
                 </li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="lg:col-span-2 space-y-4">
-            <h3 className="font-display text-sm font-bold text-[#FF7B6B]">
-              Le média
-            </h3>
-            <ul className="space-y-2.5 text-sm">
-              <li>
-                <a
-                  href="/enquetes"
-                  className="text-white/80 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
-                >
-                  Toutes les enquêtes
-                </a>
-              </li>
-              <li>
-                <a
-                  href="/comprendre"
-                  className="text-white/80 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
-                >
-                  Comprendre
-                </a>
-              </li>
-              <li>
-                <a
-                  href="/soutenir"
-                  className="text-white/80 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
-                >
-                  Soutenir L’Assez
-                </a>
-              </li>
-              <li>
-                <a
-                  href="/a-propos"
-                  className="text-white/80 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
-                >
-                  À propos
-                </a>
-              </li>
-              <li>
-                <a
-                  href="/charte-editoriale"
-                  className="text-white/80 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
-                >
-                  Charte éditoriale
-                </a>
-              </li>
-              <li>
-                <a
-                  href="/politique-corrections"
-                  className="text-white/80 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
-                >
-                  Corrections
-                </a>
-              </li>
-              <li>
-                <a
-                  href="/methodologie-verification"
-                  className="text-white/80 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
-                >
-                  Vérification
-                </a>
-              </li>
-              <li>
-                <a
-                  href="/financement-independance"
-                  className="text-white/80 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
-                >
-                  Financement
-                </a>
-              </li>
-              <li>
-                <a
-                  href="/mentions-legales"
-                  className="text-white/80 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
-                >
-                  Mentions légales
-                </a>
-              </li>
-              <li>
-                <a
-                  href="/plan-du-site"
-                  className="text-white/80 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
-                >
-                  Plan du site
-                </a>
-              </li>
-              <li>
-                <a
-                  href="/rss.xml"
-                  className="text-white/80 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
-                >
-                  Flux RSS
-                </a>
-              </li>
-            </ul>
+                <li>
+                  <a
+                    href="/comprendre"
+                    className="text-white/80 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
+                  >
+                    Comprendre
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="/soutenir"
+                    className="text-white/80 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
+                  >
+                    Soutenir L’Assez
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="/a-propos"
+                    className="text-white/80 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
+                  >
+                    À propos
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="/rss.xml"
+                    className="text-white/80 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
+                  >
+                    Flux RSS
+                  </a>
+                </li>
+              </ul>
+            </div>
           </div>
 
           <div className="lg:col-span-4 space-y-4">
@@ -283,6 +255,8 @@ export function SiteFooter({
                           setEmail(e.target.value);
                           if (errorMsg) setErrorMsg(null);
                         }}
+                        onFocus={() => setEmailFocused(true)}
+                        onBlur={() => setEmailFocused(false)}
                         placeholder="vous@exemple.fr"
                         className="lassez-input lassez-input-dark flex-1 min-w-0"
                       />
@@ -311,12 +285,63 @@ export function SiteFooter({
           </div>
         </div>
 
-        <div className="pt-6 border-t border-white/15 flex flex-wrap items-center justify-between gap-3 text-xs text-white/60">
-          <span>© 2026 L’Assez · Média indépendant</span>
-          <span className="font-display font-bold text-[#FAF9F6]/90">
-            L’avenir est antifasciste.
-          </span>
-          <span>Paris</span>
+        {/* Bandeau mot-marque monumental gravé ton-sur-ton */}
+        <div className="relative border-t border-white/10 pt-8 pb-2 overflow-hidden">
+          <svg
+            viewBox={`0 0 ${LOGO_VIEW_W} ${LOGO_VIEW_H}`}
+            aria-hidden="true"
+            className="w-full h-auto block select-none pointer-events-none"
+          >
+            <path
+              d={FOOTER_WORDMARK_PATH}
+              fill="#15151A"
+              stroke="rgba(255,255,255,0.045)"
+              strokeWidth="2.5"
+              fillRule="evenodd"
+            />
+            <path d={APOSTROPHE_PATH} fill="#FF1E00" fillRule="evenodd" />
+          </svg>
+          <div className="hidden sm:block absolute bottom-1 right-6 z-10">
+            <LassezApostropheWalker
+              size={58}
+              onDark
+              mode={mascotMode}
+              trackPointer
+              interactive
+              scrollReactive
+            />
+          </div>
+        </div>
+
+        {/* Ours horizontal d'imprimeur */}
+        <div className="pt-5 border-t border-white/15 space-y-3 text-xs">
+          <nav
+            aria-label="Mentions et transparence"
+            className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-white/65"
+          >
+            {COLOPHON_LINKS.map((link, idx) => (
+              <React.Fragment key={link.href}>
+                {idx > 0 && (
+                  <span aria-hidden="true" className="text-white/25">
+                    ·
+                  </span>
+                )}
+                <a
+                  href={link.href}
+                  className="hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
+                >
+                  {link.label}
+                </a>
+              </React.Fragment>
+            ))}
+          </nav>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 text-white/60">
+            <span>© 2026 L’Assez · Média indépendant · Paris</span>
+            <span className="font-display font-bold text-[#FAF9F6]/90">
+              L’avenir est antifasciste.
+            </span>
+          </div>
         </div>
       </div>
     </footer>

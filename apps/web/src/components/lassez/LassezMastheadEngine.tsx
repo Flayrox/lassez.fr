@@ -11,11 +11,11 @@ import {
 } from './mastheadGeometry';
 
 const DESKTOP_OPEN_H = 64;
-const DESKTOP_SNAP_H = 46;
+const DESKTOP_SNAP_H = DESKTOP_OPEN_H;
 const MOBILE_OPEN_H = 42;
-const MOBILE_SNAP_H = 38;
-const STEM_OPEN_PX = 10;
-const STEM_SNAP_PX = 4;
+const MOBILE_SNAP_H = MOBILE_OPEN_H;
+export const STEM_OPEN_PX = 10;
+const STEM_SNAP_PX = STEM_OPEN_PX;
 
 // Grain papier presse pré-cuit (64×64 monochrome) : zéro re-rastérisation <feTurbulence> par frame
 const STATIC_NEWSPRINT_GRAIN_URI =
@@ -33,6 +33,9 @@ export interface MastheadEngineProps {
   isScrolled: boolean;
   isMobile: boolean;
   prefersReduced: boolean | null;
+  currentPath?: string;
+  logoHovered?: boolean;
+  logoPressed?: boolean;
   alcoveRef: React.RefObject<HTMLDivElement | null>;
   signetPhysicsRef: React.RefObject<HTMLDivElement | null>;
   navRowRef: React.RefObject<HTMLDivElement | null>;
@@ -40,6 +43,8 @@ export interface MastheadEngineProps {
   logoHitRef: React.RefObject<HTMLAnchorElement | null>;
   zRailDropRef?: React.RefObject<HTMLDivElement | null>;
 }
+
+const RAIL_START_X = 1580;
 
 /**
  * L'Assez Single-Path Masthead Engine (100 % GPU / Zéro Layout Thrash) :
@@ -52,6 +57,9 @@ export function LassezMastheadEngine({
   isScrolled,
   isMobile,
   prefersReduced,
+  currentPath = '/',
+  logoHovered = false,
+  logoPressed = false,
   alcoveRef,
   signetPhysicsRef,
   navRowRef,
@@ -68,6 +76,7 @@ export function LassezMastheadEngine({
   const svgShadowWrapRef = useRef<HTMLDivElement | null>(null);
   const logoGroupRef = useRef<SVGGElement | null>(null);
   const ribbonPathRef = useRef<SVGPathElement | null>(null);
+  const progressPathRef = useRef<SVGPathElement | null>(null);
   const haloPathRef = useRef<SVGPathElement | null>(null);
 
   // Valeurs initiales SSR figées une seule fois (React ne ré-écrase jamais les refs lors des re-renders)
@@ -100,6 +109,7 @@ export function LassezMastheadEngine({
     lastScrollY: 0,
     viewportW: 1440,
     logoLeftPx: 52,
+    rightUnits: 4200,
     isMobile,
     openScale: DESKTOP_OPEN_H / LOGO_VIEW_H,
     openLogoWidthPx: LOGO_VIEW_W * (DESKTOP_OPEN_H / LOGO_VIEW_H),
@@ -143,6 +153,7 @@ export function LassezMastheadEngine({
       LOGO_VIEW_W + 60,
       (st.viewportW - st.logoLeftPx) / scale + 16
     );
+    st.rightUnits = rightUnits;
     const unifiedD = buildUnifiedRibbonPath(topUnits, rightUnits);
     const clipD = buildHeaderClipPathPx(
       st.logoLeftPx,
@@ -385,6 +396,55 @@ export function LassezMastheadEngine({
     };
   }, []);
 
+  // Flux d'encre rouge progressif à l'intérieur du rail du `z` (pages article uniquement)
+  useEffect(() => {
+    const pathEl = progressPathRef.current;
+    if (!pathEl) return;
+
+    let raf = 0;
+    const updateProgress = () => {
+      raf = 0;
+      const target = progressPathRef.current;
+      if (!target) return;
+      const article = document.querySelector<HTMLElement>('main article');
+      if (!article) {
+        target.setAttribute('d', '');
+        return;
+      }
+      const rect = article.getBoundingClientRect();
+      const startY = Math.max(0, window.scrollY + rect.top - 120);
+      const endY = window.scrollY + rect.bottom - window.innerHeight * 0.72;
+      const progress =
+        endY <= startY
+          ? 0
+          : clamp((window.scrollY - startY) / (endY - startY), 0, 1);
+      const rightUnits = physRef.current.rightUnits;
+      if (progress <= 0.002 || rightUnits <= RAIL_START_X + 4) {
+        target.setAttribute('d', '');
+        return;
+      }
+      const tipX = lerp(RAIL_START_X, rightUnits, progress);
+      const tipTop = Math.min(rightUnits, tipX + 18);
+      target.setAttribute(
+        'd',
+        `M ${RAIL_START_X} ${Z_BOTTOM_TOP_Y} L ${tipTop.toFixed(1)} ${Z_BOTTOM_TOP_Y} L ${tipX.toFixed(1)} ${Z_BOTTOM_BOTTOM_Y} L ${RAIL_START_X} ${Z_BOTTOM_BOTTOM_Y} Z`
+      );
+    };
+
+    const schedule = () => {
+      if (!raf) raf = requestAnimationFrame(updateProgress);
+    };
+
+    updateProgress();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [currentPath]);
+
   const ssr = ssrRef.current;
 
   return (
@@ -416,11 +476,11 @@ export function LassezMastheadEngine({
             backgroundSize: '64px 64px',
           }}
         />
-        {/* Liseré spéculaire supérieur 1px au scroll */}
+        {/* Liseré spéculaire supérieur 1px aligné sur le haut de l'apostrophe au scroll */}
         <div
           ref={highlightEdgeRef}
-          className="absolute inset-x-0 top-0 h-[1px] bg-white/70"
-          style={{ opacity: 0 }}
+          className="absolute inset-x-0 h-[1px] bg-white/70"
+          style={{ top: `${STEM_OPEN_PX}px`, opacity: 0 }}
         />
       </div>
 
@@ -457,7 +517,28 @@ export function LassezMastheadEngine({
                 fill="#0B0B0D"
                 fillRule="evenodd"
               />
-              <path d={APOSTROPHE_PATH} fill="#FF1E00" fillRule="evenodd" />
+              <path
+                ref={progressPathRef}
+                d=""
+                fill="#FF1E00"
+              />
+              <g
+                style={{
+                  transformOrigin: '175px 155px',
+                  transform: prefersReduced
+                    ? 'none'
+                    : logoPressed
+                      ? 'translate(0px, 8px) rotate(-2deg) scale(1.04, 0.90)'
+                      : logoHovered
+                        ? 'translate(0px, 2px) rotate(-6deg) scale(1)'
+                        : 'translate(0px, 0px) rotate(0deg) scale(1)',
+                  transition: prefersReduced
+                    ? 'none'
+                    : 'transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1)',
+                }}
+              >
+                <path d={APOSTROPHE_PATH} fill="#FF1E00" fillRule="evenodd" />
+              </g>
             </g>
           </g>
         </svg>

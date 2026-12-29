@@ -4,7 +4,9 @@ import '../styles/global.css';
 import { SiteHeader } from '@/components/site/SiteHeader';
 import { SiteFooter } from '@/components/site/SiteFooter';
 import { getPublicCategories, getLatestActus } from '@/lib/qoe';
+import { getLiveFeed } from '@/lib/liveFeed';
 import { getActiveSocials, isBannerActiveNow } from '@/lib/settings';
+import type { LatestActuItem } from '@/lib/types';
 
 interface Props {
   title?: string;
@@ -53,9 +55,39 @@ const settings = Astro.locals.settings;
 const showBanner = !minimalLayout && settings && isBannerActiveNow(settings);
 const activeSocials = getActiveSocials(settings);
 
-const [categories, latestActus] = minimalLayout
-  ? [[], []]
-  : await Promise.all([getPublicCategories(), getLatestActus(4)]);
+const [categories, latestActus, liveTickerRaw] = minimalLayout
+  ? [[], [], []]
+  : await Promise.all([getPublicCategories(), getLatestActus(4), getLiveFeed(6)]);
+
+function formatParisHHMM(iso?: string): string | undefined {
+  if (!iso) return undefined;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return undefined;
+  try {
+    return new Intl.DateTimeFormat('fr-FR', {
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: 'Europe/Paris',
+    }).format(date);
+  } catch {
+    return undefined;
+  }
+}
+
+let ribbonActus: LatestActuItem[] = latestActus.slice(0, 3);
+if (liveTickerRaw.length > 0) {
+  const alertes = liveTickerRaw
+    .filter((item) => item.category.trim().toLowerCase() === 'alerte')
+    .slice(0, 2);
+  const pickedIds = new Set(alertes.map((a) => a.id));
+  const others = liveTickerRaw.filter((item) => !pickedIds.has(item.id));
+  ribbonActus = [...alertes, ...others].slice(0, 3).map((item) => ({
+    title: item.title,
+    href: `/en-continu#${encodeURIComponent(item.id)}`,
+    category: item.category,
+    time: formatParisHHMM(item.publishedAt),
+  }));
+}
 
 const serializeJsonLd = (data: unknown): string =>
   JSON.stringify(data).replace(/</g, '\\u003c');
@@ -209,7 +241,7 @@ const jsonLdGraph = {
         transition:persist="lassez-header"
         pathname={pathname}
         categories={categories}
-        latestActus={latestActus}
+        latestActus={ribbonActus}
         headerNav={settings?.headerNav ?? []}
       />
     )}

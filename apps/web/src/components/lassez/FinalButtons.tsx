@@ -234,9 +234,9 @@ export function CesureButton({
         }
       />
 
-      <span className="relative z-10 inline-flex items-center justify-center overflow-hidden h-5">
+      <span className="relative z-10 inline-flex items-center justify-center overflow-y-clip overflow-x-visible h-[1.45em] leading-[1.45]">
         <span
-          className={`inline-flex items-center justify-center gap-2 transition-[transform,color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          className={`inline-flex items-center justify-center gap-2 whitespace-nowrap transition-[transform,color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
             prefersReduced && showWipe ? palette.hoverText : ''
           }`}
           style={{
@@ -250,13 +250,13 @@ export function CesureButton({
         {!prefersReduced && !isInert && (
           <span
             aria-hidden="true"
-            className={`absolute inset-0 inline-flex items-center justify-center gap-2 ${palette.hoverText} transition-[transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]`}
+            className={`absolute inset-0 inline-flex items-center justify-center gap-2 whitespace-nowrap ${palette.hoverText} transition-[transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]`}
             style={{
               transform: showWipe ? 'translateY(0%)' : 'translateY(110%)',
             }}
           >
             <span>{displayLabel}</span>
-            <span className="translate-x-0.5">{iconEl}</span>
+            {iconEl && <span className="translate-x-0.5">{iconEl}</span>}
           </span>
         )}
       </span>

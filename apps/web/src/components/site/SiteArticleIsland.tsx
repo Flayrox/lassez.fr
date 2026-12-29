@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { IconChevronLeft, IconChevronRight } from '@tabler/icons-react';
 import { CesureButton } from '@/components/lassez/FinalButtons';
 import {
@@ -66,25 +67,45 @@ export function SiteArticleIsland({
   sanitizedHtml?: string;
   notes?: QoeNote[];
 }) {
+  const prefersReduced = useReducedMotion();
   const [activeNoteNum, setActiveNoteNum] = useState<number | null>(
     notes.length > 0 ? notes[0].num : null
   );
+  const [noteDir, setNoteDir] = useState<1 | -1>(1);
   const [mobileNoteOpen, setMobileNoteOpen] = useState(false);
   const [showAllNotes, setShowAllNotes] = useState(false);
   const [copied, setCopied] = useState(false);
   const articleBodyRef = useRef<HTMLDivElement | null>(null);
   const manualLockUntilRef = useRef<number>(0);
 
-  const selectNote = useCallback((num: number, scrollToMark = false) => {
-    manualLockUntilRef.current = Date.now() + 1200;
-    setActiveNoteNum(num);
-    if (scrollToMark) {
-      const target = articleBodyRef.current?.querySelector<HTMLElement>(
-        `mark.lassez-qoe-mark[data-note-num="${num}"]`
-      );
-      target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-  }, []);
+  const selectNote = useCallback(
+    (num: number, scrollToMark = false) => {
+      manualLockUntilRef.current = Date.now() + 1200;
+      setActiveNoteNum((prev) => {
+        if (prev !== null && num !== prev) {
+          setNoteDir(num > prev ? 1 : -1);
+        }
+        return num;
+      });
+      if (scrollToMark) {
+        const target = articleBodyRef.current?.querySelector<HTMLElement>(
+          `mark.lassez-qoe-mark[data-note-num="${num}"]`
+        );
+        if (target) {
+          target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          delete target.dataset.flash;
+          void target.offsetWidth;
+          target.dataset.flash = 'true';
+          window.setTimeout(() => {
+            if (target.dataset.flash === 'true') {
+              delete target.dataset.flash;
+            }
+          }, 500);
+        }
+      }
+    },
+    []
+  );
 
   const cat = getPrimaryCategory(post);
   const author = getPostAuthorName(post);
@@ -373,7 +394,7 @@ export function SiteArticleIsland({
                 <ol className="pt-3 space-y-3 divide-y divide-[#0B0B0D]/10">
                   {notes.map((n) => (
                     <li key={n.num} className="pt-3 first:pt-0 space-y-1">
-                      <span className="inline-block px-1.5 py-0.5 text-xs font-bold bg-[#FDE047] text-[#0B0B0D] tabular-nums">
+                      <span className="inline-block px-1.5 py-0.5 text-xs font-bold bg-[#FAF9F6] text-[#0B0B0D] border border-[#0B0B0D]/15 tabular-nums">
                         [{n.num}]
                       </span>
                       <p className="text-sm leading-relaxed text-[#0B0B0D]">
@@ -446,29 +467,52 @@ export function SiteArticleIsland({
                   </div>
                 </div>
 
-                <div className="space-y-2.5 bg-[#FAF9F6] p-3.5 border-l-2 border-[#FF1E00]">
-                  <div className="flex items-center justify-between gap-2 text-xs font-bold">
-                    <div className="flex items-center gap-2">
-                      <span className="px-1.5 py-0.5 tabular-nums bg-[#FF1E00] text-[#FAF9F6]">
-                        [{displayedNote.num}]
-                      </span>
-                      {displayedNote.isOfficial && (
-                        <span className="text-[#45454B]">
-                          Source / précision
-                        </span>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => selectNote(displayedNote.num, true)}
-                      className="text-[#C81700] hover:underline underline-offset-4 cursor-pointer lassez-focus"
+                <div className="bg-[#FAF9F6] p-3.5 border-l-2 border-[#FF1E00] overflow-hidden">
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.div
+                      key={displayedNote.num}
+                      initial={
+                        prefersReduced
+                          ? { opacity: 1, y: 0 }
+                          : { opacity: 0, y: noteDir * 6 }
+                      }
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={
+                        prefersReduced
+                          ? { opacity: 0, y: 0 }
+                          : { opacity: 0, y: -noteDir * 6 }
+                      }
+                      transition={
+                        prefersReduced
+                          ? { duration: 0 }
+                          : { duration: 0.15, ease: [0.22, 1, 0.36, 1] }
+                      }
+                      className="space-y-2.5"
                     >
-                      Aller au passage
-                    </button>
-                  </div>
-                  <p className="text-sm leading-relaxed text-[#0B0B0D]">
-                    {displayedNote.note}
-                  </p>
+                      <div className="flex items-center justify-between gap-2 text-xs font-bold">
+                        <div className="flex items-center gap-2">
+                          <span className="px-1.5 py-0.5 tabular-nums bg-[#FF1E00] text-[#FAF9F6]">
+                            [{displayedNote.num}]
+                          </span>
+                          {displayedNote.isOfficial && (
+                            <span className="text-[#45454B]">
+                              Source / précision
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => selectNote(displayedNote.num, true)}
+                          className="text-[#C81700] hover:underline underline-offset-4 cursor-pointer lassez-focus"
+                        >
+                          Aller au passage
+                        </button>
+                      </div>
+                      <p className="text-sm leading-relaxed text-[#0B0B0D]">
+                        {displayedNote.note}
+                      </p>
+                    </motion.div>
+                  </AnimatePresence>
                 </div>
 
                 {notes.length > 1 && (
@@ -482,10 +526,10 @@ export function SiteArticleIsland({
                           aria-pressed={isActive}
                           aria-label={`Afficher la note ${n.num}`}
                           onClick={() => selectNote(n.num, true)}
-                          className={`min-w-[28px] h-7 px-1.5 text-xs font-bold tabular-nums transition-[background-color,color] duration-150 cursor-pointer lassez-focus ${
+                          className={`min-w-[28px] h-7 px-1.5 border text-xs font-bold tabular-nums transition-[background-color,color,border-color] duration-150 cursor-pointer lassez-focus ${
                             isActive
-                              ? 'bg-[#FF1E00] text-[#FAF9F6]'
-                              : 'bg-[#FDE047]/80 text-[#0B0B0D] hover:bg-[#FACC15]'
+                              ? 'bg-[#FF1E00] border-[#FF1E00] text-[#FAF9F6]'
+                              : 'bg-[#FAF9F6] border-[#0B0B0D]/15 text-[#0B0B0D] hover:border-[#C81700] hover:text-[#C81700]'
                           }`}
                         >
                           {n.num}
@@ -522,10 +566,10 @@ export function SiteArticleIsland({
                               }`}
                             >
                               <span
-                                className={`inline-block px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
+                                className={`inline-block px-1.5 py-0.5 border text-[11px] font-bold tabular-nums ${
                                   isActive
-                                    ? 'bg-[#FF1E00] text-[#FAF9F6]'
-                                    : 'bg-[#FDE047] text-[#0B0B0D]'
+                                    ? 'bg-[#FF1E00] border-[#FF1E00] text-[#FAF9F6]'
+                                    : 'bg-[#FAF9F6] border-[#0B0B0D]/15 text-[#0B0B0D]'
                                 }`}
                               >
                                 [{n.num}]

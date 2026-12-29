@@ -38,6 +38,8 @@ export interface Post {
 export interface LatestActuItem {
   title: string;
   href: string;
+  category?: string;
+  time?: string;
 }
 
 export interface SiteBanner {

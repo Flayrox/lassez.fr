@@ -458,16 +458,43 @@ body {
   margin: 1.75rem 0;
 }
 .lassez-prose mark.lassez-qoe-mark {
-  background-color: #FDE047;
+  background-color: rgba(180, 140, 80, 0.14);
   color: #0B0B0D;
-  padding: 0.08em 0.22em;
+  padding: 0.06em 0.18em;
   cursor: pointer;
   border-radius: 1px;
-  transition: background-color 150ms ease;
+  border-bottom: 1.5px solid rgba(200, 23, 0, 0.38);
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+.lassez-prose mark.lassez-qoe-mark:hover {
+  background-color: rgba(200, 23, 0, 0.09);
+  border-bottom-color: #C81700;
 }
 .lassez-prose mark.lassez-qoe-mark[data-active='true'] {
-  background-color: #FACC15;
-  box-shadow: 0 2px 0 #FF1E00;
+  background-color: rgba(255, 30, 0, 0.11);
+  border-bottom: 2px solid #FF1E00;
+}
+@keyframes lassezMarkFlash {
+  0% {
+    background-color: rgba(255, 30, 0, 0.24);
+    border-bottom-width: 2px;
+  }
+  40% {
+    background-color: rgba(255, 30, 0, 0.26);
+    border-bottom-width: 4px;
+  }
+  100% {
+    background-color: rgba(255, 30, 0, 0.11);
+    border-bottom-width: 2px;
+  }
+}
+.lassez-prose mark.lassez-qoe-mark[data-flash='true'] {
+  animation: lassezMarkFlash 450ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lassez-prose mark.lassez-qoe-mark[data-flash='true'] {
+    animation: none;
+  }
 }
 .lassez-prose .lassez-note-ref {
   display: inline-block;

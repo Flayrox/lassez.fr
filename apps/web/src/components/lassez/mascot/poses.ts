@@ -6,7 +6,7 @@
  * - Positive knee angle folds shin BACKWARD naturally behind thigh.
  */
 
-import type { EngineState, PoseTarget, WalkerMode } from './engine';
+import { emitShards, nextRand, type EngineState, type IdleStoryKind, type PoseTarget, type WalkerMode } from './engine';
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
@@ -65,6 +65,7 @@ export function sampleModePose(
         bodyX: 2.5 + Math.sin(p * 0.5) * 1.4,
         bodyY: -bounce * 4.4 + contact * 1.1,
         bodyRot: 3.4 + Math.cos(p * 2) * 1.3 + Math.sin(p) * 1.1,
+        bodySkew: Math.cos(p) * 3.2,
         squashX,
         squashY,
         // Positive hip = back, negative hip = forward; knees fold cleanly on swing lift
@@ -77,6 +78,7 @@ export function sampleModePose(
         pupilScale: 1,
         eyelidTop: 0.06,
         eyelidBot: 0.02,
+        eyelidTilt: -2,
         propTilt: 0,
         propShift: 0,
         impactEnergy: 0,
@@ -102,6 +104,7 @@ export function sampleModePose(
         bodyX: -3.5 + Math.sin(p * 0.5) * 2.2,
         bodyY: -3.2 - flight * 6.8 + (1 - flight) * 1.4,
         bodyRot: 14.5 + Math.sin(p) * 3.0,
+        bodySkew: 8.5 + Math.sin(p) * 3.5,
         squashX,
         squashY,
         // High-knee athletic sprint stride with crisp deep rear heel recovery
@@ -114,6 +117,7 @@ export function sampleModePose(
         pupilScale: 0.96,
         eyelidTop: 0.22,
         eyelidBot: 0.08,
+        eyelidTilt: -8.5,
         propTilt: 0,
         propShift: Math.sin(p * 2) * 1.2,
         impactEnergy: 0.25 + flight * 0.35,
@@ -137,6 +141,7 @@ export function sampleModePose(
         bodyX: -6.2 + surge * 3.6 + jitter,
         bodyY: 1.8 - surge * 1.2 + Math.sin(p * 2) * 0.6,
         bodyRot: 10.5 + surge * 4.8 + jitter * 0.45,
+        bodySkew: 7 + surge * 5.5 + jitter * 0.5,
         squashX,
         squashY,
         // Braced back push leg drives hard; front knee locks down and strains
@@ -149,6 +154,7 @@ export function sampleModePose(
         pupilScale: 0.92,
         eyelidTop: 0.24 + surge * 0.06,
         eyelidBot: 0.1 + surge * 0.05,
+        eyelidTilt: -10,
         propTilt: surge * 1.3,
         propShift: surge * 2.8 + jitter * 0.75,
         impactEnergy: surge * 0.85,
@@ -248,6 +254,14 @@ export function sampleModePose(
         bodyX,
         bodyY,
         bodyRot,
+        bodySkew:
+          u < 0.34
+            ? 6 * easeInOutQuad(u / 0.34)
+            : u < 0.48
+              ? 6 - 18 * easeOutCubic((u - 0.34) / 0.14)
+              : u < 0.72
+                ? -12 * (1 - smoothstep(0.48, 0.72, u))
+                : 0,
         squashX,
         squashY,
         hipL,
@@ -259,6 +273,7 @@ export function sampleModePose(
         pupilScale: 0.95,
         eyelidTop,
         eyelidBot,
+        eyelidTilt: -11,
         propTilt,
         propShift: 0,
         impactEnergy,
@@ -287,6 +302,7 @@ export function sampleModePose(
         bodyX: 7.5,
         bodyY: -pop * 7.2 - quickBounce * 1.4,
         bodyRot: -2.2 + Math.sin(engine.phase * 0.5) * 2.4,
+        bodySkew: Math.sin(engine.phase) * 3,
         squashX,
         squashY,
         hipL: 12 + pop * 8,
@@ -298,6 +314,7 @@ export function sampleModePose(
         pupilScale: 0.82, // Wide startled sclera around tight focused black pupil!
         eyelidTop: -0.06,
         eyelidBot: 0,
+        eyelidTilt: 9.5,
         propTilt: Math.sin(engine.phase * 2) * 5.5,
         propShift: pop * 3.8 + quickBounce * 1.8,
         impactEnergy: pop * 0.8,
@@ -318,6 +335,7 @@ export function sampleModePose(
         bodyX: 3.5 + shapedScan * 1.6,
         bodyY: 1.6 + Math.sin(p * 2) * 0.65,
         bodyRot: 2.2 + shapedScan * 2.6,
+        bodySkew: shapedScan * 3.5,
         squashX: 1.03,
         squashY: 0.97,
         hipL: -4 + shapedScan * 2.5,
@@ -329,6 +347,7 @@ export function sampleModePose(
         pupilScale: 0.86,
         eyelidTop: 0.31, // Razor-sharp asymmetric skeptical slit
         eyelidBot: 0.22,
+        eyelidTilt: -9.5,
         propTilt: shapedScan * 2.5,
         propShift: 0,
         impactEnergy: 0,
@@ -418,6 +437,7 @@ export function sampleModePose(
         bodyX: Math.sin(engine.phase) * 2.2,
         bodyY,
         bodyRot,
+        bodySkew: bodyRot * 0.85,
         squashX,
         squashY,
         hipL,
@@ -429,6 +449,7 @@ export function sampleModePose(
         pupilScale: 1.05,
         eyelidTop: -0.02,
         eyelidBot: 0.24, // Happy sharp raised lower lid!
+        eyelidTilt: 4.5,
         propTilt: 0,
         propShift: 0,
         impactEnergy: 0,
@@ -439,28 +460,205 @@ export function sampleModePose(
     }
 
     default: {
-      // 'idle' — subtle editorial breathing, grounded weight shift, attentive tilt
+      // 'idle' — autonomous Pixar micro-story director (double-take, foot-tap, stretch, inspect)
       engine.phase += dt * 2.1 * Math.min(1.3, boost);
       const p = engine.phase;
       const breath = Math.sin(p);
       const sway = Math.sin(p * 0.5);
+      const timeSec = engine.timeMs / 1000;
+      const st = engine.idleStory;
+
+      let bodyX = 2.5 + sway * 1.15;
+      let bodyY = breath * 1.1;
+      let bodyRot = sway * 1.15;
+      let bodySkew = sway * 1.4;
+      let squashX = 1 - breath * 0.012;
+      let squashY = 1 + breath * 0.012;
+      let hipL = 2 + sway * 1.2;
+      let kneeL = 6 + Math.max(0, breath) * 2.5;
+      let hipR = -3 - sway * 1.2;
+      let kneeR = 4 + Math.max(0, breath) * 2.5;
+      let pupilX = 0.5;
+      let pupilY = 0;
+      let pupilScale = 1;
+      let eyelidTop = 0;
+      let eyelidBot = 0;
+      let eyelidTilt = 0;
+
+      const blocked =
+        engine.impulses.hoverLift > 0.2 ||
+        engine.impulses.hopTimer > 0 ||
+        engine.impulses.backflipTimer > 0 ||
+        engine.impulses.flinchTimer > 0;
+
+      if (st.kind === 'none') {
+        if (!blocked && timeSec >= st.nextAt) {
+          const choices: IdleStoryKind[] = [
+            'double_take',
+            'foot_tap',
+            'stretch',
+            'inspect',
+          ];
+          const durations: Record<Exclude<IdleStoryKind, 'none'>, number> = {
+            double_take: 2.1,
+            foot_tap: 2.3,
+            stretch: 2.0,
+            inspect: 2.4,
+          };
+          const picked = choices[Math.floor(nextRand(engine) * choices.length)];
+          st.kind = picked;
+          st.elapsed = 0;
+          st.duration = durations[picked];
+          st.lastTapIdx = -1;
+        }
+      } else {
+        st.elapsed += dt;
+        const u = Math.min(1, st.elapsed / Math.max(0.1, st.duration));
+
+        if (st.kind === 'double_take') {
+          if (u < 0.34) {
+            const t = easeInOutQuad(u / 0.34);
+            bodyX -= t * 3.5;
+            bodyRot -= t * 6.5;
+            bodySkew -= t * 4.5;
+            pupilX = 0.5 - t * 4.5;
+            eyelidTilt = t * 4;
+          } else if (u < 0.48) {
+            // Sudden comedic snap-back double-take!
+            const t = easeOutCubic((u - 0.34) / 0.14);
+            bodyX += -3.5 + t * 8.5;
+            bodyY -= Math.sin(t * Math.PI) * 5.2;
+            bodyRot += -6.5 + t * 17.5;
+            bodySkew += -4.5 + t * 12.5;
+            squashY = 1 + Math.sin(t * Math.PI) * 0.08;
+            squashX = 1 / squashY;
+            pupilX = -4 + t * 7.8;
+            pupilY = -0.8;
+            pupilScale = 0.8;
+            eyelidTop = -0.07;
+            eyelidTilt = 10.5;
+          } else if (u < 0.78) {
+            // Hold comedic beat
+            bodyX += 5;
+            bodyRot += 11;
+            bodySkew += 8;
+            pupilX = 3.8;
+            pupilY = -0.7;
+            pupilScale = 0.84;
+            eyelidTop = -0.05;
+            eyelidTilt = 9.5;
+          } else {
+            const t = 1 - easeInOutQuad((u - 0.78) / 0.22);
+            bodyX += 5 * t;
+            bodyRot += 11 * t;
+            bodySkew += 8 * t;
+            pupilX = 0.5 + 3.3 * t;
+            eyelidTilt = 9.5 * t;
+          }
+        } else if (st.kind === 'foot_tap') {
+          const env = u < 0.15 ? u / 0.15 : u > 0.85 ? (1 - u) / 0.15 : 1;
+          bodyX -= env * 2.5;
+          bodyRot -= env * 4.5;
+          bodySkew -= env * 3;
+          hipL += env * 4;
+          eyelidTop = 0.24 * env;
+          eyelidBot = 0.08 * env;
+          eyelidTilt = -6.5 * env;
+          pupilX = 2.2 * env;
+
+          if (u >= 0.18 && u <= 0.82) {
+            const tapPhase = ((u - 0.18) / 0.64) * 3; // 3 crisp impatient taps
+            const tapIdx = Math.floor(tapPhase);
+            const tapLocal = tapPhase - tapIdx;
+            const lift = Math.sin(tapLocal * Math.PI);
+            hipR = -8 - lift * 14;
+            kneeR = 10 + lift * 24;
+            bodyY += (1 - lift) * 1.1;
+            if (tapLocal > 0.82 && tapIdx !== st.lastTapIdx) {
+              st.lastTapIdx = tapIdx;
+              emitShards(engine, 72, 118, 2, {
+                angleMin: -Math.PI * 0.85,
+                angleMax: -Math.PI * 0.15,
+                speedMin: 26,
+                speedMax: 52,
+                gravity: 210,
+                maxLife: 0.28,
+                scaleMin: 0.45,
+                scaleMax: 0.72,
+              });
+            }
+          }
+        } else if (st.kind === 'stretch') {
+          if (u < 0.24) {
+            const t = easeInOutQuad(u / 0.24);
+            bodyY += t * 4.2;
+            squashX = 1 + t * 0.12;
+            squashY = 1 / squashX;
+            hipL += t * 12;
+            kneeL += t * 24;
+            hipR -= t * 12;
+            kneeR += t * 24;
+            eyelidTop = t * 0.35;
+          } else if (u < 0.66) {
+            const t = Math.sin(((u - 0.24) / 0.42) * Math.PI);
+            bodyY -= t * 6.5;
+            squashY = 1 + t * 0.13;
+            squashX = 1 / squashY;
+            bodyRot -= t * 4.5;
+            bodySkew -= t * 3;
+            eyelidTop = 0.75 * t;
+            eyelidBot = 0.24 * t;
+            eyelidTilt = 5 * t;
+            hipL += -t * 6;
+            kneeL = 2;
+            hipR += t * 4;
+            kneeR = 2;
+          } else {
+            const t = Math.sin(((u - 0.66) / 0.34) * Math.PI);
+            bodyY += t * 2.2;
+            squashX = 1 + t * 0.08;
+            squashY = 1 / squashX;
+          }
+        } else if (st.kind === 'inspect') {
+          const env = u < 0.2 ? easeInOutQuad(u / 0.2) : u > 0.8 ? 1 - easeInOutQuad((u - 0.8) / 0.2) : 1;
+          const scan = Math.sin(((u - 0.2) / 0.6) * Math.PI * 2);
+          bodyRot += env * 8.5;
+          bodySkew += env * 6.5;
+          bodyX += env * 4;
+          bodyY += env * 2;
+          pupilScale = 1 + env * 0.14;
+          pupilX = u > 0.2 && u < 0.8 ? scan * 4.2 : 1.5 * env;
+          pupilY = env * 1.4;
+          eyelidTop = env * 0.18;
+          eyelidTilt = -8 * env;
+          hipL += env * 8;
+          kneeL += env * 12;
+        }
+
+        if (u >= 1) {
+          st.kind = 'none';
+          st.elapsed = 0;
+          st.nextAt = timeSec + 3.8 + nextRand(engine) * 3.4;
+        }
+      }
 
       return {
-        bodyX: 2.5 + sway * 1.15,
-        bodyY: breath * 1.1,
-        bodyRot: sway * 1.15,
-        squashX: 1 - breath * 0.012,
-        squashY: 1 + breath * 0.012,
-        // Gentle knee flex compensating for subtle vertical breathing
-        hipL: 2 + sway * 1.2,
-        kneeL: 6 + Math.max(0, breath) * 2.5,
-        hipR: -3 - sway * 1.2,
-        kneeR: 4 + Math.max(0, breath) * 2.5,
-        pupilX: 0.5,
-        pupilY: 0,
-        pupilScale: 1,
-        eyelidTop: 0,
-        eyelidBot: 0,
+        bodyX,
+        bodyY,
+        bodyRot,
+        bodySkew,
+        squashX,
+        squashY,
+        hipL,
+        kneeL,
+        hipR,
+        kneeR,
+        pupilX,
+        pupilY,
+        pupilScale,
+        eyelidTop,
+        eyelidBot,
+        eyelidTilt,
         propTilt: 0,
         propShift: 0,
         impactEnergy: 0,
@@ -480,6 +678,7 @@ export function getStaticSignaturePose(mode: WalkerMode): PoseTarget {
     bodyX: 2.5,
     bodyY: 0,
     bodyRot: 0,
+    bodySkew: 0,
     squashX: 1,
     squashY: 1,
     hipL: 2,
@@ -491,6 +690,7 @@ export function getStaticSignaturePose(mode: WalkerMode): PoseTarget {
     pupilScale: 1,
     eyelidTop: 0,
     eyelidBot: 0,
+    eyelidTilt: 0,
     propTilt: 0,
     propShift: 0,
     impactEnergy: 0,

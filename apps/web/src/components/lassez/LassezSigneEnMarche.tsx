@@ -6,9 +6,8 @@ import {
   setEngineMode,
   setHoverActive,
   stepEngine,
-  triggerHop,
-  triggerKickBurst,
-  triggerStartle,
+  triggerFlinch,
+  triggerInteractiveClick,
   type EngineState,
   type WalkerMode,
 } from './mascot/engine';
@@ -95,6 +94,7 @@ export function LassezApostropheWalker({
     sp.bodyX.value = initial.bodyX;
     sp.bodyY.value = initial.bodyY;
     sp.bodyRot.value = initial.bodyRot;
+    sp.bodySkew.value = initial.bodySkew;
     sp.squashX.value = initial.squashX;
     sp.squashY.value = initial.squashY;
     sp.hipL.value = initial.hipL;
@@ -106,6 +106,7 @@ export function LassezApostropheWalker({
     sp.pupilScale.value = initial.pupilScale;
     sp.eyelidTop.value = initial.eyelidTop;
     sp.eyelidBot.value = initial.eyelidBot;
+    sp.eyelidTilt.value = initial.eyelidTilt;
     sp.propTilt.value = initial.propTilt;
     sp.propShift.value = initial.propShift;
     sp.impactEnergy.value = initial.impactEnergy;
@@ -137,15 +138,17 @@ export function LassezApostropheWalker({
     }
   }, [mode, prefersReduced]);
 
-  // Pointer gaze tracking with cached bounding rect (zero layout thrash per pointermove)
+  // Pointer gaze, proximity lean & fast-swipe flinch tracking (zero layout thrash)
   useEffect(() => {
     const engine = engineRef.current;
     if (!engine) return;
 
-    if (!trackPointer || prefersReduced) {
+    if ((!trackPointer && !interactive) || prefersReduced) {
       engine.hasPointerGaze = false;
       engine.gazeTargetX = 0;
       engine.gazeTargetY = 0;
+      engine.cursorProximity = 0;
+      engine.cursorLocalX = 0;
       return;
     }
 
@@ -157,21 +160,60 @@ export function LassezApostropheWalker({
 
     updateRect();
 
+    let prevX = 0;
+    let prevY = 0;
+    let prevT = 0;
+
     const onPointerMove = (e: PointerEvent) => {
       if (!isVisibleRef.current || !isDocVisibleRef.current) return;
       const rect = cachedRectRef.current;
       if (!rect || !rect.width || !rect.height) return;
+
       const cx = rect.left + rect.width * 0.5;
-      const cy = rect.top + rect.height * 0.3;
-      const dx = (e.clientX - cx) / Math.max(150, rect.width * 1.45);
-      const dy = (e.clientY - cy) / Math.max(150, rect.height * 1.45);
-      engine.hasPointerGaze = true;
-      engine.gazeTargetX = Math.max(-5.8, Math.min(3.6, dx * 6.0));
-      engine.gazeTargetY = Math.max(-2.6, Math.min(2.4, dy * 3.4));
+      const cy = rect.top + rect.height * 0.42;
+      const rawDx = e.clientX - cx;
+      const rawDy = e.clientY - cy;
+      const dist = Math.hypot(rawDx, rawDy);
+
+      // Proximity lean (curious follow when cursor enters 160px aura)
+      const prox = Math.max(0, Math.min(1, 1 - dist / 160));
+      engine.cursorProximity = prox;
+      engine.cursorLocalX = Math.max(-1, Math.min(1, rawDx / Math.max(60, rect.width)));
+
+      // Fast-swipe flinch detection (cursor whips close at >1600 px/s)
+      const now = performance.now();
+      if (prevT > 0) {
+        const dtSec = Math.max(0.008, (now - prevT) / 1000);
+        const vx = (e.clientX - prevX) / dtSec;
+        const vy = (e.clientY - prevY) / dtSec;
+        const speed = Math.hypot(vx, vy);
+        if (
+          dist < 70 &&
+          speed > 1600 &&
+          engine.timeMs - engine.lastFlinchAtMs > 1100
+        ) {
+          triggerFlinch(engine, Math.sign(vx) || 1);
+        }
+      }
+      prevX = e.clientX;
+      prevY = e.clientY;
+      prevT = now;
+
+      if (trackPointer) {
+        const dx = rawDx / Math.max(150, rect.width * 1.45);
+        const dy = (e.clientY - (rect.top + rect.height * 0.3)) / Math.max(150, rect.height * 1.45);
+        engine.hasPointerGaze = true;
+        engine.gazeTargetX = Math.max(-5.8, Math.min(3.6, dx * 6.0));
+        engine.gazeTargetY = Math.max(-2.6, Math.min(2.4, dy * 3.4));
+      } else {
+        engine.hasPointerGaze = false;
+      }
     };
 
     const onPointerLeaveWindow = () => {
       engine.hasPointerGaze = false;
+      engine.cursorProximity = 0;
+      prevT = 0;
     };
 
     window.addEventListener('pointermove', onPointerMove, { passive: true });
@@ -185,7 +227,7 @@ export function LassezApostropheWalker({
       window.removeEventListener('resize', updateRect);
       document.removeEventListener('mouseleave', onPointerLeaveWindow);
     };
-  }, [trackPointer, prefersReduced]);
+  }, [trackPointer, interactive, prefersReduced]);
 
   // Optional scroll-velocity reactivity (leans body forward & boosts cadence briefly)
   useEffect(() => {
@@ -270,6 +312,7 @@ export function LassezApostropheWalker({
           bodyX: sp.bodyX.value,
           bodyY: sp.bodyY.value,
           bodyRot: sp.bodyRot.value,
+          bodySkew: sp.bodySkew.value,
           squashX: sp.squashX.value,
           squashY: sp.squashY.value,
           hipL: sp.hipL.value,
@@ -281,6 +324,7 @@ export function LassezApostropheWalker({
           pupilScale: sp.pupilScale.value,
           eyelidTop: sp.eyelidTop.value,
           eyelidBot: sp.eyelidBot.value,
+          eyelidTilt: sp.eyelidTilt.value,
           propTilt: sp.propTilt.value,
           propShift: sp.propShift.value,
           impactEnergy: sp.impactEnergy.value,
@@ -353,13 +397,7 @@ export function LassezApostropheWalker({
   const fireImpulse = useCallback(() => {
     const engine = engineRef.current;
     if (!engine || prefersReducedRef.current) return;
-    if (engine.mode === 'kick') {
-      triggerKickBurst(engine);
-    } else if (engine.mode === 'alert') {
-      triggerStartle(engine);
-    } else {
-      triggerHop(engine);
-    }
+    triggerInteractiveClick(engine);
   }, []);
 
   const handleKeyDown = useCallback(
@@ -392,14 +430,14 @@ export function LassezApostropheWalker({
   const showShadow =
     mode === 'idle' || mode === 'walk' || mode === 'celebrate' || mode === 'sprint';
 
-  const initBodyTransform = `translate(${initPose.bodyX.toFixed(2)} ${initPose.bodyY.toFixed(2)}) translate(${SQUASH_PIVOT_X} ${SQUASH_PIVOT_Y}) scale(${initPose.squashX.toFixed(3)} ${initPose.squashY.toFixed(3)}) translate(${-SQUASH_PIVOT_X} ${-SQUASH_PIVOT_Y}) rotate(${initPose.bodyRot.toFixed(2)} ${BODY_PIVOT_X} ${BODY_PIVOT_Y})`;
+  const initBodyTransform = `translate(${initPose.bodyX.toFixed(2)} ${initPose.bodyY.toFixed(2)}) translate(${SQUASH_PIVOT_X} ${SQUASH_PIVOT_Y}) skewX(${initPose.bodySkew.toFixed(2)}) scale(${initPose.squashX.toFixed(3)} ${initPose.squashY.toFixed(3)}) translate(${-SQUASH_PIVOT_X} ${-SQUASH_PIVOT_Y}) rotate(${initPose.bodyRot.toFixed(2)} ${BODY_PIVOT_X} ${BODY_PIVOT_Y})`;
   const initBackThigh = `translate(${LEG_BACK_HIP.x} ${LEG_BACK_HIP.y}) rotate(${initPose.hipL.toFixed(2)})`;
   const initBackShin = `translate(${LEG_BACK_KNEE_OFFSET.x} ${LEG_BACK_KNEE_OFFSET.y}) rotate(${Math.max(0, initPose.kneeL).toFixed(2)})`;
   const initFrontThigh = `translate(${LEG_FRONT_HIP.x} ${LEG_FRONT_HIP.y}) rotate(${initPose.hipR.toFixed(2)})`;
   const initFrontShin = `translate(${LEG_FRONT_KNEE_OFFSET.x} ${LEG_FRONT_KNEE_OFFSET.y}) rotate(${Math.max(0, initPose.kneeR).toFixed(2)})`;
   const initPupil = `translate(${(EYE_PUPIL_CX + initPose.pupilX).toFixed(2)} ${(EYE_PUPIL_CY + initPose.pupilY).toFixed(2)}) scale(${initPose.pupilScale.toFixed(3)}) translate(${-EYE_PUPIL_CX} ${-EYE_PUPIL_CY})`;
   const initUpperLidTy = Math.max(-2, Math.min(22, initPose.eyelidTop * 19.5));
-  const initUpperTilt = mode === 'squint' ? -2.2 : mode === 'push' ? 1.8 : 0;
+  const initUpperTilt = Math.max(-15, Math.min(12, initPose.eyelidTilt));
   const initLowerLidTy = Math.max(0, Math.min(12, initPose.eyelidBot * 16.0));
 
   return (

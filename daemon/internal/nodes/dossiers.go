@@ -69,7 +69,7 @@ func loadMatchingDossiers(clusterText string, overrideDirs ...string) string {
 	var sb strings.Builder
 	sb.WriteString("\n\nFICHES DE FOND DE LA RÉDACTION (pioche UNIQUEMENT 1 ou 2 repères pertinents qui renforcent directement l'angle du post, sans jamais transformer une brève en dissertation) :\n")
 	for _, d := range matched {
-		fmt.Fprintf(&sb, "\n%s\n", truncateRunes(d.body, 5500))
+		fmt.Fprintf(&sb, "\n%s\n", truncateRunes(d.body, 9000))
 	}
 	return sb.String()
 }

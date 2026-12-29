@@ -224,27 +224,27 @@ const PROPER_NOUNS: Record<string, string> = {
 };
 
 const MULTI_WORD_PROPER_NOUNS: Array<[RegExp, string]> = [
-  [/\bétats-unis\b/giu, 'États-Unis'],
-  [/\betats-unis\b/giu, 'États-Unis'],
-  [/\broyaume-uni\b/giu, 'Royaume-Uni'],
-  [/\bnouvelle-calédonie\b/giu, 'Nouvelle-Calédonie'],
-  [/\bclermont-ferrand\b/giu, 'Clermont-Ferrand'],
-  [/\bmarine le pen\b/giu, 'Marine Le Pen'],
-  [/\ble pen\b/giu, 'Le Pen'],
-  [/\bla havane\b/giu, 'La Havane'],
-  [/\ble figaro\b/giu, 'Le Figaro'],
-  [/\ble monde\b/giu, 'Le Monde'],
-  [/\bnew york\b/giu, 'New York'],
-  [/\bquai d['’]orsay\b/giu, 'Quai d’Orsay'],
-  [/\beurope 1\b/giu, 'Europe 1'],
-  [/\bfrance inter\b/giu, 'France Inter'],
-  [/\bfrance 2\b/giu, 'France 2'],
-  [/\bfront national\b/giu, 'Front national'],
-  [/\brassemblement national\b/giu, 'Rassemblement national'],
-  [/\bla france insoumise\b/giu, 'La France insoumise'],
-  [/\bwellness sport club\b/giu, 'WellNess Sport Club'],
-  [/\bl['’]assez\b/giu, 'L’Assez'],
-  [/\bcnews\b/giu, 'CNews'],
+  [/(?<![\p{L}])états-unis(?![\p{L}])/giu, 'États-Unis'],
+  [/(?<![\p{L}])etats-unis(?![\p{L}])/giu, 'États-Unis'],
+  [/(?<![\p{L}])royaume-uni(?![\p{L}])/giu, 'Royaume-Uni'],
+  [/(?<![\p{L}])nouvelle-calédonie(?![\p{L}])/giu, 'Nouvelle-Calédonie'],
+  [/(?<![\p{L}])clermont-ferrand(?![\p{L}])/giu, 'Clermont-Ferrand'],
+  [/(?<![\p{L}])marine le pen(?![\p{L}])/giu, 'Marine Le Pen'],
+  [/(?<![\p{L}])le pen(?![\p{L}])/giu, 'Le Pen'],
+  [/(?<![\p{L}])la havane(?![\p{L}])/giu, 'La Havane'],
+  [/(?<![\p{L}])le figaro(?![\p{L}])/giu, 'Le Figaro'],
+  [/(?<![\p{L}])le monde(?![\p{L}])/giu, 'Le Monde'],
+  [/(?<![\p{L}])new york(?![\p{L}])/giu, 'New York'],
+  [/(?<![\p{L}])quai d['’]orsay(?![\p{L}])/giu, 'Quai d’Orsay'],
+  [/(?<![\p{L}])europe 1(?![\p{L}])/giu, 'Europe 1'],
+  [/(?<![\p{L}])france inter(?![\p{L}])/giu, 'France Inter'],
+  [/(?<![\p{L}])france 2(?![\p{L}])/giu, 'France 2'],
+  [/(?<![\p{L}])front national(?![\p{L}])/giu, 'Front national'],
+  [/(?<![\p{L}])rassemblement national(?![\p{L}])/giu, 'Rassemblement national'],
+  [/(?<![\p{L}])la france insoumise(?![\p{L}])/giu, 'La France insoumise'],
+  [/(?<![\p{L}])wellness sport club(?![\p{L}])/giu, 'WellNess Sport Club'],
+  [/(?<![\p{L}])l['’]assez(?![\p{L}])/giu, 'L’Assez'],
+  [/(?<![\p{L}])cnews(?![\p{L}])/giu, 'CNews'],
 ];
 
 const IGNORE_CONTEXT_WORDS = new Set([
@@ -347,11 +347,6 @@ function toSentenceCaseLine(
 
   let cased = trimmed.toLocaleLowerCase('fr-FR');
 
-  // Restaure les expressions multi-mots connues
-  for (const [pattern, replacement] of MULTI_WORD_PROPER_NOUNS) {
-    cased = cased.replace(pattern, replacement);
-  }
-
   // Restaure les mots unitaires (avec gestion des apostrophes : l'angola -> l'Angola)
   cased = cased.replace(/(^|[\s«"'’(—–\-:,;.!?/])([\p{L}0-9]+)(?=$|[\s»"'’)—–\-:,;.!?/])/gu, (
     _full,
@@ -366,11 +361,15 @@ function toSentenceCaseLine(
     if (fromContext) return prefix + fromContext;
     const fromLocal = localMixedMap.get(lower);
     if (fromLocal && !IGNORE_CONTEXT_WORDS.has(lower)) {
-      // Ne restaure que si le mot était en majuscules avec casse interne (CamelCase) ou déjà capitalisé dans le contexte
       if (/\p{Lu}/u.test(fromLocal.slice(1))) return prefix + fromLocal;
     }
     return prefix + word;
   });
+
+  // Restaure les expressions multi-mots connues (Unicode-safe, priorité finale)
+  for (const [pattern, replacement] of MULTI_WORD_PROPER_NOUNS) {
+    cased = cased.replace(pattern, replacement);
+  }
 
   // Capitalise la toute première lettre et juste après une fin de phrase ou ": "
   cased = cased.replace(/(^|(?:[.!?]|:)\s+)(\p{L})/gu, (_m, prefix: string, ch: string) => {

@@ -263,14 +263,22 @@ function extractContextCasingMap(contextText: string): Map<string, string> {
   const map = new Map<string, string>();
   if (!contextText) return map;
 
-  // Acronymes tout en majuscules (2 à 6 lettres) présents dans le corps
+  // Acronymes tout en majuscules (2 à 6 lettres) présents dans le corps uniquement
+  // (et jamais utilisés en minuscules dans ce même texte, pour éviter les mots d'emphase).
   const acronymMatches = contextText.matchAll(/\b([A-Z]{2,6})\b/g);
   for (const m of acronymMatches) {
     const word = m[1];
     if (!word) continue;
     const key = word.toLocaleLowerCase('fr-FR');
     if (IGNORE_CONTEXT_WORDS.has(key)) continue;
-    if (!map.has(key)) map.set(key, word);
+    if (KEEP_ACRONYMS.has(word)) {
+      map.set(key, word);
+      continue;
+    }
+    const lowerUsed = new RegExp(`(?<![\\p{L}])${key}(?![\\p{L}])`, 'u').test(
+      contextText
+    );
+    if (!lowerUsed && !map.has(key)) map.set(key, word);
   }
 
   // Noms propres capitalisés en milieu de phrase uniquement
@@ -282,8 +290,8 @@ function extractContextCasingMap(contextText: string): Map<string, string> {
     if (!word) continue;
     const key = word.toLocaleLowerCase('fr-FR');
     if (IGNORE_CONTEXT_WORDS.has(key)) continue;
-    // Ignore les mots entièrement en majuscules longs (titres répétés)
-    if (word.length > 6 && word === word.toLocaleUpperCase('fr-FR')) continue;
+    // Ignore les mots entièrement en majuscules (titres répétés / emphase)
+    if (word === word.toLocaleUpperCase('fr-FR')) continue;
     if (!map.has(key)) map.set(key, word);
   }
 
@@ -481,13 +489,19 @@ function normalizeLiveItem(raw: unknown, index: number): LiveFeedItem | null {
 
   const rawTitle =
     row.title ?? row.headline ?? row.subject ?? row.label ?? '';
-  const title = cleanWireTitle(
-    typeof rawTitle === 'string' ? rawTitle : '',
-    cleanedBody
-  );
-  if (!title) return null;
+  const plainRawTitle = stripEditorialEmojis(
+    stripHtml(typeof rawTitle === 'string' ? rawTitle : '')
+  )
+    .replace(/^[\s|:\-–—]+/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!plainRawTitle) return null;
 
-  const summary = deduplicateLeadingTitle(title, cleanedBody);
+  // Déduplique le titre en tête du corps AVANT d'extraire la casse des noms propres
+  // afin qu'un titre ALERTE répété ne réintroduise pas ses mots en MAJUSCULES.
+  const summary = deduplicateLeadingTitle(plainRawTitle, cleanedBody);
+  const title = cleanWireTitle(plainRawTitle, summary);
+  if (!title) return null;
 
   const rawCategory =
     row.category ?? row.taxonomy ?? row.topic ?? row.rubrique ?? row.section ?? row.tag ?? '';

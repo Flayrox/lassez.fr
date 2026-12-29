@@ -391,7 +391,10 @@ func RunGoogleGroundedResearch(ctx context.Context, paidKey, clusterTitle, mater
 
 	var lastErr error
 	for _, model := range editorialPoolOrder {
-		cCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
+		if ctx.Err() != nil {
+			break
+		}
+		cCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		out, err := callGemini(cCtx, geminiParams{
 			apiKey:            key,
 			model:             model,

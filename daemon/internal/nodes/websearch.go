@@ -149,11 +149,23 @@ func EnrichWithWebResearch(ctx context.Context, keyPool []NamedAPIKey, clusterTi
 		Transport:     newSSRFTransport(),
 		CheckRedirect: ssrfCheckRedirect,
 	}
-	block := fetchAndFormatBingNewsWithClient(ctx, client, bingNewsRSSBase, queries)
+	// Budgets indépendants pour que Bing/Google News ne meurent pas si l'étape IA précédente a expiré.
+	bingCtx, bingCancel := context.WithTimeout(context.Background(), 8*time.Second)
+	block := fetchAndFormatBingNewsWithClient(bingCtx, client, bingNewsRSSBase, queries)
+	bingCancel()
 	if strings.TrimSpace(block) != "" {
 		return block
 	}
-	return fetchAndFormatGoogleNewsWithClient(ctx, client, googleNewsRSSBase, queries)
+	gnewsCtx, gnewsCancel := context.WithTimeout(context.Background(), 8*time.Second)
+	gblock := fetchAndFormatGoogleNewsWithClient(gnewsCtx, client, googleNewsRSSBase, queries)
+	gnewsCancel()
+	return gblock
+}
+
+var trailingFrenchStopwords = map[string]bool{
+	"le": true, "la": true, "les": true, "l": true, "un": true, "une": true, "des": true,
+	"de": true, "du": true, "d": true, "à": true, "au": true, "aux": true,
+	"en": true, "et": true, "ou": true, "pour": true, "par": true, "sur": true, "dans": true, "avec": true, "sans": true, "vers": true,
 }
 
 func fallbackSearchQueries(clusterTitle string) []string {
@@ -163,8 +175,12 @@ func fallbackSearchQueries(clusterTitle string) []string {
 	}
 	words := strings.Fields(clean)
 	if len(words) > 9 {
-		clean = strings.Join(words[:9], " ")
+		words = words[:9]
 	}
+	for len(words) > 2 && trailingFrenchStopwords[strings.ToLower(strings.Trim(words[len(words)-1], "'’"))] {
+		words = words[:len(words)-1]
+	}
+	clean = strings.Join(words, " ")
 	return []string{
 		clean,
 		clean + " précédent",

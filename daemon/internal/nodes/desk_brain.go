@@ -274,7 +274,8 @@ func RunDeskBrain(ctx context.Context, client *store.Client, resolver *config.Re
 			temperature:       0.5,
 			topP:              0.9,
 			maxTokens:         4096,
-			thinkingBudget:    4096,
+			thinkingLevel:     "low",
+			thinkingBudget:    2048,
 			search:            false,
 			noInlineFallbacks: true,
 			responseSchema:    schemaDeskBrain(),
@@ -286,14 +287,25 @@ func RunDeskBrain(ctx context.Context, client *store.Client, resolver *config.Re
 			break
 		}
 		if err != nil {
+			lowErr := strings.ToLower(err.Error())
 			if isDailyQuotaError(err) || isTransientQuotaOrUnavailableError(err) {
 				globalQuota.recordSlotFailure(k.Index, m, err)
+			} else if strings.Contains(lowErr, "deadline exceeded") || strings.Contains(lowErr, "timeout") {
+				globalQuota.releaseKey(k.Index, m)
+				globalQuota.markCooldownKey(k.Index, m, transientSlotCooldown)
 			} else {
 				globalQuota.releaseKey(k.Index, m)
 			}
 		}
 	}
 	if err != nil || strings.TrimSpace(out) == "" {
+		ReportError(ErrorEvent{
+			Severity:  "warn",
+			Component: "desk_brain",
+			Operation: "reflection_failed",
+			Message:   "Réflexion Desk Brain échouée sur tous les modèles",
+			Err:       err,
+		})
 		return report, fmt.Errorf("réflexion Desk Brain échouée : %v", err)
 	}
 

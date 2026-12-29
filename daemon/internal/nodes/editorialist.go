@@ -257,7 +257,7 @@ func generateAndGuardDraft(ctx context.Context, keyPool []NamedAPIKey, resolver 
 			return draftResult{}, false
 		}
 
-		callCtx, cancel := context.WithTimeout(ctx, 240*time.Second)
+		callCtx, cancel := context.WithTimeout(ctx, 120*time.Second)
 		globalQuota.limiterForKey(slot.Key.Index, slot.Model).Wait()
 		log.Printf("[Node 4] 🎯 « %s » (score %.0f) → clé #%d · %s", logID, score, slot.Key.Index, slot.Model)
 		text, err = callGemini(callCtx, geminiParams{
@@ -279,7 +279,7 @@ func generateAndGuardDraft(ctx context.Context, keyPool []NamedAPIKey, resolver 
 		if err != nil && searchWeb && (isDailyQuotaError(err) || isTransientQuotaOrUnavailableError(err)) {
 			log.Printf("[Node 4] ⚠️ Clé #%d · %s grounding 429 — repli immédiat sans Google Search.", slot.Key.Index, slot.Model)
 			globalQuota.limiterForKey(slot.Key.Index, slot.Model).Wait()
-			retryCtx, retryCancel := context.WithTimeout(ctx, 240*time.Second)
+			retryCtx, retryCancel := context.WithTimeout(ctx, 120*time.Second)
 			text, err = callGemini(retryCtx, geminiParams{
 				apiKey:            slot.Key.Key,
 				model:             slot.Model,
@@ -313,6 +313,10 @@ func generateAndGuardDraft(ctx context.Context, keyPool []NamedAPIKey, resolver 
 			continue
 		}
 		globalQuota.releaseKey(slot.Key.Index, slot.Model)
+		lowErr := strings.ToLower(err.Error())
+		if strings.Contains(lowErr, "deadline exceeded") || strings.Contains(lowErr, "timeout") {
+			globalQuota.markCooldownKey(slot.Key.Index, slot.Model, transientSlotCooldown)
+		}
 		log.Printf("[Node 4] ↪️ Erreur rédaction %s (clé #%d · %s): %v — rotation slot suivant (RPD libéré).", logID, slot.Key.Index, slot.Model, err)
 		ReportError(ErrorEvent{
 			Severity:  "warn",

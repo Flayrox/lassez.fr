@@ -162,3 +162,15 @@ func TestTrustTiersAndQuarantine(t *testing.T) {
 		t.Fatalf("expected basta.media trust='haute'")
 	}
 }
+
+func TestFallbackSearchQueriesTrimsTrailingStopwords(t *testing.T) {
+	got := fallbackSearchQueries("LFI dévoile le programme de Jean-Luc Mélenchon pour la présidentielle 2027")
+	if len(got) != 2 {
+		t.Fatalf("expected 2 queries, got %d: %+v", len(got), got)
+	}
+	want0 := "LFI dévoile le programme de Jean-Luc Mélenchon"
+	want1 := "LFI dévoile le programme de Jean-Luc Mélenchon précédent"
+	if got[0] != want0 || got[1] != want1 {
+		t.Fatalf("got %q / %q, want %q / %q", got[0], got[1], want0, want1)
+	}
+}

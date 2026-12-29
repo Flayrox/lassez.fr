@@ -216,7 +216,7 @@ func hydrateEditorialContext(ctx context.Context, client *store.Client, resolver
 	}
 	material := buildSourceMaterial(articles)
 
-	rCtx, rCancel := context.WithTimeout(ctx, 25*time.Second)
+	rCtx, rCancel := context.WithTimeout(ctx, 55*time.Second)
 	webBlock := EnrichWithWebResearch(rCtx, keyPool, orTitle(in.cluster), material, resolver)
 	rCancel()
 

@@ -172,7 +172,11 @@ export function FinalHeroCarousel({
                         img.src = DEFAULT_FALLBACK_IMAGE;
                       }
                     }}
-                    className="w-full h-full object-cover object-center"
+                    className="w-full h-full object-cover object-center lassez-photo-print"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-[#0B0B0D]/12"
                   />
                   {/* Voile léger uniquement sur le bas pour préserver la photo */}
                   <div
@@ -198,33 +202,35 @@ export function FinalHeroCarousel({
                   )}
                 </div>
 
-                {/* TITRE QUI CHEVAUCHE LE BORD BAS DE LA PHOTO (2 couches pour 0 jambage coupé) */}
-                <div className="-mt-[0.95em] relative z-20 pr-4 sm:pr-8 font-display font-black text-2xl sm:text-4xl lg:text-[2.45rem] leading-[1.14] tracking-[-0.03em]">
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none select-none absolute inset-0"
-                  >
-                    <span
-                      className="box-decoration-clone bg-[#FAF9F6] text-transparent px-3 py-0.5"
-                      style={{
-                        boxDecorationBreak: 'clone',
-                        WebkitBoxDecorationBreak: 'clone',
-                      }}
+                {/* TITRE QUI CHEVAUCHE LE BORD BAS DE LA PHOTO (2 couches de largeur strictement identique pour 0 débord & 0 jambage coupé) */}
+                <div className="-mt-[0.95em] relative z-20 pr-4 sm:pr-8">
+                  <div className="relative font-display font-black text-2xl sm:text-4xl lg:text-[2.45rem] leading-[1.14] tracking-[-0.03em]">
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none select-none absolute inset-0"
                     >
-                      {activeArticle.title}
-                    </span>
+                      <span
+                        className="box-decoration-clone bg-[#FAF9F6] text-transparent px-3 py-0.5"
+                        style={{
+                          boxDecorationBreak: 'clone',
+                          WebkitBoxDecorationBreak: 'clone',
+                        }}
+                      >
+                        {activeArticle.title}
+                      </span>
+                    </div>
+                    <h1 className="relative z-10 text-[#0B0B0D]">
+                      <span
+                        className="box-decoration-clone bg-transparent px-3 py-0.5"
+                        style={{
+                          boxDecorationBreak: 'clone',
+                          WebkitBoxDecorationBreak: 'clone',
+                        }}
+                      >
+                        {activeArticle.title}
+                      </span>
+                    </h1>
                   </div>
-                  <h1 className="relative z-10 text-[#0B0B0D]">
-                    <span
-                      className="box-decoration-clone bg-transparent px-3 py-0.5"
-                      style={{
-                        boxDecorationBreak: 'clone',
-                        WebkitBoxDecorationBreak: 'clone',
-                      }}
-                    >
-                      {activeArticle.title}
-                    </span>
-                  </h1>
                 </div>
               </a>
 
@@ -269,7 +275,7 @@ export function FinalHeroCarousel({
               id="soutenir-une"
               onMouseEnter={() => setSupportHovered(true)}
               onMouseLeave={() => setSupportHovered(false)}
-              className="scroll-mt-24 group bg-[#0B0B0D] text-[#FAF9F6] p-5 space-y-4"
+              className="scroll-mt-24 group lassez-ink-surface text-[#FAF9F6] p-5 space-y-4"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-1.5">
@@ -287,14 +293,8 @@ export function FinalHeroCarousel({
                 <LassezApostropheWalker
                   size={68}
                   onDark
-                  mode={
-                    supportCelebrated
-                      ? 'kick'
-                      : supportHovered
-                        ? 'walk'
-                        : 'idle'
-                  }
-                  trackPointer={!supportHovered && !supportCelebrated}
+                  mode={supportCelebrated ? 'celebrate' : 'idle'}
+                  trackPointer={!supportCelebrated}
                   interactive
                   scrollReactive
                 />

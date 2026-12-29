@@ -6,7 +6,7 @@
  * - Positive knee angle folds shin BACKWARD naturally behind thigh.
  */
 
-import { emitShards, nextRand, type EngineState, type IdleStoryKind, type PoseTarget, type WalkerMode } from './engine';
+import { EMOTE_DURATIONS, emitShards, nextRand, type EngineState, type IdleStoryKind, type PoseTarget, type WalkerMode } from './engine';
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
@@ -485,31 +485,29 @@ export function sampleModePose(
       let eyelidBot = 0;
       let eyelidTilt = 0;
 
-      const blocked =
+      const blockedAuto =
         engine.impulses.hoverLift > 0.2 ||
         engine.impulses.hopTimer > 0 ||
         engine.impulses.backflipTimer > 0 ||
         engine.impulses.flinchTimer > 0;
 
       if (st.kind === 'none') {
-        if (!blocked && timeSec >= st.nextAt) {
-          const choices: IdleStoryKind[] = [
+        if (!blockedAuto && timeSec >= st.nextAt) {
+          const choices: Array<Exclude<IdleStoryKind, 'none'>> = [
             'double_take',
             'foot_tap',
             'stretch',
             'inspect',
+            'dance',
+            'peek',
+            'stomp',
           ];
-          const durations: Record<Exclude<IdleStoryKind, 'none'>, number> = {
-            double_take: 2.1,
-            foot_tap: 2.3,
-            stretch: 2.0,
-            inspect: 2.4,
-          };
           const picked = choices[Math.floor(nextRand(engine) * choices.length)];
           st.kind = picked;
           st.elapsed = 0;
-          st.duration = durations[picked];
+          st.duration = EMOTE_DURATIONS[picked];
           st.lastTapIdx = -1;
+          st.manual = false;
         }
       } else {
         st.elapsed += dt;
@@ -633,11 +631,210 @@ export function sampleModePose(
           eyelidTilt = -8 * env;
           hipL += env * 8;
           kneeL += env * 12;
+        } else if (st.kind === 'dance') {
+          // 4-beat joyful groove with alternating high kicks & sparkles!
+          const beatPhase = u * 4;
+          const beatIdx = Math.floor(beatPhase);
+          const beatLocal = beatPhase - beatIdx;
+          const bounce = Math.sin(beatLocal * Math.PI);
+          const side = beatIdx % 2 === 0 ? 1 : -1;
+          const env = u < 0.08 ? u / 0.08 : u > 0.9 ? (1 - u) / 0.1 : 1;
+          bodyX += side * bounce * 5 * env;
+          bodyY -= bounce * 8.5 * env;
+          bodyRot += side * bounce * 9 * env;
+          bodySkew += side * bounce * 9 * env;
+          squashY = 1 + (bounce * 0.1 - 0.04) * env;
+          squashX = 1 / squashY;
+          if (side > 0) {
+            hipL = 12 * bounce;
+            kneeL = 18 * bounce;
+            hipR = -44 * bounce;
+            kneeR = 32 * bounce;
+          } else {
+            hipL = -44 * bounce;
+            kneeL = 32 * bounce;
+            hipR = 12 * bounce;
+            kneeR = 18 * bounce;
+          }
+          pupilX = side * 2.5 * env;
+          pupilY = -0.8 * env;
+          pupilScale = 1 + 0.08 * env;
+          eyelidBot = 0.28 * env;
+          eyelidTilt = 5 * env;
+          if ((beatIdx === 1 || beatIdx === 3) && beatLocal > 0.45 && beatIdx !== st.lastTapIdx) {
+            st.lastTapIdx = beatIdx;
+            emitShards(engine, 60, 22, 4, {
+              angleMin: -Math.PI * 0.9,
+              angleMax: -Math.PI * 0.1,
+              speedMin: 48,
+              speedMax: 105,
+              gravity: 165,
+              maxLife: 0.42,
+              scaleMin: 0.62,
+              scaleMax: 1.05,
+              preferRed: true,
+            });
+          }
+        } else if (st.kind === 'stomp') {
+          // Militant double ground-stomp ("L'Assez !")
+          eyelidTop = 0.22;
+          eyelidBot = 0.12;
+          eyelidTilt = -14;
+          pupilX = 2.4;
+          pupilScale = 0.92;
+          if (u < 0.78) {
+            const stompPhase = (u / 0.78) * 2;
+            const stompIdx = Math.floor(stompPhase);
+            const local = stompPhase - stompIdx;
+            if (local < 0.55) {
+              // High angry leg wind-up
+              const t = easeInOutQuad(local / 0.55);
+              bodyY -= t * 4.5;
+              bodyRot -= t * 6;
+              bodySkew -= t * 4;
+              hipR = -t * 58;
+              kneeR = t * 64;
+              hipL = t * 10;
+              kneeL = t * 8;
+              squashY = 1 + t * 0.07;
+              squashX = 1 / squashY;
+            } else {
+              // SLAM DOWN!
+              const slamT = (local - 0.55) / 0.45;
+              const impact = Math.sin(slamT * Math.PI);
+              bodyY += impact * 5.2;
+              bodyRot += impact * 7;
+              bodySkew += impact * 6;
+              squashX = 1 + impact * 0.22;
+              squashY = Math.max(0.8, 1 - impact * 0.2);
+              hipR = -58 * (1 - slamT);
+              kneeR = 64 * (1 - slamT);
+              if (slamT > 0.25 && stompIdx !== st.lastTapIdx) {
+                st.lastTapIdx = stompIdx;
+                emitShards(engine, 68, 118, 6, {
+                  angleMin: -Math.PI * 0.96,
+                  angleMax: -Math.PI * 0.04,
+                  speedMin: 60,
+                  speedMax: 132,
+                  gravity: 240,
+                  maxLife: 0.36,
+                  scaleMin: 0.65,
+                  scaleMax: 1.15,
+                  preferRed: true,
+                });
+              }
+            }
+          } else {
+            // Defiant chest-out hold
+            const hold = Math.sin(((u - 0.78) / 0.22) * Math.PI);
+            bodyRot = -4 * hold;
+            bodySkew = -3 * hold;
+            squashY = 1 + 0.06 * hold;
+            squashX = 1 / squashY;
+          }
+        } else if (st.kind === 'flying_kick') {
+          // Explosive leaping horizontal side-kick
+          eyelidTilt = -12;
+          pupilX = 3.4;
+          if (u < 0.22) {
+            const t = easeInOutQuad(u / 0.22);
+            bodyY += t * 6;
+            bodyX -= t * 4;
+            squashX = 1 + t * 0.18;
+            squashY = 1 / squashX;
+            hipL = t * 18;
+            kneeL = t * 38;
+            hipR = -t * 28;
+            kneeR = t * 58;
+          } else if (u < 0.72) {
+            const t = (u - 0.22) / 0.5;
+            const arc = Math.sin(t * Math.PI);
+            const snap = easeOutCubic(Math.min(1, t * 2.2));
+            bodyY -= arc * 22;
+            bodyX += snap * 9 * arc;
+            bodyRot = -20 * snap * arc;
+            bodySkew = -12 * snap * arc;
+            squashX = 1 - arc * 0.08;
+            squashY = 1 / squashX;
+            hipR = -84 * snap * arc;
+            kneeR = 4;
+            hipL = 28 * arc;
+            kneeL = 62 * arc;
+            if (t >= 0.38 && st.lastTapIdx !== 99) {
+              st.lastTapIdx = 99;
+              emitShards(engine, 102, 54, 7, {
+                angleMin: -Math.PI * 0.45,
+                angleMax: Math.PI * 0.32,
+                speedMin: 86,
+                speedMax: 185,
+                gravity: 165,
+                maxLife: 0.4,
+                scaleMin: 0.7,
+                scaleMax: 1.28,
+                preferRed: true,
+              });
+            }
+          } else {
+            const t = (u - 0.72) / 0.28;
+            const impact = Math.sin(t * Math.PI);
+            bodyY += impact * 4.5;
+            squashX = 1 + impact * 0.18;
+            squashY = 1 / squashX;
+            hipL = impact * 12;
+            kneeL = impact * 28;
+            hipR = -impact * 12;
+            kneeR = impact * 28;
+          }
+        } else if (st.kind === 'peek') {
+          // Sneaky investigative crouch, scan left/right, then startled pop-up!
+          if (u < 0.78) {
+            const env = u < 0.18 ? easeInOutQuad(u / 0.18) : 1;
+            const scan = Math.sin(((u - 0.18) / 0.6) * Math.PI * 2);
+            bodyY += 6.5 * env;
+            bodyX += scan * 4.5 * env;
+            bodyRot = scan * 6 * env;
+            bodySkew = scan * 5 * env;
+            squashX = 1 + 0.18 * env;
+            squashY = Math.max(0.82, 1 - 0.18 * env);
+            hipL = 22 * env;
+            kneeL = 42 * env;
+            hipR = -22 * env;
+            kneeR = 42 * env;
+            eyelidTop = 0.34 * env;
+            eyelidBot = 0.18 * env;
+            eyelidTilt = -10 * env;
+            pupilX = scan * 5.2 * env;
+            pupilScale = 0.86;
+          } else {
+            const t = (u - 0.78) / 0.22;
+            const pop = Math.sin(t * Math.PI);
+            bodyY -= pop * 7.5;
+            squashY = 1 + pop * 0.12;
+            squashX = 1 / squashY;
+            eyelidTop = -0.06;
+            eyelidTilt = 9 * pop;
+            pupilScale = 0.8;
+            if (st.lastTapIdx !== 77) {
+              st.lastTapIdx = 77;
+              emitShards(engine, 60, 24, 3, {
+                angleMin: -Math.PI * 0.9,
+                angleMax: -Math.PI * 0.1,
+                speedMin: 40,
+                speedMax: 84,
+                gravity: 130,
+                maxLife: 0.32,
+                scaleMin: 0.55,
+                scaleMax: 0.9,
+                preferRed: true,
+              });
+            }
+          }
         }
 
         if (u >= 1) {
           st.kind = 'none';
           st.elapsed = 0;
+          st.manual = false;
           st.nextAt = timeSec + 3.8 + nextRand(engine) * 3.4;
         }
       }

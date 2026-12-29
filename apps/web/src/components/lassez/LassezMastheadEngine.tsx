@@ -104,9 +104,6 @@ export function LassezMastheadEngine({
     lastAppliedP: -999,
     v: 0,
     targetP: isScrolled ? 1 : 0,
-    bobY: 0,
-    bobV: 0,
-    lastScrollY: 0,
     viewportW: 1440,
     logoLeftPx: 52,
     rightUnits: 4200,
@@ -118,16 +115,6 @@ export function LassezMastheadEngine({
     rafId: 0,
     lastTs: 0,
   });
-
-  // GPU pur sur le signet Soutenir (aucun toucher au reste du header)
-  const applySignetBobRef = useRef<() => void>(() => {});
-  applySignetBobRef.current = () => {
-    if (!signetPhysicsRef.current) return;
-    const st = physRef.current;
-    const bob = st.prefersReduced ? 0 : st.bobY;
-    signetPhysicsRef.current.style.transform =
-      Math.abs(bob) > 0.02 ? `translate3d(0, ${bob.toFixed(2)}px, 0)` : 'none';
-  };
 
   // Mise à jour géométrique et GPU du masthead (exécutée uniquement si p change ou au resize)
   const applyHeaderGeometryRef = useRef<(force?: boolean) => void>(() => {});
@@ -215,8 +202,11 @@ export function LassezMastheadEngine({
           : 'none';
     }
     if (zRailDropRef?.current) {
-      const zBottomY = stemExtraPx + Z_BOTTOM_BOTTOM_Y * scale - 1;
+      const zBottomY = stemExtraPx + Z_BOTTOM_BOTTOM_Y * scale - 2;
       zRailDropRef.current.style.transform = `translate3d(0, ${zBottomY.toFixed(2)}px, 0)`;
+    }
+    if (signetPhysicsRef.current) {
+      signetPhysicsRef.current.style.transform = 'none';
     }
   };
 
@@ -271,7 +261,6 @@ export function LassezMastheadEngine({
     }
 
     applyHeaderGeometryRef.current(true);
-    applySignetBobRef.current();
   };
 
   // Boucle de ressort semi-implicite (auto-sleep à 0 % CPU dès convergence)
@@ -289,10 +278,7 @@ export function LassezMastheadEngine({
       if (cur.prefersReduced) {
         cur.p = cur.targetP;
         cur.v = 0;
-        cur.bobY = 0;
-        cur.bobV = 0;
         applyHeaderGeometryRef.current();
-        applySignetBobRef.current();
         cur.rafId = 0;
         return;
       }
@@ -310,35 +296,17 @@ export function LassezMastheadEngine({
         cur.v = 0;
       }
 
-      const bobActive =
-        Math.abs(cur.bobY) >= 0.02 || Math.abs(cur.bobV) >= 0.05;
-      if (bobActive) {
-        const bobForce = 220 * (0 - cur.bobY) - 22 * cur.bobV;
-        cur.bobV += bobForce * dt;
-        cur.bobY = clamp(cur.bobY + cur.bobV * dt, -2.5, 2.5);
-        applySignetBobRef.current();
-      } else if (cur.bobY !== 0 || cur.bobV !== 0) {
-        cur.bobY = 0;
-        cur.bobV = 0;
-        applySignetBobRef.current();
-      }
-
       if (Math.abs(cur.p - cur.lastAppliedP) >= 0.0002) {
         applyHeaderGeometryRef.current();
       }
 
       const settledP =
         Math.abs(cur.targetP - cur.p) < 0.0008 && Math.abs(cur.v) < 0.002;
-      const settledBob =
-        Math.abs(cur.bobY) < 0.02 && Math.abs(cur.bobV) < 0.05;
 
-      if (settledP && settledBob) {
+      if (settledP) {
         cur.p = cur.targetP;
         cur.v = 0;
-        cur.bobY = 0;
-        cur.bobV = 0;
         applyHeaderGeometryRef.current();
-        applySignetBobRef.current();
         cur.rafId = 0;
       } else {
         cur.rafId = requestAnimationFrame(tick);
@@ -374,21 +342,9 @@ export function LassezMastheadEngine({
     ensureLoopRef.current();
   }, [isScrolled, isMobile, prefersReduced]);
 
-  // Impulsion de micro-inertie au scroll sur le signet uniquement
+  // Nettoyage de la boucle rAF au démontage
   useEffect(() => {
-    physRef.current.lastScrollY = window.scrollY;
-    const onScroll = () => {
-      const st = physRef.current;
-      const y = window.scrollY;
-      const dy = y - st.lastScrollY;
-      st.lastScrollY = y;
-      if (st.prefersReduced || Math.abs(dy) < 2) return;
-      st.bobV = clamp(st.bobV - dy * 0.35, -32, 32);
-      ensureLoopRef.current();
-    };
-    window.addEventListener('scroll', onScroll, { passive: true });
     return () => {
-      window.removeEventListener('scroll', onScroll);
       if (physRef.current.rafId) {
         cancelAnimationFrame(physRef.current.rafId);
         physRef.current.rafId = 0;
@@ -450,7 +406,7 @@ export function LassezMastheadEngine({
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 z-0 overflow-visible"
+      className="pointer-events-none absolute inset-0 z-10 overflow-visible"
     >
       {/* COUCHE 1 : PAPIER MINÉRAL MAT OPAQUE + TRAME GRAIN STATIQUE */}
       <div

@@ -266,8 +266,8 @@ export function SiteHomeIsland({
           </div>
         )}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
-          <div className="order-2 lg:order-1 lg:col-span-3 space-y-4">
-            <div className="pb-2.5 border-b-2 border-[#0B0B0D] flex items-baseline justify-between gap-2">
+          <div className="order-2 lg:order-1 lg:col-span-3 bg-[#F3F1EA]/75 px-4 py-4 border-t-2 border-[#0B0B0D] space-y-4">
+            <div className="pb-2.5 border-b border-[#0B0B0D]/15 flex items-baseline justify-between gap-2">
               <h2 className="font-display font-black text-lg tracking-[-0.02em]">
                 En continu
               </h2>

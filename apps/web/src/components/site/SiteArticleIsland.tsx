@@ -321,7 +321,7 @@ export function SiteArticleIsland({
 
         {hasImage && (
           <figure className="space-y-2">
-            <div className="w-full aspect-[16/9] max-h-[540px] overflow-hidden bg-[#0B0B0D]">
+            <div className="relative w-full aspect-[16/9] max-h-[540px] overflow-hidden bg-[#0B0B0D]">
               <img
                 src={imageUrl}
                 alt={post.title}
@@ -335,7 +335,11 @@ export function SiteArticleIsland({
                     img.src = DEFAULT_FALLBACK_IMAGE;
                   }
                 }}
-                className="w-full h-full object-cover object-center"
+                className="w-full h-full object-cover object-center lassez-photo-print"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-[#0B0B0D]/12"
               />
             </div>
             {post.featuredImage?.caption && (
@@ -406,7 +410,7 @@ export function SiteArticleIsland({
               </details>
             )}
 
-            <section className="mt-12 bg-[#0B0B0D] text-[#FAF9F6] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6 border-l-4 border-[#FF1E00]">
+            <section className="mt-12 lassez-ink-surface text-[#FAF9F6] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6 border-l-4 border-[#FF1E00]">
               <div className="flex items-center gap-4">
                 <LassezApostropheWalker size={58} onDark mode="kick" interactive />
                 <div className="space-y-1">

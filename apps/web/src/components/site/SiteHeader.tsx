@@ -306,7 +306,7 @@ export function SiteHeader({
             zRailDropRef={zRailDropRef}
           />
 
-          <div className="relative z-10 w-full flex items-start">
+          <div className="relative z-20 w-full flex items-start">
             <div
               ref={alcoveRef}
               aria-hidden="true"
@@ -431,22 +431,28 @@ export function SiteHeader({
 
           <div
             ref={zRailDropRef}
-            className="pointer-events-none absolute top-0 right-4 sm:right-[calc(max(0px,(100vw-1400px)/2)+32px)] z-10 overflow-hidden pb-3"
+            className="pointer-events-none absolute top-0 right-4 sm:right-[calc(max(0px,(100vw-1400px)/2)+32px)] z-[5] overflow-hidden pl-3 pb-4"
           >
             <div ref={signetPhysicsRef}>
               <a
                 href="/soutenir"
                 aria-label="Soutenir L'Assez"
                 tabIndex={showDropTab ? 0 : -1}
-                className={`group relative inline-flex items-center gap-2 overflow-hidden bg-[#FF1E00] text-[#FAF9F6] h-[30px] md:h-[34px] px-3.5 md:px-4 text-xs md:text-[13px] font-bold tracking-[-0.01em] active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B0B0D] transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                  showDropTab
-                    ? 'pointer-events-auto translate-y-0 opacity-100'
-                    : 'pointer-events-none -translate-y-full opacity-0'
+                className={`group relative inline-flex items-center gap-2 overflow-hidden bg-[#FF1E00] text-[#FAF9F6] h-[31px] md:h-[35px] px-3.5 md:px-4 text-xs md:text-[13px] font-bold tracking-[-0.015em] active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B0B0D] ${
+                  prefersReduced
+                    ? showDropTab
+                      ? 'pointer-events-auto opacity-100'
+                      : 'pointer-events-none opacity-0'
+                    : showDropTab
+                      ? 'pointer-events-auto opacity-100 translate-y-0 transition-[transform] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)]'
+                      : 'pointer-events-none opacity-100 -translate-y-[115%] transition-[transform] duration-[170ms] ease-[cubic-bezier(0.4,0,1,1)]'
                 }`}
                 style={{
                   clipPath:
                     'polygon(0 0, 100% 0, 100% 100%, 10px 100%, 0 calc(100% - 14px))',
-                  boxShadow: '0 6px 14px rgba(11, 11, 13, 0.16)',
+                  boxShadow: showDropTab
+                    ? 'inset 0 6px 8px -6px rgba(11, 11, 13, 0.55), 0 6px 14px rgba(11, 11, 13, 0.16)'
+                    : 'none',
                 }}
               >
                 <span
@@ -459,22 +465,32 @@ export function SiteHeader({
                 />
                 <span className="relative z-10 overflow-hidden h-[1.2em] leading-[1.2]">
                   <span
-                    className={`block whitespace-nowrap ${
+                    className={`relative block ${
                       prefersReduced
                         ? ''
-                        : 'transition-[transform] duration-200 ease-out group-hover:-translate-y-full'
+                        : showDropTab
+                          ? 'translate-y-0 transition-[transform] duration-[240ms] delay-[55ms] ease-[cubic-bezier(0.22,1,0.36,1)]'
+                          : '-translate-y-full transition-[transform] duration-[130ms] ease-[cubic-bezier(0.4,0,1,1)]'
                     }`}
                   >
-                    Soutenir
-                  </span>
-                  {!prefersReduced && (
                     <span
-                      aria-hidden="true"
-                      className="absolute inset-0 block whitespace-nowrap translate-y-full transition-[transform] duration-200 ease-out group-hover:translate-y-0"
+                      className={`block whitespace-nowrap ${
+                        prefersReduced
+                          ? ''
+                          : 'transition-[transform] duration-200 ease-out group-hover:-translate-y-full'
+                      }`}
                     >
                       Soutenir
                     </span>
-                  )}
+                    {!prefersReduced && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-0 block whitespace-nowrap translate-y-full transition-[transform] duration-200 ease-out group-hover:translate-y-0"
+                      >
+                        Soutenir
+                      </span>
+                    )}
+                  </span>
                 </span>
               </a>
             </div>

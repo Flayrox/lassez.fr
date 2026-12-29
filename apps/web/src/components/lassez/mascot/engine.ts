@@ -62,7 +62,11 @@ export type IdleStoryKind =
   | 'double_take'
   | 'foot_tap'
   | 'stretch'
-  | 'inspect';
+  | 'inspect'
+  | 'dance'
+  | 'stomp'
+  | 'flying_kick'
+  | 'peek';
 
 export interface IdleStoryState {
   kind: IdleStoryKind;
@@ -70,6 +74,7 @@ export interface IdleStoryState {
   duration: number;
   nextAt: number;
   lastTapIdx: number;
+  manual: boolean;
 }
 
 export interface PoseTarget {
@@ -223,6 +228,7 @@ export interface EngineState {
   lastFlinchAtMs: number;
   lastClickAtMs: number;
   clickStreak: number;
+  emoteCycleIdx: number;
   scrollVelocity: number;
   /** Deterministic PRNG seed so blink/shard motion stays crisp without Math.random drift. */
   rngState: number;
@@ -330,6 +336,7 @@ export function createEngineState(initialMode: WalkerMode, seed = 1337): EngineS
       duration: 0,
       nextAt: 3.2 + (cleanSeed % 20) * 0.1,
       lastTapIdx: -1,
+      manual: false,
     },
     shards: createShardPool(),
     shardCursor: 0,
@@ -341,6 +348,7 @@ export function createEngineState(initialMode: WalkerMode, seed = 1337): EngineS
     lastFlinchAtMs: -2000,
     lastClickAtMs: -2000,
     clickStreak: 0,
+    emoteCycleIdx: 0,
     scrollVelocity: 0,
     rngState: cleanSeed,
   };
@@ -495,16 +503,57 @@ export function triggerFlinch(engine: EngineState, dirX: number): void {
   });
 }
 
+export const EMOTE_DURATIONS: Record<Exclude<IdleStoryKind, 'none'>, number> = {
+  double_take: 2.1,
+  foot_tap: 2.3,
+  stretch: 2.0,
+  inspect: 2.4,
+  dance: 2.2,
+  stomp: 1.9,
+  flying_kick: 1.4,
+  peek: 2.3,
+};
+
+export function triggerEmote(
+  engine: EngineState,
+  kind: Exclude<IdleStoryKind, 'none'>
+): void {
+  engine.impulses.hopTimer = 0;
+  engine.impulses.flinchTimer = 0;
+  engine.idleStory.kind = kind;
+  engine.idleStory.elapsed = 0;
+  engine.idleStory.duration = EMOTE_DURATIONS[kind];
+  engine.idleStory.lastTapIdx = -1;
+  engine.idleStory.manual = true;
+
+  if (kind === 'flying_kick') {
+    engine.springs.squashY.velocity -= 2.8;
+    engine.springs.squashX.velocity += 2.6;
+    engine.springs.eyelidTilt.velocity -= 42;
+  } else if (kind === 'stomp') {
+    engine.springs.eyelidTilt.velocity -= 55;
+    engine.springs.bodyY.velocity -= 45;
+  } else if (kind === 'dance') {
+    engine.springs.bodySkew.velocity += 36;
+    engine.springs.squashY.velocity -= 1.8;
+  } else if (kind === 'peek') {
+    engine.springs.squashY.velocity -= 2.2;
+    engine.springs.eyelidTilt.velocity -= 38;
+  } else {
+    engine.springs.bodyY.velocity -= 60;
+  }
+}
+
 export function triggerInteractiveClick(engine: EngineState): void {
   const now = engine.timeMs;
-  if (now - engine.lastClickAtMs < 900) {
+  if (now - engine.lastClickAtMs < 450) {
     engine.clickStreak += 1;
   } else {
     engine.clickStreak = 1;
   }
   engine.lastClickAtMs = now;
 
-  // Double-click / rapid tap escalates straight into a 360° Pixar backflip!
+  // Double-click (<450ms) escalates straight into a 360° Pixar backflip!
   if (engine.clickStreak >= 2 && engine.impulses.backflipTimer <= 0) {
     engine.clickStreak = 0;
     triggerBackflip(engine);
@@ -513,8 +562,29 @@ export function triggerInteractiveClick(engine: EngineState): void {
 
   if (engine.mode === 'kick') {
     triggerKickBurst(engine);
-  } else if (engine.mode === 'alert') {
+    return;
+  }
+  if (engine.mode === 'alert') {
     triggerStartle(engine);
+    return;
+  }
+
+  // Single clicks cycle through a varied repertoire of expressive emotes
+  const cycle: Array<Exclude<IdleStoryKind, 'none'> | 'backflip'> = [
+    'dance',
+    'flying_kick',
+    'stomp',
+    'peek',
+    'double_take',
+    'backflip',
+  ];
+  const next = cycle[engine.emoteCycleIdx % cycle.length];
+  engine.emoteCycleIdx = (engine.emoteCycleIdx + 1) % cycle.length;
+
+  if (next === 'backflip') {
+    triggerBackflip(engine);
+  } else if (engine.mode === 'idle') {
+    triggerEmote(engine, next);
   } else {
     triggerHop(engine);
   }

@@ -92,7 +92,7 @@ export function SiteFooter({
   };
 
   return (
-    <footer className="bg-[#0B0B0D] text-[#FAF9F6] border-t-2 border-[#FF1E00]">
+    <footer className="lassez-ink-surface text-[#FAF9F6] border-t-2 border-[#FF1E00]">
       <div className="max-w-[1400px] mx-auto px-5 sm:px-8 pt-14 pb-10 space-y-10">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10 lg:gap-8 items-start">
           <div className="lg:col-span-4 space-y-4">
@@ -294,10 +294,13 @@ export function SiteFooter({
           >
             <path
               d={FOOTER_WORDMARK_PATH}
-              fill="#15151A"
-              stroke="rgba(255,255,255,0.045)"
+              fill="#0F0F13"
+              stroke="rgba(255,255,255,0.055)"
               strokeWidth="2.5"
               fillRule="evenodd"
+              style={{
+                filter: 'drop-shadow(0 1px 0 rgba(255,255,255,0.055))',
+              }}
             />
             <path d={APOSTROPHE_PATH} fill="#FF1E00" fillRule="evenodd" />
           </svg>

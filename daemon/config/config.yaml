@@ -81,8 +81,9 @@ publisher:
     discordTestMode: false # discord_test_mode = true
     enableQoe: false # diffusion principale (qoe.fi)
     enableX: false # social_twitter_enabled = false
-    enableBluesky: false # social_bluesky_enabled = false
-    enableMastodon: false # social_mastodon_enabled = false
+    enableBluesky: true # diffusion Bluesky (@lassez.fr)
+    enableMastodon: true # diffusion Mastodon (@lassezmedia)
+    includeSourceUrl: false # ne jamais coller l'URL source en fin de post
     discordPublishMode: "DIRECT"
     qoePublishMode: DIRECT
     qoeBaseUrl: https://api.qoe.fi/v1 # clé + publication id → .secrets.yaml (jamais dans git)
@@ -94,11 +95,11 @@ publisher:
     quietHoursStart: 0 # début pause (0 = 00h00)
     quietHoursEnd: 8 # fin pause (8 = 08h00)
     targetsByType: # matrice format → plateforme (clé = id du format) — social_targets_by_type_json réel
-        FLASH: {qoe: false, discord: true, x: false, bluesky: false, mastodon: false}
-        CITATION: {qoe: false, discord: true, x: false, bluesky: false, mastodon: false}
-        ALERTE: {qoe: false, discord: true, x: false, bluesky: false, mastodon: false}
-        DECRYPTAGE: {qoe: false, discord: true, x: false, bluesky: false, mastodon: false}
-        INFO: {qoe: false, discord: true, x: false, bluesky: false, mastodon: false}
+        FLASH: {qoe: false, discord: true, x: false, bluesky: true, mastodon: true}
+        CITATION: {qoe: false, discord: true, x: false, bluesky: true, mastodon: true}
+        ALERTE: {qoe: false, discord: true, x: false, bluesky: true, mastodon: true}
+        DECRYPTAGE: {qoe: false, discord: true, x: false, bluesky: true, mastodon: true}
+        INFO: {qoe: false, discord: true, x: false, bluesky: true, mastodon: true}
     "xPublishMode": "DIRECT"
     "blueskyPublishMode": "DIRECT"
     "mastodonPublishMode": "DIRECT"

@@ -303,7 +303,7 @@ func buildRegistry(client *store.Client, resolver *config.Resolver) *publish.Reg
 			AccessToken:      strParam(resolver, "publisher", "xAccessToken", ""),
 			AccessSecret:     strParam(resolver, "publisher", "xAccessSecret", ""),
 			MaxLength:        intParam(resolver, "publisher", "xMaxLength", 280),
-			IncludeSourceURL: boolParam(resolver, "publisher", "includeSourceUrl", true),
+			IncludeSourceURL: boolParam(resolver, "publisher", "includeSourceUrl", false),
 			HTTP:             httpClient,
 		}))
 	}
@@ -312,7 +312,7 @@ func buildRegistry(client *store.Client, resolver *config.Resolver) *publish.Reg
 			Identifier:       strParam(resolver, "publisher", "blueskyIdentifier", ""),
 			AppPassword:      strParam(resolver, "publisher", "blueskyAppPassword", ""),
 			MaxLength:        intParam(resolver, "publisher", "blueskyMaxLength", 300),
-			IncludeSourceURL: boolParam(resolver, "publisher", "includeSourceUrl", true),
+			IncludeSourceURL: boolParam(resolver, "publisher", "includeSourceUrl", false),
 			HTTP:             httpClient,
 		}))
 	}
@@ -321,7 +321,7 @@ func buildRegistry(client *store.Client, resolver *config.Resolver) *publish.Reg
 			InstanceURL:      strParam(resolver, "publisher", "mastodonInstanceUrl", ""),
 			AccessToken:      strParam(resolver, "publisher", "mastodonAccessToken", ""),
 			MaxLength:        intParam(resolver, "publisher", "mastodonMaxLength", 500),
-			IncludeSourceURL: boolParam(resolver, "publisher", "includeSourceUrl", true),
+			IncludeSourceURL: boolParam(resolver, "publisher", "includeSourceUrl", false),
 			HTTP:             httpClient,
 		}))
 	}

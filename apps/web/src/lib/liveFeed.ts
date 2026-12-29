@@ -74,7 +74,9 @@ const KEEP_ACRONYMS = new Set([
   'QPC', 'RGPD', 'LCEN', 'SNCF', 'RATP', 'EDF', 'USA', 'US', 'UK', 'IA', 'JLM',
   'CG', 'CGT', 'CFDT', 'FO', 'SUD', 'FSU', 'UNSA', 'UNEF', 'MEDEF', 'INSEE', 'SAMU',
   'CHU', 'EHPAD', 'OQTF', 'TGV', 'TER', 'PME', 'PMI', 'TPE', 'JO', 'G7', 'G20',
-  'BRICS', 'FMI', 'BCE', 'ONG', 'QOE', 'NED', 'CIGB', 'ELAM',
+  'BRICS', 'FMI', 'BCE', 'ONG', 'QOE', 'NED', 'CIGB', 'ELAM', 'GUD',
+  'SNC', 'BAP', 'FN', 'UMP', 'MODEM', 'EPR', 'PAC', 'IDF', 'GIGN', 'RAID',
+  'F35', 'STOP', 'BAC', 'IVG',
 ]);
 
 const PROPER_NOUNS: Record<string, string> = {
@@ -200,6 +202,25 @@ const PROPER_NOUNS: Record<string, string> = {
   mediapart: 'Mediapart',
   frontières: 'Frontières',
   datapolice: 'DataPolice',
+  tours: 'Tours',
+  baumettes: 'Baumettes',
+  guterres: 'Guterres',
+  raúl: 'Raúl',
+  castro: 'Castro',
+  villepin: 'Villepin',
+  epstein: 'Epstein',
+  clermont: 'Clermont',
+  ferrand: 'Ferrand',
+  wellness: 'WellNess',
+  keziah: 'Keziah',
+  nuissier: 'Nuissier',
+  chatillon: 'Chatillon',
+  loustau: 'Loustau',
+  maël: 'Maël',
+  balzac: 'Balzac',
+  imperator: 'Imperator',
+  état: 'État',
+  états: 'États',
 };
 
 const MULTI_WORD_PROPER_NOUNS: Array<[RegExp, string]> = [
@@ -207,6 +228,7 @@ const MULTI_WORD_PROPER_NOUNS: Array<[RegExp, string]> = [
   [/\betats-unis\b/giu, 'États-Unis'],
   [/\broyaume-uni\b/giu, 'Royaume-Uni'],
   [/\bnouvelle-calédonie\b/giu, 'Nouvelle-Calédonie'],
+  [/\bclermont-ferrand\b/giu, 'Clermont-Ferrand'],
   [/\bmarine le pen\b/giu, 'Marine Le Pen'],
   [/\ble pen\b/giu, 'Le Pen'],
   [/\bla havane\b/giu, 'La Havane'],
@@ -220,6 +242,7 @@ const MULTI_WORD_PROPER_NOUNS: Array<[RegExp, string]> = [
   [/\bfront national\b/giu, 'Front national'],
   [/\brassemblement national\b/giu, 'Rassemblement national'],
   [/\bla france insoumise\b/giu, 'La France insoumise'],
+  [/\bwellness sport club\b/giu, 'WellNess Sport Club'],
   [/\bl['’]assez\b/giu, 'L’Assez'],
   [/\bcnews\b/giu, 'CNews'],
 ];
@@ -274,9 +297,45 @@ function isMostlyUpper(text: string): boolean {
   return (uppers?.length ?? 0) / letters.length >= 0.65;
 }
 
-function toSentenceCaseLine(line: string, contextMap?: Map<string, string>): string {
+function hasShoutingWords(text: string): boolean {
+  const tokens = text.match(/[\p{L}]{2,}/gu) ?? [];
+  let count = 0;
+  for (const tok of tokens) {
+    if (tok.length < 3) continue;
+    const up = tok.toLocaleUpperCase('fr-FR');
+    if (tok === up && !KEEP_ACRONYMS.has(up)) {
+      count++;
+      if (count >= 1) return true;
+    }
+  }
+  return false;
+}
+
+function toSentenceCaseLine(
+  line: string,
+  contextMap?: Map<string, string>,
+  softenEmphasisWords = false
+): string {
   const trimmed = line.trim();
-  if (!trimmed || !isMostlyUpper(trimmed)) return line;
+  const needsSoften =
+    isMostlyUpper(trimmed) || (softenEmphasisWords && hasShoutingWords(trimmed));
+  if (!trimmed || !needsSoften) return line;
+
+  // Préserve les mots mixtes déjà correctement capitalisés dans le titre lui-même (ex: DataPolice, WellNess, États-Unis)
+  const localMixedMap = new Map<string, string>();
+  const mixedTokens = trimmed.match(/[\p{L}]{2,}/gu) ?? [];
+  for (const tok of mixedTokens) {
+    const isAllUpper = tok === tok.toLocaleUpperCase('fr-FR');
+    const isAllLower = tok === tok.toLocaleLowerCase('fr-FR');
+    if (!isAllUpper && !isAllLower) {
+      // Garde les CamelCase (DataPolice) et noms capitalisés non-initiaux
+      const hasInnerUpper = /\p{Lu}/u.test(tok.slice(1));
+      if (hasInnerUpper || !IGNORE_CONTEXT_WORDS.has(tok.toLocaleLowerCase('fr-FR'))) {
+        const key = tok.toLocaleLowerCase('fr-FR');
+        if (!localMixedMap.has(key)) localMixedMap.set(key, tok);
+      }
+    }
+  }
 
   let cased = trimmed.toLocaleLowerCase('fr-FR');
 
@@ -292,11 +351,16 @@ function toSentenceCaseLine(line: string, contextMap?: Map<string, string>): str
     word: string
   ) => {
     const lower = word.toLocaleLowerCase('fr-FR');
-    const up = word.toLocaleUpperCase('fr-FR');
+    const up = word.toUpperCase();
     if (KEEP_ACRONYMS.has(up)) return prefix + up;
     if (PROPER_NOUNS[lower]) return prefix + PROPER_NOUNS[lower];
     const fromContext = contextMap?.get(lower);
     if (fromContext) return prefix + fromContext;
+    const fromLocal = localMixedMap.get(lower);
+    if (fromLocal && !IGNORE_CONTEXT_WORDS.has(lower)) {
+      // Ne restaure que si le mot était en majuscules avec casse interne (CamelCase) ou déjà capitalisé dans le contexte
+      if (/\p{Lu}/u.test(fromLocal.slice(1))) return prefix + fromLocal;
+    }
     return prefix + word;
   });
 
@@ -305,17 +369,21 @@ function toSentenceCaseLine(line: string, contextMap?: Map<string, string>): str
     return prefix + ch.toLocaleUpperCase('fr-FR');
   });
 
-  // Cas particulier "L'angola" ou "L'Angola" déjà capitalisé -> assure la majuscule sur la 1re lettre
+  // Assure la majuscule sur la toute première lettre du titre
   cased = cased.replace(/^(\p{L})/u, (ch) => ch.toLocaleUpperCase('fr-FR'));
 
   return cased;
 }
 
-function softenAllCaps(text: string, contextText = ''): string {
+function softenAllCaps(
+  text: string,
+  contextText = '',
+  softenEmphasisWords = false
+): string {
   const contextMap = extractContextCasingMap(contextText);
   return text
     .split('\n')
-    .map((line) => toSentenceCaseLine(line, contextMap))
+    .map((line) => toSentenceCaseLine(line, contextMap, softenEmphasisWords))
     .join('\n');
 }
 
@@ -378,7 +446,8 @@ function cleanWireTitle(raw: string, contextText = ''): string {
       .replace(/^[\s|:\-–—]+/, '')
       .replace(/\s+/g, ' ')
       .trim(),
-    contextText
+    contextText,
+    true
   );
 }
 

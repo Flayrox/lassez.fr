@@ -439,6 +439,46 @@ func TestIsNoiseOrLiveblogArticle(t *testing.T) {
 	}
 }
 
+func TestDecisionDuplicateEnforced(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	client, err := store.NewLocal(dbPath, func() (map[string]any, error) {
+		return map[string]any{}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+
+	res, err := ProcessIncomingArticle(context.Background(), client, nil, IngestedArticle{
+		Title:      "Deuxième dépêche sur les jets privés des milliardaires",
+		Content:    "Un nouvel article reprend le même angle fiscal déjà couvert ce matin.",
+		SourceName: "Humanite",
+		TrustScore: 9,
+		PubDate:    time.Now().UTC(),
+	}, TriageOptions{
+		SkipEmbedding: true,
+		EvaluateFn: func(ctx context.Context, input string, taxonomies map[string]string, hasThread, inCooldown bool) (*TriageDecision, error) {
+			return &TriageDecision{
+				FitsEditorial: true,
+				FitsProb:      0.9,
+				IsDuplicate:   true,
+				DuplicateProb: 0.85,
+				Score:         75,
+				Action:        "QUEUE_SCHEDULE",
+				Geo:           "france",
+				Taxonomy:      "FLASH",
+				ModelUsed:     "mock",
+			}, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Action != "DROP" || res.ThreadID != 0 {
+		t.Fatalf("expected DROP with ThreadID=0 for high-confidence duplicate, got %+v", res)
+	}
+}
+
 func itoa64(v int64) string {
 	return strconv.FormatInt(v, 10)
 }

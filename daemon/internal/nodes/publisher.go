@@ -132,12 +132,17 @@ func RunPublisher(client *store.Client, resolver *config.Resolver) error {
 
 		var missions []store.PublicationInput
 		nightOffsetByPlatform := map[string]int{}
+		socialMinScore := toFloat64(resolver.GetEffectiveParam("publisher", "socialMinScore", 0.0), 0.0)
 		for _, topic := range pending {
+			scheduledForTopic := 0
 			// La matrice filtre les plateformes autorisées pour ce signal.
-			// topicsWithAllowed := resolveAllowed(topic.Taxonomy)
 			for _, platform := range platforms {
 				// Matrice : si le format n'autorise pas cette plateforme, on saute.
 				if allowed, ok := resolveAllowed(topic.Taxonomy)[strings.ToLower(platform.Name)]; ok && !allowed {
+					continue
+				}
+				if !shouldPublishOnPlatform(platform.Name, topic, socialMinScore) {
+					log.Printf("[Node 6: Phase A] ⏭️ [%s] Topic %s réservé au site/Discord (score %.1f < socialMinScore %.0f)", platform.Name, topic.ID, topic.TriageScore, socialMinScore)
 					continue
 				}
 				finalScheduledAt := now
@@ -163,6 +168,14 @@ func RunPublisher(client *store.Client, resolver *config.Resolver) error {
 					Status:      "PENDING",
 					ScheduledAt: finalScheduledAt,
 				})
+				scheduledForTopic++
+			}
+			if scheduledForTopic == 0 {
+				if err := client.UpdateSignal(topic.ID, map[string]any{"status": "PUBLISHED", "publishedAt": now}); err != nil {
+					log.Printf("[Node 6: Phase A] ⚠️ Publication directe site topic %s : %v", topic.ID, err)
+				} else {
+					log.Printf("[Node 6: Phase A] 📰 Topic %s publié directement sur le site (/en-continu uniquement, aucune mission sociale requise)", topic.ID)
+				}
 			}
 		}
 
@@ -504,6 +517,32 @@ func dispatchPublication(client *store.Client, resolver *config.Resolver, regist
 		}
 	}
 	return nil
+}
+
+func isSocialPlatform(platformName string) bool {
+	switch strings.ToUpper(strings.TrimSpace(platformName)) {
+	case "BLUESKY", "MASTODON", "X":
+		return true
+	default:
+		return false
+	}
+}
+
+// shouldPublishOnPlatform applique le filtre deux vitesses (Option A) :
+// Discord / QOE reçoivent tout ce qui passe le tri global, tandis que
+// Bluesky / Mastodon / X exigent topic.TriageScore >= socialMinScore
+// (sauf ALERTE, mise à jour de dossier, ou signal manuel/radar à score 0).
+func shouldPublishOnPlatform(platformName string, topic store.Signal, socialMinScore float64) bool {
+	if !isSocialPlatform(platformName) || socialMinScore <= 0 {
+		return true
+	}
+	if strings.EqualFold(strings.TrimSpace(topic.Taxonomy), "ALERTE") || topic.IsUpdate {
+		return true
+	}
+	if topic.TriageScore <= 0 {
+		return true
+	}
+	return topic.TriageScore >= socialMinScore
 }
 
 func boolParam(resolver *config.Resolver, nodeType, key string, def bool) bool {

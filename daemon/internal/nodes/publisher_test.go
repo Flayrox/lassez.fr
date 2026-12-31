@@ -3,6 +3,8 @@ package nodes
 import (
 	"testing"
 	"time"
+
+	"github.com/Flayrox/lassez.fr/daemon/internal/store"
 )
 
 func TestApplyQuietHours(t *testing.T) {
@@ -72,4 +74,37 @@ func TestApplyQuietHours(t *testing.T) {
 			t.Fatalf("disabled: got %v, want unchanged %v", got, in)
 		}
 	})
+}
+
+func TestShouldPublishOnPlatform(t *testing.T) {
+	cases := []struct {
+		name           string
+		platform       string
+		topic          store.Signal
+		socialMinScore float64
+		want           bool
+	}{
+		{"score 68 FLASH discord allowed", "DISCORD", store.Signal{Taxonomy: "FLASH", TriageScore: 68}, 75, true},
+		{"score 68 FLASH qoe allowed", "QOE", store.Signal{Taxonomy: "FLASH", TriageScore: 68}, 75, true},
+		{"score 68 FLASH bluesky filtered", "BLUESKY", store.Signal{Taxonomy: "FLASH", TriageScore: 68}, 75, false},
+		{"score 68 FLASH mastodon filtered", "MASTODON", store.Signal{Taxonomy: "FLASH", TriageScore: 68}, 75, false},
+		{"score 68 FLASH x filtered", "X", store.Signal{Taxonomy: "FLASH", TriageScore: 68}, 75, false},
+		{"score 75 FLASH bluesky allowed", "BLUESKY", store.Signal{Taxonomy: "FLASH", TriageScore: 75}, 75, true},
+		{"score 75 FLASH mastodon allowed", "MASTODON", store.Signal{Taxonomy: "FLASH", TriageScore: 75}, 75, true},
+		{"score 75 FLASH x allowed", "X", store.Signal{Taxonomy: "FLASH", TriageScore: 75}, 75, true},
+		{"score 68 ALERTE bluesky allowed", "BLUESKY", store.Signal{Taxonomy: "ALERTE", TriageScore: 68}, 75, true},
+		{"score 68 ALERTE mastodon allowed", "MASTODON", store.Signal{Taxonomy: "ALERTE", TriageScore: 68}, 75, true},
+		{"score 0 manual bluesky allowed", "BLUESKY", store.Signal{Taxonomy: "FLASH", TriageScore: 0}, 75, true},
+		{"score 0 manual mastodon allowed", "MASTODON", store.Signal{Taxonomy: "FLASH", TriageScore: 0}, 75, true},
+		{"score 68 update bluesky allowed", "BLUESKY", store.Signal{Taxonomy: "FLASH", TriageScore: 68, IsUpdate: true}, 75, true},
+		{"disabled socialMinScore allows 60", "BLUESKY", store.Signal{Taxonomy: "FLASH", TriageScore: 60}, 0, true},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := shouldPublishOnPlatform(tc.platform, tc.topic, tc.socialMinScore); got != tc.want {
+				t.Fatalf("shouldPublishOnPlatform(%q, %+v, %.0f) = %v, want %v", tc.platform, tc.topic, tc.socialMinScore, got, tc.want)
+			}
+		})
+	}
 }

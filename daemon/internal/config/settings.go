@@ -152,6 +152,7 @@ func flatten(d map[string]any) map[string]any {
 	set("enableX", get("publisher", "enableX"))
 	set("enableBluesky", get("publisher", "enableBluesky"))
 	set("enableMastodon", get("publisher", "enableMastodon"))
+	set("socialMinScore", f("publisher", "socialMinScore"))
 	set("discordTestMode", get("publisher", "discordTestMode"))
 	set("discordPublishMode", s("publisher", "discordPublishMode"))
 	set("qoePublishMode", s("publisher", "qoePublishMode"))

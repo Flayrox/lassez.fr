@@ -134,11 +134,11 @@ func BuildTriageQuestions(taxonomies map[string]string, hasThread bool, inCooldo
 	q := map[string]DecisionQuestion{
 		"fits_editorial": {
 			Type:         "noul",
-			Instructions: "Ce sujet correspond-il à la ligne éditoriale de L'Assez (lutte des classes, pouvoir d'achat, attaques/dérives/condamnations de la droite et de l'extrême droite, deux poids deux mesures, répression, médias/milliardaires type Bolloré, racisme/homophobie politique, services publics, scandales sanitaires ou écologiques, anti-impérialisme/Palestine/Afrique/USA) ? OUI si c'est un vrai fait politique, social, médiatique, sanitaire ou idéologique servant cette ligne, même s'il est court. NON si livre/recueil/exposition rétrospective sans acte politique actuel, teaser ou « ce qu'il faut retenir » d'une rencontre diplomatique sans décision ni annonce concrète, reportage consommation/produits de saison, sport, people, tech gadget, micro-sujet technique de niche ou fait divers isolé sans enjeu systémique.",
+			Instructions: "Ce sujet correspond-il à la ligne éditoriale de L'Assez (lutte des classes, pouvoir d'achat, attaques/dérives/condamnations de la droite et de l'extrême droite, deux poids deux mesures, répression, médias/milliardaires type Bolloré, racisme/homophobie politique, services publics, scandales sanitaires ou écologiques, anti-impérialisme/Palestine/Afrique/USA) ? OUI si c'est un vrai fait politique, social, médiatique, sanitaire ou idéologique servant cette ligne, même s'il est court. NON si micro-candidature anecdotique (< 3 % sans acte politique majeur), querelle privée ou médiation entre milliardaires sans impact social ou fiscal direct (ex : conflit privé d'actionnaires), actu étrangère périphérique sans lien direct avec la France, la Palestine/Liban, Cuba/Amérique latine, l'Iran/impérialisme US ou le panafricanisme/Françafrique, livre/recueil/exposition rétrospective sans acte politique actuel, teaser ou « ce qu'il faut retenir » d'une rencontre diplomatique sans décision ni annonce concrète, reportage consommation/produits de saison, sport, people, tech gadget, micro-sujet technique de niche ou fait divers isolé sans enjeu systémique.",
 		},
 		"is_duplicate": {
 			Type:         "noul",
-			Instructions: "Par rapport aux mémoires éditoriales et au dossier existant fournis, cette dépêche répète-t-elle simplement une information déjà couverte sans fait nouveau significatif ?",
+			Instructions: "Par rapport aux mémoires éditoriales et au dossier existant fournis, cette dépêche répète-t-elle une information ou un même angle thématique déjà couvert dans les dernières 24 h (ex : deuxième dépêche sur les jets privés de milliardaires ou même mesure déjà couverte) sans événement, vote, sanction ni chiffre inédit significatif ?",
 		},
 		"has_contradiction": {
 			Type:         "noul",
@@ -146,21 +146,21 @@ func BuildTriageQuestions(taxonomies map[string]string, hasThread bool, inCooldo
 		},
 		"impact_score": {
 			Type:         "score",
-			Instructions: "Évalue la force politique, sociale et éditoriale de ce sujet pour L'Assez (un fait chaud et percutant sur nos axes prioritaires mérite 3 même en FLASH ; une dépêche froide, académique ou militaire hors zone prioritaire vaut 0 ou 1).",
+			Instructions: "Évalue la force politique, sociale et éditoriale de ce sujet pour L'Assez (un fait chaud et percutant sur nos axes prioritaires mérite 3 même en FLASH ; une dépêche froide, académique, secondaire ou militaire hors zone prioritaire vaut 0 ou 1).",
 			Criteria: []string{
 				"0 — Hors-ligne, bruit, liveblog d'introduction (« Bienvenue sur ce direct »), homélie ou vœu diplomatique sans décision, catastrophe météo brute sans responsable politique nommé, sport/lifestyle/people, fait divers isolé, sondage sans fait nouveau, source hostile attaquant sans recoupement.",
-				"1 — Faible intérêt ou trop loin de nos axes : micro-vie d'appareil locale, tribune froide ou recension académique sans événement chaud, dépêche militaire/guerre régionale sans lien direct avec la France, la Palestine/Liban, Cuba/Amérique latine ou le panafricanisme, reportage humanitaire/ONG sans cible politique.",
-				"2 — Sujet politique/social secondaire, trop froid, incomplet ou à faible enjeu d'action immédiat (souvent à écarter).",
-				"3 — Bon à très bon sujet chaud et concret sur les axes de L'Assez : social/salaires/logement/santé, Macronie/LR/RN/extrême droite (condamnations, dérives, mesures), Bolloré/médias, répression/police, scandale écologique/industriel d'État, Palestine/Cisjordanie, Cuba/impérialisme US, panafricanisme/Françafrique, même court (FLASH).",
+				"1 — Faible intérêt ou trop loin de nos axes : micro-candidature anecdotique (< 3 % d'intentions de vote), querelle privée entre milliardaires sans impact social ou fiscal direct, actu étrangère périphérique sans lien fort avec nos axes, reprise d'un angle déjà couvert dans les 24 h sans fait nouveau, micro-vie d'appareil locale, tribune froide ou recension académique sans événement chaud, dépêche militaire/guerre régionale sans lien direct avec la France, la Palestine/Liban, Cuba/Amérique latine, l'Iran/impérialisme US ou le panafricanisme, reportage humanitaire/ONG sans cible politique.",
+				"2 — Sujet politique ou social secondaire, anecdotique, incomplet ou à faible enjeu immédiat (souvent à écarter).",
+				"3 — Bon à très bon sujet chaud, concret et fort sur les axes prioritaires de L'Assez : social/salaires/logement/santé/éducation, 49.3/coupes budgétaires, Macronie/LR/RN/extrême droite (condamnations, dérives, mesures), Bolloré/médias, répression/police, scandale écologique/industriel d'État, Palestine/Gaza/Cisjordanie, Cuba/impérialisme US, Iran/anti-guerre, panafricanisme/Françafrique, même court (FLASH).",
 				"4 — Actualité brûlante majeure : crise sociale ou sanitaire grave, passage en force budgétaire, scandale d'État, mort/répression majeure, offensive impérialiste US ou israélienne brûlante (ALERTE).",
 			},
 		},
 		"action": {
 			Type:         "choice",
-			Instructions: "Quelle décision de routage prendre pour cette dépêche ? Choisis DROP si fits_editorial est NON, si impact_score <= 1, si c'est un doublon sans fait nouveau, une intro de liveblog, une homélie, une catastrophe naturelle brute sans cible politique, une tribune froide ou une guerre régionale hors Palestine/Liban/Cuba/Amérique latine/Afrique.",
+			Instructions: "Quelle décision de routage prendre pour cette dépêche ? Choisis DROP si fits_editorial est NON, si impact_score <= 1, si c'est une micro-candidature anecdotique, une querelle privée de milliardaires, un sujet secondaire hors axes, une intro de liveblog, une homélie, une catastrophe naturelle brute sans cible politique, une tribune froide ou une guerre régionale hors Palestine/Liban/Cuba/Amérique latine/Iran/Afrique. Choisis MERGE_SILENT si le même angle thématique a déjà été couvert dans les dernières 24 h sans fait nouveau concret.",
 			Criteria: map[string]string{
-				"DROP":           "Rejeter définitivement (fits_editorial=NON, impact_score <= 1, hors-ligne, intro de liveblog, tribune froide, catastrophe météo brute, homélie, guerre régionale hors axes).",
-				"MERGE_SILENT":   "Fusionner silencieusement dans le dossier existant comme source complémentaire sans publier de nouveau post.",
+				"DROP":           "Rejeter définitivement (fits_editorial=NON, impact_score <= 1, micro-candidature anecdotique, querelle privée de milliardaires, sujet secondaire hors axes, intro de liveblog, tribune froide, catastrophe météo brute, homélie, guerre régionale hors axes).",
+				"MERGE_SILENT":   "Fusionner silencieusement dans le dossier existant comme source complémentaire sans publier de nouveau post (même angle thématique déjà couvert dans les dernières 24 h sans fait nouveau concret).",
 				"UPDATE_NOW":     "Publier une mise à jour immédiate (vrai rebondissement, chiffre inédit ou contradiction majeure sur un dossier existant).",
 				"PUBLISH_NOW":    "Traiter et publier immédiatement (actualité brûlante de niveau 4 à fort impact).",
 				"QUEUE_SCHEDULE": "Garder pour rédaction et publication programmée (bon sujet concret de niveau 3, ou niveau 2 vraiment utile).",
@@ -384,12 +384,12 @@ func callTriageJSONWithModel(ctx context.Context, apiKey, modelName, input strin
 	prompt := fmt.Sprintf(`Tu es le trieur éditorial STRICT de L'Assez (média populaire, gauche sociale, anti-impérialiste, panafricaniste).
 Barème obligatoire pour "score" (0 à 100) :
 - 0-24 : hors-ligne, intro/stub de liveblog (« Bienvenue sur ce direct »), homélie/vœu diplomatique sans décision, catastrophe météo brute sans responsable politique nommé, sport/lifestyle/people, fait divers isolé, sondage sans fait nouveau, source d'extrême droite attaquant sans recoupement.
-- 25-44 : faible intérêt ou trop loin de nos axes : tribune froide / recension académique sans événement chaud, dépêche militaire/guerre régionale sans lien direct avec la France, la Palestine/Liban, Cuba/Amérique latine ou le panafricanisme, reportage humanitaire/ONG sans cible politique, vie d'appareil locale.
-- 45-64 : sujet politique/social secondaire, trop froid, incomplet ou à faible enjeu d'action immédiat (souvent DROP si hors cœur de ligne).
-- 65-82 : bon à très bon sujet CHAUD et CONCRET sur nos axes prioritaires (social/salaires/logement/santé, Macronie/LR/RN/extrême droite, Bolloré/médias, répression/police, scandale écologique/industriel d'État, Palestine/Cisjordanie, Cuba/impérialisme US, panafricanisme/Françafrique), même court (FLASH).
+- 25-44 : faible intérêt ou trop loin de nos axes : micro-candidature anecdotique (< 3 %% d'intentions de vote), querelle privée entre milliardaires sans impact social ou fiscal direct, actu étrangère périphérique sans lien fort avec nos axes, reprise d'un même angle déjà couvert dans les dernières 24 h sans fait nouveau, tribune froide / recension académique sans événement chaud, dépêche militaire/guerre régionale sans lien direct avec la France, la Palestine/Liban, Cuba/Amérique latine, l'Iran/impérialisme US ou le panafricanisme, reportage humanitaire/ONG sans cible politique, vie d'appareil locale.
+- 45-64 : sujet politique ou social secondaire, anecdotique, incomplet ou à faible enjeu immédiat (souvent DROP si hors cœur de ligne).
+- 65-82 : bon à très bon sujet CHAUD, concret et fort sur nos axes prioritaires (social/salaires/logement/santé/éducation, 49.3/coupes budgétaires, Macronie/LR/RN/extrême droite, Bolloré/médias, répression/police, scandale écologique/industriel d'État, Palestine/Gaza/Cisjordanie, Cuba/impérialisme US, Iran/anti-guerre, panafricanisme/Françafrique), même court (FLASH).
 - 83-100 : actualité brûlante majeure (ALERTE : crise sociale/sanitaire grave, passage en force, mort/répression majeure, agression US ou israélienne brûlante).
 
-Choisis "action": "DROP" si fits_editorial=false ou score < 45 (ou doublon pur sans fait nouveau).
+Choisis "action": "DROP" si fits_editorial=false, score < 45, micro-candidature anecdotique, querelle privée de milliardaires ou sujet secondaire hors axes. Choisis "MERGE_SILENT" (avec is_duplicate=true) si le même angle thématique a déjà été couvert dans les dernières 24 h sans fait nouveau concret.
 Analyse la dépêche ci-dessous et réponds UNIQUEMENT par un objet JSON valide avec ces champs exacts :
 {
   "fits_editorial": boolean,

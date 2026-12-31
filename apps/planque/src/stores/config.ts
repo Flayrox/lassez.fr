@@ -94,7 +94,7 @@ export const useConfigStore = defineStore('config', () => {
     maxSujetsOrchestrateur: 50,
     tachesEnMemeTempsRapide: 5,
     tachesEnMemeTempsRedaction: 3,
-    scoreMini: 46,
+    scoreMini: 65,
     webSearchEnabled: true,
     modeleParFormat: {
       FLASH: 'Gemini 4 Hydrogen',
@@ -126,6 +126,7 @@ export const useConfigStore = defineStore('config', () => {
     x: false,
     bluesky: false,
     mastodon: false,
+    socialMinScore: 75,
     discordMode: 'DIRECT' as 'DIRECT' | 'SCHEDULED',
     qoeMode: 'DIRECT' as 'DIRECT' | 'SCHEDULED',
     xMode: 'DIRECT' as 'DIRECT' | 'SCHEDULED',

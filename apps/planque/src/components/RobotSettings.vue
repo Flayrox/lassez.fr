@@ -120,7 +120,7 @@
           <div class="flex items-center justify-between gap-4 py-2.5">
             <div>
               <p class="font-medium text-foreground">Note minimale au tri</p>
-              <p class="text-[11px] text-muted-foreground">En dessous, le sujet est écarté automatiquement</p>
+              <p class="text-[11px] text-muted-foreground">En dessous, le sujet est écarté automatiquement (site &amp; Discord)</p>
             </div>
             <div class="flex items-center gap-2 shrink-0">
               <Input
@@ -130,6 +130,24 @@
                 class="h-7 w-20 text-right text-xs"
                 :model-value="store.ecriture.scoreMini"
                 @update:model-value="(v) => { store.ecriture.scoreMini = clampNum(v, 0, 100); store.markDirty() }"
+              />
+              <span class="w-8 text-muted-foreground">/100</span>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between gap-4 py-2.5">
+            <div>
+              <p class="font-medium text-foreground">Note minimale réseaux sociaux</p>
+              <p class="text-[11px] text-muted-foreground">Bluesky, Mastodon et X ne reçoivent que les sujets au-dessus de ce seuil (les ALERTE passent toujours)</p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <Input
+                type="number"
+                min="0"
+                max="100"
+                class="h-7 w-20 text-right text-xs"
+                :model-value="store.partage.socialMinScore"
+                @update:model-value="(v) => { store.partage.socialMinScore = clampNum(v, 0, 100); store.markDirty() }"
               />
               <span class="w-8 text-muted-foreground">/100</span>
             </div>

@@ -26,7 +26,7 @@ const (
 	autoPublishMinScore        = 88.0
 	autoPublishMinSources      = 2
 	draftCooldownDuration      = 2 * time.Hour
-	defaultCooldownDuration    = 4 * time.Hour
+	defaultCooldownDuration    = 12 * time.Hour
 )
 
 type mergedTopic struct {
@@ -430,9 +430,12 @@ func ProcessIncomingArticle(
 	// ── CONTRÔLE DROP AVANT création de thread (stoppe la pollution à la source !) ──
 	urgentBreak := inCooldown && decision.BreaksCooldown && (decision.Action == "PUBLISH_NOW" || decision.Action == "UPDATE_NOW")
 	belowThreshold := scoreThreshold > 0 && decision.Score < scoreThreshold && !urgentBreak
-	if !decision.FitsEditorial || decision.Action == "DROP" || belowThreshold {
+	duplicateNoThread := !hasThread && decision.IsDuplicate && decision.DuplicateProb >= 0.72 && !urgentBreak
+	if !decision.FitsEditorial || decision.Action == "DROP" || belowThreshold || duplicateNoThread {
 		reason := "hors ligne éditoriale"
-		if belowThreshold && decision.FitsEditorial && decision.Action != "DROP" {
+		if duplicateNoThread && decision.FitsEditorial && decision.Action != "DROP" {
+			reason = "doublon détecté par mémoire éditoriale"
+		} else if belowThreshold && decision.FitsEditorial && decision.Action != "DROP" {
 			reason = fmt.Sprintf("score %.0f < seuil %.0f", decision.Score, scoreThreshold)
 		}
 		tid := int64(0)
@@ -575,7 +578,8 @@ func ProcessIncomingArticle(
 	// Plafond strict anti-doublon : si un signal est déjà en cours sur le dossier,
 	// une mise à jour doit atteindre >= stagingFastTrackScore (82) pour ouvrir un second post.
 	capInFlightDup := hasInFlightThread && decision.Score < stagingFastTrackScore
-	if decision.Action == "MERGE_SILENT" || (inCooldown && !decision.BreaksCooldown) || capInFlightDup {
+	duplicateInThread := hasThread && decision.IsDuplicate && decision.DuplicateProb >= 0.72 && !urgentBreak
+	if decision.Action == "MERGE_SILENT" || (inCooldown && !decision.BreaksCooldown) || capInFlightDup || duplicateInThread {
 		emitEvent(opts.Emit, TriageEvent{
 			Type:        "duplicate_merged",
 			Title:       article.Title,

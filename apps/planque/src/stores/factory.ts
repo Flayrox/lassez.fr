@@ -82,7 +82,8 @@ RÈGLE DU BIAIS : Observe le source_bias. Si une source de 'Droite/Extrême-Droi
 - Les dépêches militaires ou guerres conventionnelles régionales hors Palestine, Liban direct, agression US (Cuba/Amérique latine) ou impérialisme/Françafrique direct.
 - Les tribunes froides d'experts, recensions académiques, essais macro abstraits, sondages sans fait nouveau et livres/expos/documentaires rétrospectifs sans acte politique actuel.
 - Les marronniers saisonniers et sujets société mous (repas de Noël, dîner du Ritz, tendances cadeaux, psychologie familiale, consommation) sans conflit social ni scandale concret.
-- Les faits divers isolés, lifestyle, divertissement, sport, people, tech gadget, cybersécurité purement technique, micro-polémiques réseaux sociaux et communication gouvernementale creuse.`,
+- Les faits divers isolés, lifestyle, divertissement, sport, people, tech gadget, cybersécurité purement technique, micro-polémiques réseaux sociaux et communication gouvernementale creuse.
+- Les micro-candidatures anecdotiques (< 3 % sans acte politique majeur), les querelles privées ou médiations entre milliardaires sans impact social ou fiscal direct, les actus étrangères périphériques sans lien fort avec nos axes (France, Palestine/Liban, Cuba/Amérique latine, Iran/impérialisme US, panafricanisme/Françafrique), et les reprises d'un même angle déjà couvert dans les dernières 24 h sans fait nouveau.`,
 }
 
 export interface FactoryFormat {

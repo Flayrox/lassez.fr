@@ -91,6 +91,7 @@ const breadcrumbLd = {
   title={`Résultats des ${labelPhrase} ${deptMeta.inPrep} (${deptMeta.code}) : communes et élus | L'Assez`}
   description={`Tous les résultats officiels des ${labelPhrase} ${deptMeta.inPrep} (${deptMeta.code}) : ${payload.communesCount.toLocaleString('fr-FR')} communes, scores du 1er et 2nd tour, listes arrivées en tête.`}
   canonical={canonicalUrl}
+  ogImage={`https://lassez.fr/api/og?title=${encodeURIComponent(`Résultats des ${labelPhrase} ${deptMeta.inPrep} (${deptMeta.code})`)}&category=${encodeURIComponent(`ÉLECTIONS · ${deptMeta.code}`)}`}
   noindex={Boolean(q)}
   articleSection="Élections"
   extraJsonLd={[collectionLd, breadcrumbLd]}

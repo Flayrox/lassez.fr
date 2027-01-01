@@ -101,4 +101,49 @@ func TestLiveFeedPaginationAndSearch(t *testing.T) {
 	if qBody.Total != 1 || qBody.Count != 1 {
 		t.Fatalf("body search mismatch: %+v", qBody)
 	}
+
+	// Single item endpoint through full handler (tests auth allowlist too):
+	// public signal returns 200, non-public/unknown/invalid return 404.
+	if err := srv.Client.InsertRawSignal(&store.Signal{
+		RawData:    []byte(`{"clusterTitle":"Brouillon privé"}`),
+		FinalDraft: []byte(`{"headline":"Brouillon privé","body":"Ne doit jamais fuiter."}`),
+		Status:     "DRAFTED",
+		Taxonomy:   "FLASH",
+	}); err != nil {
+		t.Fatalf("InsertRawSignal(DRAFTED): %v", err)
+	}
+	draftedList, err := srv.Client.GetSignalsByStatus("DRAFTED")
+	if err != nil || len(draftedList) != 1 {
+		t.Fatalf("expected 1 drafted signal, got %d (%v)", len(draftedList), err)
+	}
+	pubList, err := srv.Client.GetSignalsByStatus("PUBLISHED")
+	if err != nil || len(pubList) == 0 {
+		t.Fatalf("expected at least 1 published signal, got %d (%v)", len(pubList), err)
+	}
+
+	pubID := string(pubList[0].ID)
+	reqOK := httptest.NewRequest(http.MethodGet, "/api/site/live-feed/"+pubID, nil)
+	recOK := httptest.NewRecorder()
+	handler.ServeHTTP(recOK, reqOK)
+	if recOK.Code != http.StatusOK {
+		t.Fatalf("GET /api/site/live-feed/%s: expected 200, got %d (%s)", pubID, recOK.Code, recOK.Body.String())
+	}
+	var itemResp struct {
+		Item map[string]any `json:"item"`
+	}
+	if err := json.Unmarshal(recOK.Body.Bytes(), &itemResp); err != nil {
+		t.Fatalf("decode itemResp: %v", err)
+	}
+	if itemResp.Item["id"] != pubID || itemResp.Item["headline"] == "" {
+		t.Fatalf("unexpected itemResp: %+v", itemResp)
+	}
+
+	for _, bad := range []string{string(draftedList[0].ID), "999999", "abc"} {
+		req := httptest.NewRequest(http.MethodGet, "/api/site/live-feed/"+bad, nil)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("GET /api/site/live-feed/%s: expected 404, got %d (%s)", bad, rec.Code, rec.Body.String())
+		}
+	}
 }

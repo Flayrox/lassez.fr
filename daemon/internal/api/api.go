@@ -101,6 +101,7 @@ func New(client *store.Client, cfgPath string, resolver *config.Resolver) *Serve
 	srv.Mux.HandleFunc("GET /api/site/settings", srv.getSiteSettings)
 	srv.Mux.HandleFunc("PATCH /api/site/settings", srv.patchSiteSettings)
 	srv.Mux.HandleFunc("GET /api/site/live-feed", srv.getLiveFeed)
+	srv.Mux.HandleFunc("GET /api/site/live-feed/{id}", srv.getLiveFeedItem)
 	srv.Mux.HandleFunc("GET /api/qoe/catalog", srv.getQoeCatalog)
 	srv.Mux.HandleFunc("GET /api/events", srv.streamEvents)
 	srv.Mux.HandleFunc("POST /api/ingest/push", srv.ingestPush)

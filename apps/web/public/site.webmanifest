@@ -1,0 +1,25 @@
+{
+  "name": "L'Assez — Journal indépendant",
+  "short_name": "L'Assez",
+  "description": "Enquêtes, reportages et actualité en continu. L'avenir est antifasciste.",
+  "lang": "fr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#FAF9F6",
+  "theme_color": "#0B0B0D",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -674,3 +674,34 @@ export async function getLiveFeed(
   const page = await getLiveFeedPage(limit, opts);
   return page.items;
 }
+
+export async function getLiveFeedItemById(id: string): Promise<LiveFeedItem | null> {
+  const cleanId = String(id || '').trim();
+  if (!/^\d{1,12}$/.test(cleanId)) {
+    return null;
+  }
+  const baseUrl = resolveDaemonBaseUrl();
+  const endpoint = `${baseUrl}/api/site/live-feed/${encodeURIComponent(cleanId)}`;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  try {
+    const res = await fetch(endpoint, {
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) {
+      return null;
+    }
+    const payload: unknown = await res.json();
+    const rawItem =
+      payload && typeof payload === 'object' && 'item' in payload
+        ? (payload as Record<string, unknown>).item
+        : payload;
+    return normalizeLiveItem(rawItem, 0);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}

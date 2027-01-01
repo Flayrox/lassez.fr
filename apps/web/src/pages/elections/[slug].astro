@@ -96,6 +96,7 @@ const breadcrumbLd = {
       : `Résultats, analyses et articles de L'Assez autour du scrutin ${labelPhrase}.`
   }
   canonical={canonicalUrl}
+  ogImage={`https://lassez.fr/api/og?title=${encodeURIComponent(`Résultats des ${labelPhrase} : carte et ${overview.communes.toLocaleString('fr-FR')} communes`)}&category=${encodeURIComponent('ÉLECTIONS')}`}
   articleSection="Élections"
   extraJsonLd={[collectionLd, breadcrumbLd]}
 >

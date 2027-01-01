@@ -534,3 +534,52 @@ body::after {
   vertical-align: super;
   line-height: 1;
 }
+
+@media print {
+  header,
+  footer,
+  nav,
+  button,
+  .lassez-no-print,
+  [role="dialog"],
+  [aria-label*="mascot"] {
+    display: none !important;
+  }
+
+  body::after {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-size: 11pt;
+    line-height: 1.5;
+  }
+
+  main {
+    max-width: 100% !important;
+    padding: 0 !important;
+  }
+
+  h1,
+  h2,
+  h3 {
+    page-break-after: avoid;
+    break-after: avoid;
+  }
+
+  img,
+  figure,
+  blockquote {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  .lassez-prose a[href^="http"]::after {
+    content: " (" attr(href) ")";
+    font-size: 0.85em;
+    color: #444444;
+    word-break: break-all;
+  }
+}

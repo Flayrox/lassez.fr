@@ -171,6 +171,7 @@ function candidateStatusLabel(isWinner: boolean, tour: number, maxTour: number, 
   title={seoTitle}
   description={seoDesc}
   canonical={canonicalUrl}
+  ogImage={`https://lassez.fr/api/og?title=${encodeURIComponent(`${detail.ville} : ${winnerParsed.name} (${formatPct(winner.pct)}) en tête`)}&category=${encodeURIComponent(`${label.toUpperCase()} · ${deptMeta.code}`)}`}
   articleSection="Élections"
   extraJsonLd={[breadcrumbLd, webPageLd, faqLd]}
 >

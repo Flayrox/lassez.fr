@@ -83,7 +83,7 @@ if (liveTickerRaw.length > 0) {
   const others = liveTickerRaw.filter((item) => !pickedIds.has(item.id));
   ribbonActus = [...alertes, ...others].slice(0, 3).map((item) => ({
     title: item.title,
-    href: `/en-continu#${encodeURIComponent(item.id)}`,
+    href: `/en-continu/${encodeURIComponent(item.id)}`,
     category: item.category,
     time: formatParisHHMM(item.publishedAt),
   }));
@@ -154,6 +154,8 @@ const jsonLdGraph = {
     <link rel="icon" type="image/svg+xml" href="/favicon-mascot.svg" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
     <link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <meta name="theme-color" content="#0B0B0D" />
     <link
       rel="preload"
       href="/fonts/cabinet-grotesk-900-normal.woff2"
@@ -173,6 +175,12 @@ const jsonLdGraph = {
       type="application/rss+xml"
       title="L'Assez · Flux RSS"
       href="https://lassez.fr/rss.xml"
+    />
+    <link
+      rel="alternate"
+      type="application/rss+xml"
+      title="L'Assez · En continu (RSS)"
+      href="https://lassez.fr/en-continu.xml"
     />
     {noindex ? (
       <meta name="robots" content="noindex, nofollow" />

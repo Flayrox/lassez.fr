@@ -397,3 +397,49 @@ func (srv *Server) getLiveFeed(w http.ResponseWriter, r *http.Request) {
 		"type":    typeFilter,
 	})
 }
+
+// GET /api/site/live-feed/{id} — lecture publique d'une dépêche unique
+// (uniquement QUEUED ou PUBLISHED ; 404 pour tout autre statut ou ID invalide).
+func (srv *Server) getLiveFeedItem(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" || len(id) > 12 {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "Dépêche introuvable"})
+		return
+	}
+	if _, err := strconv.ParseInt(id, 10, 64); err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "Dépêche introuvable"})
+		return
+	}
+	if srv.Client == nil {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "Dépêche introuvable"})
+		return
+	}
+
+	sig, err := srv.Client.GetSignal(store.ID(id))
+	if err != nil || sig == nil {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "Dépêche introuvable"})
+		return
+	}
+	st := strings.ToUpper(strings.TrimSpace(sig.Status))
+	if st != "QUEUED" && st != "PUBLISHED" {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "Dépêche introuvable"})
+		return
+	}
+
+	item, ok := toLiveFeedItem(*sig)
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "Dépêche introuvable"})
+		return
+	}
+	if item.ParentID != "" {
+		if parentSig, pErr := srv.Client.GetSignal(store.ID(item.ParentID)); pErr == nil && parentSig != nil {
+			pst := strings.ToUpper(strings.TrimSpace(parentSig.Status))
+			if pst == "QUEUED" || pst == "PUBLISHED" {
+				item.ParentTitle, _ = extractSignalHeadlineAndBody(parentSig)
+			}
+		}
+	}
+
+	w.Header().Set("Cache-Control", "public, max-age=30")
+	writeJSON(w, http.StatusOK, map[string]any{"item": item})
+}

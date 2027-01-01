@@ -1,0 +1,228 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { getLiveFeed, getLiveFeedItemById } from '@/lib/liveFeed';
+import { formatFrenchWireTime, formatRelativeFrenchTime } from '@/lib/liveFeedFormat';
+
+const id = String(Astro.params.id || '').trim();
+if (!/^\d{1,12}$/.test(id)) {
+  Astro.response.status = 404;
+  return Astro.rewrite('/404');
+}
+
+const [item, recentAll] = await Promise.all([
+  getLiveFeedItemById(id),
+  getLiveFeed(6),
+]);
+
+if (!item) {
+  Astro.response.status = 404;
+  return Astro.rewrite('/404');
+}
+
+Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120, stale-while-revalidate=600');
+
+const recentOthers = recentAll.filter((entry) => entry.id !== item.id).slice(0, 5);
+const exactTime = formatFrenchWireTime(item.publishedAt);
+const relTime = formatRelativeFrenchTime(item.publishedAt);
+const isAlerte = item.category.trim().toLowerCase() === 'alerte';
+
+const paragraphs = item.summary
+  ? item.summary
+      .split(/\n{2,}/)
+      .map((p) => p.trim())
+      .filter(Boolean)
+  : [];
+
+const descriptionText = (paragraphs[0] || item.title).replace(/\s+/g, ' ').slice(0, 160);
+const canonicalUrl = `https://lassez.fr/en-continu/${encodeURIComponent(item.id)}`;
+const ogImageUrl = `https://lassez.fr/api/og?title=${encodeURIComponent(item.title)}&category=${encodeURIComponent(item.category.toUpperCase())}`;
+
+const newsArticleLd: Record<string, unknown> = {
+  '@context': 'https://schema.org',
+  '@type': 'NewsArticle',
+  headline: item.title,
+  description: descriptionText,
+  mainEntityOfPage: canonicalUrl,
+  url: canonicalUrl,
+  inLanguage: 'fr-FR',
+  articleSection: item.category,
+  image: [ogImageUrl],
+  ...(item.publishedAt ? { datePublished: item.publishedAt, dateModified: item.publishedAt } : {}),
+  author: {
+    '@type': 'Organization',
+    name: "La rédaction de L'Assez",
+    url: 'https://lassez.fr/a-propos',
+  },
+  publisher: { '@id': 'https://lassez.fr/#organization' },
+};
+
+const breadcrumbLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Accueil', item: 'https://lassez.fr/' },
+    { '@type': 'ListItem', position: 2, name: 'En continu', item: 'https://lassez.fr/en-continu' },
+    { '@type': 'ListItem', position: 3, name: item.title, item: canonicalUrl },
+  ],
+};
+---
+
+<BaseLayout
+  title={`${item.title} | En continu — L'Assez`}
+  description={descriptionText}
+  canonical={canonicalUrl}
+  ogImage={ogImageUrl}
+  ogImageAlt={item.title}
+  ogType="article"
+  publishedTime={item.publishedAt}
+  modifiedTime={item.publishedAt}
+  articleSection={item.category}
+  extraJsonLd={[newsArticleLd, breadcrumbLd]}
+>
+  <article class="max-w-[780px] mx-auto px-5 sm:px-8 pt-8 pb-20 space-y-8">
+    <nav aria-label="Fil d'Ariane" class="flex flex-wrap items-center gap-2 text-xs font-medium text-[#45454B]">
+      <a href="/" class="hover:text-[#0B0B0D] lassez-focus">Accueil</a>
+      <span aria-hidden="true">/</span>
+      <a href="/en-continu" class="hover:text-[#0B0B0D] lassez-focus">En continu</a>
+      <span aria-hidden="true">/</span>
+      <span class="text-[#0B0B0D] font-semibold">Dépêche</span>
+    </nav>
+
+    <header class="border-b-2 border-[#0B0B0D] pb-6 space-y-4">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+        <span class={`font-bold inline-flex items-center gap-1.5 ${isAlerte ? 'text-[#C81700]' : 'text-[#0B0B0D]'}`}>
+          {isAlerte && (
+            <span aria-hidden="true" class="inline-block w-1.5 h-1.5 rounded-full bg-[#FF1E00]" />
+          )}
+          <span>{item.category}</span>
+        </span>
+        {relTime && <span class="font-semibold text-[#0B0B0D] tabular-nums">{relTime}</span>}
+        {exactTime && <span class="text-[#45454B] tabular-nums">{exactTime}</span>}
+        {item.sourceCount > 1 && (
+          <span class="text-[#45454B] tabular-nums">{item.sourceCount} sources recoupées</span>
+        )}
+      </div>
+
+      {item.parentId && (
+        <p class="text-xs text-[#45454B]">
+          <a
+            href={`/en-continu/${encodeURIComponent(item.parentId)}`}
+            class="hover:text-[#0B0B0D] hover:underline underline-offset-4 lassez-focus"
+          >
+            En réponse à : {item.parentTitle || 'la dépêche précédente'}
+          </a>
+        </p>
+      )}
+
+      <h1 class="font-display font-black text-3xl sm:text-4xl lg:text-[2.65rem] leading-[1.08] tracking-[-0.03em] text-[#0B0B0D]">
+        {item.title}
+      </h1>
+    </header>
+
+    {paragraphs.length > 0 && (
+      <div class="lassez-prose space-y-5 text-base sm:text-[1.125rem] leading-[1.68] text-[#0B0B0D]/90">
+        {paragraphs.map((para) => (
+          <p class="whitespace-pre-line">{para}</p>
+        ))}
+      </div>
+    )}
+
+    <div class="pt-4 border-t border-[#0B0B0D]/20 flex flex-wrap items-center justify-between gap-4 text-xs lassez-no-print">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+        {item.sourceName && (
+          <span class="font-medium text-[#45454B]">Source : {item.sourceName}</span>
+        )}
+        {item.url && (
+          <a
+            href={item.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="font-bold text-[#C81700] hover:underline underline-offset-4 lassez-focus"
+          >
+            Lire la source
+          </a>
+        )}
+      </div>
+
+      <button
+        type="button"
+        id="copy-dispatch-link"
+        data-share-url={canonicalUrl}
+        data-share-title={item.title}
+        class="lassez-btn lassez-btn-outline lassez-btn-sm"
+      >
+        Copier le lien
+      </button>
+    </div>
+
+    {recentOthers.length > 0 && (
+      <section class="pt-10 border-t-2 border-[#0B0B0D] space-y-5 lassez-no-print">
+        <div class="flex items-baseline justify-between gap-4">
+          <h2 class="font-display font-black text-2xl tracking-[-0.025em] text-[#0B0B0D]">
+            Dernières dépêches
+          </h2>
+          <a
+            href="/en-continu"
+            class="text-xs font-bold text-[#C81700] hover:underline underline-offset-4 lassez-focus"
+          >
+            Tout le fil
+          </a>
+        </div>
+        <ol class="divide-y divide-[#0B0B0D]/15 border-b border-[#0B0B0D]/15">
+          {recentOthers.map((other) => {
+            const otherTime = formatFrenchWireTime(other.publishedAt);
+            const otherAlerte = other.category.trim().toLowerCase() === 'alerte';
+            return (
+              <li class="py-4 flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-5">
+                <span class="text-xs tabular-nums shrink-0 w-36 text-[#45454B]">
+                  <span class={otherAlerte ? 'font-bold text-[#C81700]' : 'font-semibold text-[#0B0B0D]'}>
+                    {other.category}
+                  </span>
+                  {otherTime ? ` · ${otherTime}` : ''}
+                </span>
+                <a
+                  href={`/en-continu/${encodeURIComponent(other.id)}`}
+                  class="font-display font-bold text-base sm:text-lg leading-snug text-[#0B0B0D] hover:text-[#C81700] hover:underline underline-offset-4 lassez-focus"
+                >
+                  {other.title}
+                </a>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+    )}
+  </article>
+
+  <script is:inline>
+    (() => {
+      const btn = document.getElementById('copy-dispatch-link');
+      if (!btn) return;
+      btn.addEventListener('click', async () => {
+        const url = btn.getAttribute('data-share-url') || window.location.href;
+        const original = btn.textContent;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(url);
+          } else {
+            const input = document.createElement('input');
+            input.value = url;
+            document.body.appendChild(input);
+            input.select();
+            document.execCommand('copy');
+            document.body.removeChild(input);
+          }
+          btn.textContent = 'Lien copié';
+          setTimeout(() => {
+            btn.textContent = original || 'Copier le lien';
+          }, 2000);
+        } catch {
+          btn.textContent = 'Copie impossible';
+          setTimeout(() => {
+            btn.textContent = original || 'Copier le lien';
+          }, 2000);
+        }
+      });
+    })();
+  </script>
+</BaseLayout>

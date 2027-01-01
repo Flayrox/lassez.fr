@@ -18,6 +18,7 @@ import {
 const slug = String(Astro.params.slug || '').trim().toLowerCase();
 if (!/^[a-z0-9-]{3,40}$/.test(slug)) {
   Astro.response.status = 404;
+  return Astro.rewrite('/404');
 }
 
 const query = Astro.url.searchParams.get('q')?.trim().slice(0, 80) || '';
@@ -25,16 +26,21 @@ const dept = Astro.url.searchParams.get('dept')?.trim().slice(0, 5) || '';
 const tourParam = Number(Astro.url.searchParams.get('tour') || '0');
 const tour = tourParam === 1 || tourParam === 2 ? tourParam : 0;
 
-const [summary, filteredResults, postsRes] = await Promise.all([
-  getElectionSummary(slug),
+const summary = await getElectionSummary(slug);
+if (!summary) {
+  Astro.response.status = 404;
+  return Astro.rewrite('/404');
+}
+
+const [filteredResults, postsRes] = await Promise.all([
   query || dept || tour > 0
     ? searchElectionResults(slug, { q: query, dept, tour, limit: 100 })
     : Promise.resolve(null),
   getPublicPosts({ limit: 80 }),
 ]);
 
-const label = summary?.label || formatElectionLabel(slug);
-const rows = filteredResults ?? summary?.sample ?? [];
+const label = summary.label || formatElectionLabel(slug);
+const rows = filteredResults ?? summary.sample ?? [];
 
 const slugTokens = slug
   .split('-')
@@ -192,7 +198,7 @@ const collectionLd = {
             Base de résultats en attente de synchronisation.
           </p>
           <p class="text-sm leading-relaxed text-[#45454B] max-w-2xl">
-            Aucun résultat officiel n’est encore chargé pour {label} sur ce serveur. Dès que le fichier <code>data/elections/{slug}.db</code> est importé ou synchronisé, ce tableau et ses filtres par commune s’activent automatiquement.
+            Aucun résultat officiel n’est encore chargé pour {label}. Dès que les résultats seront synchronisés par la rédaction, ce tableau et ses filtres par commune s’activent automatiquement.
           </p>
         </div>
       )}

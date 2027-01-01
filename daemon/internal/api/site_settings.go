@@ -688,8 +688,22 @@ func (srv *Server) AuthMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-// Handler retourne le mux complet entouré de la récupération de panique, du CORS strict,
-// de l'auth middleware et de la limite de taille des requêtes.
+func (srv *Server) hasValidAdminToken(r *http.Request) bool {
+	token := strings.TrimSpace(os.Getenv("DAEMON_API_TOKEN"))
+	if token == "" {
+		return false
+	}
+	auth := r.Header.Get("Authorization")
+	const prefix = "Bearer "
+	if !strings.HasPrefix(auth, prefix) {
+		return false
+	}
+	provided := strings.TrimSpace(strings.TrimPrefix(auth, prefix))
+	return provided != "" && subtle.ConstantTimeCompare([]byte(provided), []byte(token)) == 1
+}
+
+// Handler retourne le mux complet entouré de la récupération de panique, des en-têtes de sécurité,
+// du CORS strict, de l'auth middleware et de la limite de taille des requêtes.
 func (srv *Server) Handler() http.Handler {
-	return RecoverMiddleware(CORS(srv.AuthMiddleware(MaxBodyMiddleware(maxRequestBodyBytes, srv.Mux))))
+	return RecoverMiddleware(SecurityHeaders(CORS(srv.AuthMiddleware(MaxBodyMiddleware(maxRequestBodyBytes, srv.Mux)))))
 }

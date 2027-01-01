@@ -38,5 +38,7 @@ func (srv *Server) serveMediaBankFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "public, max-age=604800")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cross-Origin-Resource-Policy", "cross-origin")
 	http.ServeFile(w, r, full)
 }

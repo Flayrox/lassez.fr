@@ -16,8 +16,9 @@ const rateBuckets = new Map<string, { count: number; resetAt: number }>();
 function getClientIp(request: Request, clientAddress?: string): string {
   const forwarded = request.headers.get('x-forwarded-for');
   if (forwarded) {
-    const first = forwarded.split(',')[0]?.trim();
-    if (first) return first;
+    const parts = forwarded.split(',').map((s) => s.trim()).filter(Boolean);
+    const last = parts[parts.length - 1];
+    if (last) return last;
   }
   const realIp = request.headers.get('x-real-ip')?.trim();
   if (realIp) return realIp;

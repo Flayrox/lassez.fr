@@ -237,8 +237,15 @@ func electionStats(path string) (communes, departments int) {
 	return
 }
 
+func isRegisteredElection(reg electionsRegistry, slug string) bool {
+	if slug == "" {
+		return false
+	}
+	return reg.TargetSlug == slug || contains(reg.DisplaySlugs, slug) || contains(reg.SitemapSlugs, slug)
+}
+
 // listElections — GET /api/elections → registre + infos de chaque scrutin.
-func (srv *Server) listElections(w http.ResponseWriter, _ *http.Request) {
+func (srv *Server) listElections(w http.ResponseWriter, r *http.Request) {
 	reg := srv.readRegistry()
 	dir := srv.electionsDir()
 	target := reg.TargetSlug
@@ -251,7 +258,7 @@ func (srv *Server) listElections(w http.ResponseWriter, _ *http.Request) {
 		inSitemap[s] = true
 	}
 
-	// Union : scrutins du registre + fichiers .db présents sur disque.
+	// Union : scrutins du registre + fichiers .db présents sur disque (admin uniquement).
 	bySlug := map[string]bool{}
 	for _, s := range reg.DisplaySlugs {
 		bySlug[s] = true
@@ -262,10 +269,12 @@ func (srv *Server) listElections(w http.ResponseWriter, _ *http.Request) {
 	if target != "" {
 		bySlug[target] = true
 	}
-	if entries, err := os.ReadDir(dir); err == nil {
-		for _, e := range entries {
-			if !e.IsDir() && strings.HasSuffix(e.Name(), ".db") {
-				bySlug[strings.TrimSuffix(e.Name(), ".db")] = true
+	if srv.hasValidAdminToken(r) {
+		if entries, err := os.ReadDir(dir); err == nil {
+			for _, e := range entries {
+				if !e.IsDir() && strings.HasSuffix(e.Name(), ".db") {
+					bySlug[strings.TrimSuffix(e.Name(), ".db")] = true
+				}
 			}
 		}
 	}
@@ -429,6 +438,10 @@ func (srv *Server) getElectionSummary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reg := srv.readRegistry()
+	if !isRegisteredElection(reg, slug) {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "scrutin introuvable"})
+		return
+	}
 	displayed := contains(reg.DisplaySlugs, slug)
 	inSitemap := contains(reg.SitemapSlugs, slug)
 
@@ -489,6 +502,11 @@ func (srv *Server) getElectionResults(w http.ResponseWriter, r *http.Request) {
 	path, err := srv.electionDbPath(slug)
 	if err != nil {
 		writeJSON(w, 400, map[string]any{"error": err.Error()})
+		return
+	}
+	reg := srv.readRegistry()
+	if !isRegisteredElection(reg, slug) {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "scrutin introuvable"})
 		return
 	}
 	if _, statErr := os.Stat(path); statErr != nil {

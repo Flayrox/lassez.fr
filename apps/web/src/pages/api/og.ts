@@ -84,7 +84,73 @@ function wrapLines(text: string, maxChars = 28, maxLines = 4): string[] {
   return lines;
 }
 
-export const GET: APIRoute = async ({ url }) => {
+const OG_RATE_WINDOW_MS = 60 * 1000;
+const OG_RATE_MAX = 40;
+const OG_RATE_MAX_KEYS = 5000;
+const OG_CACHE_MAX = 64;
+
+const ogRateBuckets = new Map<string, { count: number; resetAt: number }>();
+const ogPngCache = new Map<string, Uint8Array>();
+
+function getClientIp(request: Request, clientAddress?: string): string {
+  const forwarded = request.headers.get('x-forwarded-for');
+  if (forwarded) {
+    const parts = forwarded.split(',').map((s) => s.trim()).filter(Boolean);
+    const last = parts[parts.length - 1];
+    if (last) return last;
+  }
+  const realIp = request.headers.get('x-real-ip')?.trim();
+  if (realIp) return realIp;
+  return clientAddress?.trim() || 'unknown';
+}
+
+function checkOgRateLimit(ip: string): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  const existing = ogRateBuckets.get(ip);
+
+  if (!existing || now >= existing.resetAt) {
+    if (ogRateBuckets.size >= OG_RATE_MAX_KEYS) {
+      for (const [k, v] of ogRateBuckets.entries()) {
+        if (now >= v.resetAt) ogRateBuckets.delete(k);
+        if (ogRateBuckets.size < OG_RATE_MAX_KEYS) break;
+      }
+      if (ogRateBuckets.size >= OG_RATE_MAX_KEYS) {
+        const oldest = ogRateBuckets.keys().next().value;
+        if (oldest !== undefined) ogRateBuckets.delete(oldest);
+      }
+    }
+    ogRateBuckets.set(ip, { count: 1, resetAt: now + OG_RATE_WINDOW_MS });
+    return { allowed: true, retryAfterSec: 0 };
+  }
+
+  if (existing.count >= OG_RATE_MAX) {
+    return {
+      allowed: false,
+      retryAfterSec: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)),
+    };
+  }
+
+  existing.count += 1;
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+export const GET: APIRoute = async ({ url, request, clientAddress }) => {
+  const ip = getClientIp(request, clientAddress);
+  const rate = checkOgRateLimit(ip);
+  if (!rate.allowed) {
+    return new Response(
+      JSON.stringify({ error: 'Trop de requêtes. Réessayez dans un instant.' }),
+      {
+        status: 429,
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'Retry-After': String(rate.retryAfterSec),
+        },
+      }
+    );
+  }
+
   const rawTitle = sanitizeTextParam(
     url.searchParams.get('title') || "L'Assez : journal indépendant"
   );
@@ -94,6 +160,20 @@ export const GET: APIRoute = async ({ url }) => {
 
   const title = rawTitle.slice(0, 140) || "L'Assez : journal indépendant";
   const category = rawCategory.slice(0, 32) || 'ENQUÊTE';
+  const cacheKey = `${category}|${title}`;
+  const cached = ogPngCache.get(cacheKey);
+  if (cached) {
+    ogPngCache.delete(cacheKey);
+    ogPngCache.set(cacheKey, cached);
+    return new Response(new Uint8Array(cached), {
+      status: 200,
+      headers: {
+        'Content-Type': 'image/png',
+        'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800',
+        'X-Robots-Tag': 'noindex',
+      },
+    });
+  }
   const lines = wrapLines(title, 28, 4);
   const lineHeight = 64;
   const startY = lines.length <= 2 ? 290 : 250;
@@ -133,7 +213,14 @@ export const GET: APIRoute = async ({ url }) => {
       .png({ compressionLevel: 8 })
       .toBuffer();
 
-    return new Response(new Uint8Array(png), {
+    const bytes = new Uint8Array(png);
+    if (ogPngCache.size >= OG_CACHE_MAX) {
+      const oldest = ogPngCache.keys().next().value;
+      if (oldest !== undefined) ogPngCache.delete(oldest);
+    }
+    ogPngCache.set(cacheKey, bytes);
+
+    return new Response(new Uint8Array(bytes), {
       status: 200,
       headers: {
         'Content-Type': 'image/png',

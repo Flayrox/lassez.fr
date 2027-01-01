@@ -668,6 +668,16 @@ func isAllowedOrigin(origin string) bool {
 	return false
 }
 
+// SecurityHeaders applique les en-têtes HTTP de base sur toutes les réponses du daemon.
+func SecurityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		w.Header().Set("X-Frame-Options", "DENY")
+		next.ServeHTTP(w, r)
+	})
+}
+
 // CORS strict par allowlist (CORS_ALLOWED_ORIGINS) avec support DELETE et Authorization.
 func CORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

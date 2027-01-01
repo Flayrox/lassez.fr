@@ -1,6 +1,7 @@
 import { getEnv } from './env';
 import type { LiveFeedItem } from './liveFeedFormat';
 import { formatCategoryLabel, stripHtml } from './site-helpers';
+import { getWireDossierBySlug } from './wireDossiers';
 
 export {
   formatFrenchWireTime,
@@ -567,6 +568,7 @@ export interface LiveFeedOptions {
   days?: 7 | 14 | 30;
   offset?: number;
   q?: string;
+  dossier?: string;
 }
 
 export async function getLiveFeedPage(
@@ -593,6 +595,10 @@ export async function getLiveFeedPage(
   const cleanQuery = typeof opts.q === 'string' ? opts.q.trim().slice(0, 120) : '';
   if (cleanQuery) {
     params.set('q', cleanQuery);
+  }
+  const activeDossier = getWireDossierBySlug(opts.dossier);
+  if (activeDossier) {
+    params.set('any', activeDossier.terms.join(','));
   }
   const endpoint = `${baseUrl}/api/site/live-feed?${params.toString()}`;
 

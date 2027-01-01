@@ -48,6 +48,7 @@ export const GET: APIRoute = async () => {
       addUrl(`${siteUrl}${page.href}`);
     }
   }
+  addUrl(`${siteUrl}/elections/presidentielle-2027`);
 
   for (const e of elections) {
     if (e.displayed && e.inSitemap) {

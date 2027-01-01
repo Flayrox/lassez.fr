@@ -33,7 +33,10 @@ export const GET: APIRoute = async ({ url }) => {
   const rawQuery = url.searchParams.get('q')?.trim();
   const q = rawQuery ? rawQuery.slice(0, 120) : undefined;
 
-  const page = await getLiveFeedPage(limit, { offset, sort, type, days, q });
+  const rawDossier = url.searchParams.get('dossier')?.trim();
+  const dossier = rawDossier ? rawDossier.slice(0, 48) : undefined;
+
+  const page = await getLiveFeedPage(limit, { offset, sort, type, days, q, dossier });
 
   return new Response(JSON.stringify(page), {
     status: 200,

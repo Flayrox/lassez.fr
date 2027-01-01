@@ -1,0 +1,339 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { ElectionSearchBox } from '@/components/elections/ElectionSearchBox';
+import { getLiveFeedPage } from '@/lib/liveFeed';
+import { formatFrenchWireTime, formatRelativeFrenchTime } from '@/lib/liveFeedFormat';
+import { getPublicPosts } from '@/lib/qoe';
+import { getArticleUrl } from '@/lib/getArticleUrl';
+import { getElectionOverview } from '@/lib/elections';
+import {
+  formatCategoryLabel,
+  formatFrenchDate,
+  getPostImageUrl,
+  getPrimaryCategory,
+  stripHtml,
+} from '@/lib/site-helpers';
+
+Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120, stale-while-revalidate=600');
+
+const [wireRes, postsRes, municipalesOverview] = await Promise.all([
+  getLiveFeedPage(10, { sort: 'recent', dossier: 'presidentielle-2027' }),
+  getPublicPosts({ limit: 24 }),
+  getElectionOverview('municipales-2026'),
+]);
+
+const keywords = ['présidentielle', '2027', 'élection', 'candidat', 'sondage', 'programme'];
+const matchedPosts = postsRes.docs
+  .filter((post) => {
+    const catHit = post.categories.some((c) => {
+      const s = c.slug.toLowerCase();
+      return s === 'elections' || s.includes('presidentielle') || s.includes('2027');
+    });
+    if (catHit) return true;
+    const hay = `${post.title} ${stripHtml(post.excerpt)}`.toLowerCase();
+    return keywords.some((kw) => hay.includes(kw));
+  })
+  .slice(0, 6);
+
+const milestones = [
+  {
+    step: '01 · Constitution',
+    title: 'Avril – mai 2027',
+    detail:
+      'L’article 7 de la Constitution impose l’élection entre 20 et 35 jours avant l’expiration du mandat en cours.',
+  },
+  {
+    step: '02 · Parrainages',
+    title: '500 signatures d’élus',
+    detail:
+      'Recueillies dans au moins 30 départements ou collectivités d’outre-mer, sans dépasser 10 % dans un même territoire.',
+  },
+  {
+    step: '03 · Validation',
+    title: 'Conseil constitutionnel',
+    detail:
+      'Publication officielle de la liste définitive des candidatures qualifiées et ouverture de la période d’égalité stricte.',
+  },
+  {
+    step: '04 · Campagne officielle',
+    title: 'Deux tours au suffrage direct',
+    detail:
+      'Contrôle du temps de parole audiovisuel, plafonds de dépenses de campagne et second tour 14 jours après le premier.',
+  },
+];
+
+const pollChecks = [
+  {
+    title: 'Marges d’erreur (±2 à 3 pts)',
+    text: 'Un écart de 1 ou 2 points entre deux candidatures reste statistiquement indiscernable : le transformer en « percée » ou en « chute » relève du récit médiatique.',
+  },
+  {
+    title: 'Échantillons par quotas',
+    text: 'Les instituts n’interrogent presque plus au hasard mais sur des panels en ligne recrutés à l’avance, ce qui surreprésente les publics les plus disponibles.',
+  },
+  {
+    title: 'Redressement opaque',
+    text: 'Les résultats bruts sont corrigés selon les votes déclarés passés et l’abstention estimée. Deux instituts peuvent obtenir des écarts sensibles à partir des mêmes réponses.',
+  },
+  {
+    title: 'Propriété & agenda',
+    text: 'Les sondages sont souvent commandés par des médias ou des groupes de presse pour imposer un cadre de débat avant même le dépôt des programmes.',
+  },
+];
+
+const canonicalUrl = 'https://lassez.fr/elections/presidentielle-2027';
+const ogImageUrl = `https://lassez.fr/api/og?title=${encodeURIComponent('Présidentielle 2027 : calendrier, dépêches et sondages')}&category=${encodeURIComponent('ÉLECTIONS 2027')}`;
+
+const collectionLd = {
+  '@context': 'https://schema.org',
+  '@type': 'CollectionPage',
+  name: "Présidentielle 2027 : calendrier, dépêches et décryptage | L'Assez",
+  url: canonicalUrl,
+  inLanguage: 'fr-FR',
+};
+
+const breadcrumbLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Accueil', item: 'https://lassez.fr/' },
+    { '@type': 'ListItem', position: 2, name: 'Élections', item: 'https://lassez.fr/elections' },
+    { '@type': 'ListItem', position: 3, name: 'Présidentielle 2027', item: canonicalUrl },
+  ],
+};
+---
+
+<BaseLayout
+  title="Présidentielle 2027 : calendrier, dépêches et décryptage | L'Assez"
+  description="Calendrier constitutionnel, suivi en continu de la campagne, analyses et guide critique pour lire les sondages de la présidentielle 2027."
+  canonical={canonicalUrl}
+  ogImage={ogImageUrl}
+  articleSection="Élections 2027"
+  extraJsonLd={[collectionLd, breadcrumbLd]}
+>
+  <div class="max-w-[1180px] mx-auto px-5 sm:px-8 pt-8 pb-24 space-y-14">
+    <header class="border-b-2 border-[#0B0B0D] pb-8 space-y-5">
+      <nav aria-label="Fil d'Ariane" class="flex flex-wrap items-center gap-2 text-xs font-medium text-[#45454B]">
+        <a href="/" class="hover:text-[#0B0B0D] lassez-focus">Accueil</a>
+        <span aria-hidden="true">/</span>
+        <a href="/elections" class="hover:text-[#0B0B0D] lassez-focus">Élections</a>
+        <span aria-hidden="true">/</span>
+        <span class="text-[#0B0B0D] font-semibold">Présidentielle 2027</span>
+      </nav>
+
+      <div class="flex flex-wrap items-end justify-between gap-6">
+        <div class="space-y-3 max-w-3xl">
+          <p class="text-xs font-bold uppercase tracking-[0.06em] text-[#C81700]">
+            Dossier électoral en cours
+          </p>
+          <h1 class="font-display font-black text-4xl sm:text-5xl leading-[1.02] tracking-[-0.03em] text-[#0B0B0D]">
+            Présidentielle 2027
+          </h1>
+          <p class="text-base sm:text-lg leading-relaxed text-[#45454B]">
+            Repères constitutionnels, fil de dépêches dédié et clés de lecture critiques pour suivre la campagne loin de la petite phrase et du commentaire sondagier.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-4 text-xs font-bold">
+          <a
+            href="/en-continu?dossier=presidentielle-2027"
+            class="lassez-btn lassez-btn-editorial lassez-btn-sm"
+          >
+            Tout le fil 2027
+          </a>
+          <a
+            href="/en-continu.xml?dossier=presidentielle-2027"
+            class="text-[#45454B] hover:text-[#0B0B0D] hover:underline underline-offset-4 lassez-focus"
+          >
+            Flux RSS 2027
+          </a>
+        </div>
+      </div>
+    </header>
+
+    {/* Calendrier constitutionnel */}
+    <section aria-label="Calendrier constitutionnel" class="space-y-4">
+      <div class="flex flex-wrap items-baseline justify-between gap-2 border-b-2 border-[#0B0B0D] pb-2">
+        <h2 class="font-display font-black text-2xl tracking-[-0.025em] text-[#0B0B0D]">
+          Calendrier et règles du scrutin
+        </h2>
+        <span class="text-xs text-[#45454B]">
+          Dates exactes fixées par décret de convocation
+        </span>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-b border-[#0B0B0D]/15 divide-y sm:divide-y-0 sm:divide-x divide-[#0B0B0D]/15">
+        {milestones.map((m) => (
+          <div class="py-5 sm:px-5 first:sm:pl-0 last:sm:pr-0 space-y-2">
+            <p class="text-[11px] font-bold uppercase tracking-[0.06em] text-[#C81700]">
+              {m.step}
+            </p>
+            <h3 class="font-display font-black text-xl leading-tight text-[#0B0B0D]">
+              {m.title}
+            </h3>
+            <p class="text-sm leading-relaxed text-[#45454B]">
+              {m.detail}
+            </p>
+          </div>
+        ))}
+      </div>
+    </section>
+
+    {/* Fil en continu Présidentielle 2027 */}
+    <section aria-label="Dépêches Présidentielle 2027" class="space-y-5">
+      <div class="flex flex-wrap items-baseline justify-between gap-4 border-b-2 border-[#0B0B0D] pb-2">
+        <h2 class="font-display font-black text-2xl tracking-[-0.025em] text-[#0B0B0D]">
+          Dernières dépêches
+        </h2>
+        <a
+          href="/en-continu?dossier=presidentielle-2027"
+          class="text-xs font-bold text-[#C81700] hover:underline underline-offset-4 lassez-focus"
+        >
+          Voir les {wireRes.total > 0 ? `${wireRes.total} dépêches` : 'dépêches'} →
+        </a>
+      </div>
+
+      {wireRes.items.length > 0 ? (
+        <ol class="divide-y divide-[#0B0B0D]/15 border-b border-[#0B0B0D]/15">
+          {wireRes.items.map((item) => {
+            const exactTime = formatFrenchWireTime(item.publishedAt);
+            const relTime = formatRelativeFrenchTime(item.publishedAt);
+            const isAlerte = item.category.trim().toLowerCase() === 'alerte';
+            return (
+              <li class="py-5 grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-6">
+                <div class="md:col-span-3 text-xs space-y-0.5 tabular-nums">
+                  <p class={isAlerte ? 'font-bold text-[#C81700]' : 'font-bold text-[#0B0B0D]'}>
+                    {item.category}
+                  </p>
+                  <p class="text-[#45454B]">
+                    {relTime || exactTime}
+                  </p>
+                </div>
+                <div class="md:col-span-9 space-y-1.5">
+                  <h3 class="font-display font-bold text-lg sm:text-xl leading-snug text-[#0B0B0D]">
+                    <a
+                      href={`/en-continu/${encodeURIComponent(item.id)}`}
+                      class="hover:text-[#C81700] hover:underline underline-offset-4 lassez-focus"
+                    >
+                      {item.title}
+                    </a>
+                  </h3>
+                  {item.summary && (
+                    <p class="text-sm text-[#45454B] leading-relaxed line-clamp-2">
+                      {item.summary}
+                    </p>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      ) : (
+        <div class="bg-[#EDEBE4] p-6 border-l-4 border-[#FF1E00] text-sm text-[#45454B]">
+          Aucune dépêche récente classée dans ce dossier pour le moment. Les nouveaux signaux s’afficheront automatiquement ici.
+        </div>
+      )}
+    </section>
+
+    {/* Articles / enquêtes liés */}
+    {matchedPosts.length > 0 && (
+      <section aria-label="Enquêtes et analyses" class="space-y-5">
+        <h2 class="font-display font-black text-2xl tracking-[-0.025em] text-[#0B0B0D] border-b-2 border-[#0B0B0D] pb-2">
+          Enquêtes et analyses
+        </h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-x-7 gap-y-10">
+          {matchedPosts.map((post) => {
+            const cat = getPrimaryCategory(post);
+            const img = getPostImageUrl(post);
+            const href = getArticleUrl(post);
+            return (
+              <article class="flex flex-col space-y-3">
+                {img && (
+                  <a href={href} class="block aspect-[16/10] overflow-hidden bg-[#EDEBE4]">
+                    <img
+                      src={img}
+                      alt={post.title}
+                      loading="lazy"
+                      class="w-full h-full object-cover lassez-photo-print"
+                    />
+                  </a>
+                )}
+                <div class="space-y-1.5">
+                  <p class="text-xs font-bold text-[#C81700]">
+                    {cat ? formatCategoryLabel(cat.slug, cat.name) : 'Politique'}
+                    {post.publishedAt && (
+                      <span class="font-normal text-[#45454B]">
+                        {' · '}
+                        {formatFrenchDate(post.publishedAt)}
+                      </span>
+                    )}
+                  </p>
+                  <h3 class="font-display font-bold text-xl leading-snug text-[#0B0B0D]">
+                    <a href={href} class="hover:text-[#C81700] hover:underline underline-offset-4">
+                      {post.title}
+                    </a>
+                  </h3>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+    )}
+
+    {/* Guide critique des sondages */}
+    <section aria-label="Décrypter les sondages" class="space-y-4">
+      <div class="border-b-2 border-[#0B0B0D] pb-2">
+        <h2 class="font-display font-black text-2xl tracking-[-0.025em] text-[#0B0B0D]">
+          Lire les sondages sans se faire piéger
+        </h2>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 border-b border-[#0B0B0D]/15 divide-y md:divide-y-0 md:divide-x divide-[#0B0B0D]/15">
+        <div class="divide-y divide-[#0B0B0D]/15 md:pr-8">
+          {pollChecks.slice(0, 2).map((item) => (
+            <div class="py-5 space-y-1.5">
+              <h3 class="font-display font-bold text-lg text-[#0B0B0D]">{item.title}</h3>
+              <p class="text-sm leading-relaxed text-[#45454B]">{item.text}</p>
+            </div>
+          ))}
+        </div>
+        <div class="divide-y divide-[#0B0B0D]/15 md:pl-8">
+          {pollChecks.slice(2).map((item) => (
+            <div class="py-5 space-y-1.5">
+              <h3 class="font-display font-bold text-lg text-[#0B0B0D]">{item.title}</h3>
+              <p class="text-sm leading-relaxed text-[#45454B]">{item.text}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+
+    {/* Pont vers les municipales 2026 */}
+    {municipalesOverview?.available && (
+      <section aria-label="Comparer avec les municipales 2026" class="bg-[#F3F1EA] border-l-4 border-[#0B0B0D] p-6 sm:p-8 space-y-5">
+        <div class="flex flex-wrap items-baseline justify-between gap-4">
+          <div class="space-y-1.5 max-w-2xl">
+            <p class="text-xs font-bold uppercase tracking-[0.06em] text-[#C81700]">
+              Base de comparaison
+            </p>
+            <h2 class="font-display font-black text-2xl sm:text-3xl tracking-[-0.025em] text-[#0B0B0D]">
+              Explorer les résultats des municipales 2026
+            </h2>
+            <p class="text-sm text-[#45454B] leading-relaxed tabular-nums">
+              {municipalesOverview.communes.toLocaleString('fr-FR')} communes et {municipalesOverview.departments} départements pour mesurer l’implantation locale des blocs politiques avant 2027.
+            </p>
+          </div>
+          <a
+            href="/elections/municipales-2026"
+            class="text-xs font-bold text-[#C81700] hover:underline underline-offset-4 lassez-focus"
+          >
+            Voir la carte nationale →
+          </a>
+        </div>
+
+        <div class="max-w-2xl">
+          <ElectionSearchBox client:load electionSlug="municipales-2026" />
+        </div>
+      </section>
+    )}
+  </div>
+</BaseLayout>

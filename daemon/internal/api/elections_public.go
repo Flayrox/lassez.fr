@@ -1090,8 +1090,8 @@ func (srv *Server) suggestElectionCommunes(w http.ResponseWriter, r *http.Reques
 
 	var conds []string
 	var args []any
-	conds = append(conds, `(e.ville_norm LIKE ? OR UPPER(e.code_insee) LIKE ? OR (LENGTH(e.code_insee) > 5 AND UPPER(SUBSTR(e.code_insee, LENGTH(e.code_insee) - 4)) LIKE ?))`)
-	args = append(args, containsPattern, inseePattern, inseePattern)
+	conds = append(conds, `(e.ville_norm LIKE ? OR UPPER(e.code_departement) = ? OR UPPER(e.code_insee) LIKE ? OR (LENGTH(e.code_insee) > 5 AND UPPER(SUBSTR(e.code_insee, LENGTH(e.code_insee) - 4)) LIKE ?))`)
+	args = append(args, containsPattern, strings.ToUpper(qNorm), inseePattern, inseePattern)
 	if dept != "" {
 		conds = append(conds, `UPPER(e.code_departement) = ?`)
 		args = append(args, dept)

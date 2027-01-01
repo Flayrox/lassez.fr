@@ -119,38 +119,55 @@ const breadcrumbLd = {
       )}
     </header>
 
-    {activeElections.length > 0 && (
-      <section aria-label="Scrutins disponibles" class="space-y-4">
-        <h2 class="font-display font-black text-2xl tracking-[-0.025em] text-[#0B0B0D] border-b-2 border-[#0B0B0D] pb-2">
-          Scrutins
-        </h2>
-        <div class="divide-y divide-[#0B0B0D]/15 border-b border-[#0B0B0D]/15">
-          {activeElections.map((elec) => (
-            <a
-              href={`/elections/${elec.slug}`}
-              class="group flex flex-wrap items-baseline justify-between gap-4 py-4 hover:bg-[#F3F1EA]/70 px-2 -mx-2 transition-colors lassez-focus"
-            >
-              <div class="space-y-1">
-                <p class="text-[11px] font-bold uppercase tracking-[0.06em] text-[#C81700]">
-                  {elec.isTarget ? 'Scrutin principal' : 'Archive électorale'}
-                </p>
-                <h3 class="font-display font-black text-2xl tracking-[-0.02em] text-[#0B0B0D] group-hover:text-[#FF1E00] transition-colors">
-                  {elec.label || elec.slug}
-                </h3>
-                <p class="text-sm text-[#45454B] tabular-nums">
-                  {elec.communes > 0
-                    ? `${elec.communes.toLocaleString('fr-FR')} communes · ${elec.departments} départements`
-                    : 'Résultats en cours de préparation'}
-                </p>
-              </div>
-              <span class="text-sm font-bold text-[#0B0B0D] group-hover:text-[#FF1E00] shrink-0">
-                Carte &amp; résultats →
-              </span>
-            </a>
-          ))}
-        </div>
-      </section>
-    )}
+    <section aria-label="Scrutins disponibles" class="space-y-4">
+      <h2 class="font-display font-black text-2xl tracking-[-0.025em] text-[#0B0B0D] border-b-2 border-[#0B0B0D] pb-2">
+        Scrutins
+      </h2>
+      <div class="divide-y divide-[#0B0B0D]/15 border-b border-[#0B0B0D]/15">
+        <a
+          href="/elections/presidentielle-2027"
+          class="group flex flex-wrap items-baseline justify-between gap-4 py-4 hover:bg-[#F3F1EA]/70 px-2 -mx-2 transition-colors lassez-focus"
+        >
+          <div class="space-y-1">
+            <p class="text-[11px] font-bold uppercase tracking-[0.06em] text-[#C81700]">
+              En préparation
+            </p>
+            <h3 class="font-display font-black text-2xl tracking-[-0.02em] text-[#0B0B0D] group-hover:text-[#FF1E00] transition-colors">
+              Présidentielle 2027
+            </h3>
+            <p class="text-sm text-[#45454B]">
+              Calendrier constitutionnel, dépêches de campagne en continu et décryptage critique des sondages.
+            </p>
+          </div>
+          <span class="text-sm font-bold text-[#0B0B0D] group-hover:text-[#FF1E00] shrink-0">
+            Ouvrir le dossier →
+          </span>
+        </a>
+        {activeElections.map((elec) => (
+          <a
+            href={`/elections/${elec.slug}`}
+            class="group flex flex-wrap items-baseline justify-between gap-4 py-4 hover:bg-[#F3F1EA]/70 px-2 -mx-2 transition-colors lassez-focus"
+          >
+            <div class="space-y-1">
+              <p class="text-[11px] font-bold uppercase tracking-[0.06em] text-[#C81700]">
+                {elec.isTarget ? 'Scrutin principal' : 'Archive électorale'}
+              </p>
+              <h3 class="font-display font-black text-2xl tracking-[-0.02em] text-[#0B0B0D] group-hover:text-[#FF1E00] transition-colors">
+                {elec.label || elec.slug}
+              </h3>
+              <p class="text-sm text-[#45454B] tabular-nums">
+                {elec.communes > 0
+                  ? `${elec.communes.toLocaleString('fr-FR')} communes · ${elec.departments} départements`
+                  : 'Résultats en cours de préparation'}
+              </p>
+            </div>
+            <span class="text-sm font-bold text-[#0B0B0D] group-hover:text-[#FF1E00] shrink-0">
+              Carte &amp; résultats →
+            </span>
+          </a>
+        ))}
+      </div>
+    </section>
 
     {overview?.available && overview.topCities.length > 0 && targetElection && (
       <section aria-label="Résultats dans les grandes villes" class="space-y-5">

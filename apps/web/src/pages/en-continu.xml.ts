@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { getLiveFeedPage } from '@/lib/liveFeed';
+import { getWireDossierBySlug } from '@/lib/wireDossiers';
 
 function escapeXml(value: string): string {
   return value
@@ -17,10 +18,25 @@ function toSafeUtcDate(raw?: string | null): string | null {
   return date.toUTCString();
 }
 
-export const GET: APIRoute = async () => {
-  const { items: wireItems } = await getLiveFeedPage(50, { sort: 'recent' });
+export const GET: APIRoute = async ({ url }) => {
+  const activeDossier = getWireDossierBySlug(url.searchParams.get('dossier'));
+  const { items: wireItems } = await getLiveFeedPage(50, {
+    sort: 'recent',
+    dossier: activeDossier?.slug,
+  });
   const siteUrl = 'https://lassez.fr';
-  const feedUrl = `${siteUrl}/en-continu.xml`;
+  const channelLink = activeDossier
+    ? `${siteUrl}/en-continu?dossier=${encodeURIComponent(activeDossier.slug)}`
+    : `${siteUrl}/en-continu`;
+  const feedUrl = activeDossier
+    ? `${siteUrl}/en-continu.xml?dossier=${encodeURIComponent(activeDossier.slug)}`
+    : `${siteUrl}/en-continu.xml`;
+  const channelTitle = activeDossier
+    ? `L'Assez — Dossier ${activeDossier.label}`
+    : "L'Assez — En continu";
+  const channelDescription = activeDossier
+    ? activeDossier.description
+    : "Dépêches, alertes et analyses suivies en continu par la rédaction de L'Assez.";
 
   const itemsXml = wireItems
     .map((item) => {
@@ -42,10 +58,10 @@ export const GET: APIRoute = async () => {
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
   <channel>
-    <title>L&apos;Assez — En continu</title>
-    <link>${escapeXml(`${siteUrl}/en-continu`)}</link>
+    <title>${escapeXml(channelTitle)}</title>
+    <link>${escapeXml(channelLink)}</link>
     <atom:link href="${escapeXml(feedUrl)}" rel="self" type="application/rss+xml" />
-    <description>Dépêches, alertes et analyses suivies en continu par la rédaction de L&apos;Assez.</description>
+    <description>${escapeXml(channelDescription)}</description>
     <language>fr-fr</language>
     <lastBuildDate>${escapeXml(new Date().toUTCString())}</lastBuildDate>
 ${itemsXml}

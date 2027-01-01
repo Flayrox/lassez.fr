@@ -102,6 +102,11 @@ func TestLiveFeedPaginationAndSearch(t *testing.T) {
 		t.Fatalf("body search mismatch: %+v", qBody)
 	}
 
+	qAny := fetch("/api/site/live-feed?any=cuba,gaza")
+	if qAny.Total != 2 || qAny.Count != 2 {
+		t.Fatalf("OR dossier filter mismatch: %+v", qAny)
+	}
+
 	// Single item endpoint through full handler (tests auth allowlist too):
 	// public signal returns 200, non-public/unknown/invalid return 404.
 	if err := srv.Client.InsertRawSignal(&store.Signal{

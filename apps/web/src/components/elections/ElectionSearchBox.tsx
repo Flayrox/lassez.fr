@@ -40,7 +40,7 @@ export function ElectionSearchBox({
     placeholder ||
     (deptCode && deptName
       ? `Rechercher une commune (${deptName}, ${deptCode})…`
-      : 'Rechercher une commune ou un code INSEE (ex. Paris, Marseille, Lille…)');
+      : 'Rechercher une commune ou un département (ex. Paris, Marseille, 59…)');
 
   useEffect(() => {
     const trimmed = query.trim();

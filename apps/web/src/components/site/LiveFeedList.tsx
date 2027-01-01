@@ -13,6 +13,7 @@ export interface LiveFeedListProps {
   sort: 'recent' | 'important';
   type: 'all' | 'alerte' | 'flash' | 'analyse';
   days?: 7 | 14 | 30;
+  dossier?: string;
 }
 
 function getCategoryStyle(category: string): {
@@ -37,6 +38,7 @@ export function LiveFeedList({
   sort,
   type,
   days,
+  dossier,
 }: LiveFeedListProps) {
   const [items, setItems] = useState<LiveFeedItem[]>(initialItems);
   const [total, setTotal] = useState<number>(initialTotal);
@@ -62,6 +64,7 @@ export function LiveFeedList({
           sort: 'recent',
           type,
         });
+        if (dossier) params.set('dossier', dossier);
         const res = await fetch(`/api/live-feed?${params.toString()}`);
         if (!res.ok) return;
         const data = await res.json();
@@ -92,7 +95,7 @@ export function LiveFeedList({
       cancelled = true;
       window.clearInterval(interval);
     };
-  }, [sort, type]);
+  }, [sort, type, dossier]);
 
   const showPendingItems = () => {
     if (pendingItems.length === 0) return;
@@ -144,6 +147,9 @@ export function LiveFeedList({
       });
       if (sort === 'important' && days) {
         params.set('days', String(days));
+      }
+      if (dossier) {
+        params.set('dossier', dossier);
       }
       const res = await fetch(`/api/live-feed?${params.toString()}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);

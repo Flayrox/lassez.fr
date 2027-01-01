@@ -254,6 +254,19 @@ func (srv *Server) getLiveFeed(w http.ResponseWriter, r *http.Request) {
 	searchRaw := truncateRunes(strings.TrimSpace(q.Get("q")), 120)
 	searchTokens := strings.Fields(foldSearchText(searchRaw))
 
+	var anyTerms []string
+	if anyRaw := truncateRunes(strings.TrimSpace(q.Get("any")), 240); anyRaw != "" {
+		for _, part := range strings.Split(anyRaw, ",") {
+			folded := strings.TrimSpace(foldSearchText(part))
+			if folded != "" {
+				anyTerms = append(anyTerms, folded)
+				if len(anyTerms) >= 16 {
+					break
+				}
+			}
+		}
+	}
+
 	sortMode := strings.ToLower(strings.TrimSpace(q.Get("sort")))
 	if sortMode != "important" {
 		sortMode = "recent"
@@ -323,17 +336,31 @@ func (srv *Server) getLiveFeed(w http.ResponseWriter, r *http.Request) {
 			if sortMode == "important" && hasTS && ts.Before(cutoff) {
 				continue
 			}
-			if len(searchTokens) > 0 {
+			if len(searchTokens) > 0 || len(anyTerms) > 0 {
 				haystack := foldSearchText(item.Headline + " " + item.Body + " " + strings.Join(item.Tags, " "))
-				allMatch := true
-				for _, tok := range searchTokens {
-					if !strings.Contains(haystack, tok) {
-						allMatch = false
-						break
+				if len(searchTokens) > 0 {
+					allMatch := true
+					for _, tok := range searchTokens {
+						if !strings.Contains(haystack, tok) {
+							allMatch = false
+							break
+						}
+					}
+					if !allMatch {
+						continue
 					}
 				}
-				if !allMatch {
-					continue
+				if len(anyTerms) > 0 {
+					anyMatch := false
+					for _, term := range anyTerms {
+						if strings.Contains(haystack, term) {
+							anyMatch = true
+							break
+						}
+					}
+					if !anyMatch {
+						continue
+					}
 				}
 			}
 			idNum, _ := strconv.ParseInt(string(sig.ID), 10, 64)

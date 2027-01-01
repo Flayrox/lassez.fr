@@ -1,12 +1,18 @@
 ---
 import BaseLayout from '@/layouts/BaseLayout.astro';
+import { ElectionSearchBox } from '@/components/elections/ElectionSearchBox';
 import { getPublicPosts } from '@/lib/qoe';
 import { getArticleUrl } from '@/lib/getArticleUrl';
+import { formatElectionLabel, getElectionOverview } from '@/lib/elections';
 import {
-  formatElectionLabel,
-  getElectionSummary,
-  searchElectionResults,
-} from '@/lib/elections';
+  buildCommuneHref,
+  buildDeptHref,
+  formatPct,
+  getDepartmentByCode,
+  getDepartmentsGroupedByRegion,
+  getNuanceMeta,
+  parseCandidateLabel,
+} from '@/lib/electionGeo';
 import {
   formatCategoryLabel,
   formatFrenchDate,
@@ -21,229 +27,268 @@ if (!/^[a-z0-9-]{3,40}$/.test(slug)) {
   return Astro.rewrite('/404');
 }
 
-const query = Astro.url.searchParams.get('q')?.trim().slice(0, 80) || '';
-const dept = Astro.url.searchParams.get('dept')?.trim().slice(0, 5) || '';
-const tourParam = Number(Astro.url.searchParams.get('tour') || '0');
-const tour = tourParam === 1 || tourParam === 2 ? tourParam : 0;
-
-const summary = await getElectionSummary(slug);
-if (!summary) {
+const overview = await getElectionOverview(slug);
+if (!overview) {
   Astro.response.status = 404;
   return Astro.rewrite('/404');
 }
 
-const [filteredResults, postsRes] = await Promise.all([
-  query || dept || tour > 0
-    ? searchElectionResults(slug, { q: query, dept, tour, limit: 100 })
-    : Promise.resolve(null),
-  getPublicPosts({ limit: 80 }),
-]);
+const label = overview.label || formatElectionLabel(slug);
+const deptStatsMap = new Map(overview.departmentStats.map((d) => [d.code.toUpperCase(), d]));
+const presentCodes = new Set(overview.departmentStats.map((d) => d.code.toUpperCase()));
+const regionGroups = getDepartmentsGroupedByRegion(presentCodes.size > 0 ? presentCodes : undefined);
 
-const label = summary.label || formatElectionLabel(slug);
-const rows = filteredResults ?? summary.sample ?? [];
-
+const postsRes = await getPublicPosts({ limit: 60 });
 const slugTokens = slug
   .split('-')
   .map((t) => t.toLowerCase())
   .filter((t) => t.length >= 4);
+const matchedPosts = postsRes.docs
+  .filter((post) => {
+    const catHit = post.categories.some((c) => {
+      const s = c.slug.toLowerCase();
+      return s === 'elections' || s === slug || slugTokens.some((tok) => s.includes(tok));
+    });
+    if (catHit) return true;
+    const hay = `${post.title} ${stripHtml(post.excerpt)}`.toLowerCase();
+    return slugTokens.some((tok) => hay.includes(tok));
+  })
+  .slice(0, 6);
 
-const matchedPosts = postsRes.docs.filter((post) => {
-  const catHit = post.categories.some((c) => {
-    const s = c.slug.toLowerCase();
-    return s === 'elections' || s === slug || slugTokens.some((tok) => s.includes(tok));
-  });
-  if (catHit) return true;
-  const hay = `${post.title} ${stripHtml(post.excerpt)}`.toLowerCase();
-  return slugTokens.some((tok) => hay.includes(tok));
-});
-
-const statusLabel: Record<string, string> = {
-  elu: 'Élu',
-  qualifie: 'Qualifié',
-  elimine: 'Éliminé',
-  retrait: 'Retrait',
-};
-
+const canonicalUrl = `https://lassez.fr/elections/${slug}`;
 const collectionLd = {
   '@context': 'https://schema.org',
   '@type': 'CollectionPage',
-  name: `${label} : résultats et suivis | L'Assez`,
-  url: `https://lassez.fr/elections/${slug}`,
+  name: `Résultats ${label} : toutes les communes et départements | L'Assez`,
+  url: canonicalUrl,
   inLanguage: 'fr-FR',
+};
+const breadcrumbLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Accueil', item: 'https://lassez.fr/' },
+    { '@type': 'ListItem', position: 2, name: 'Élections', item: 'https://lassez.fr/elections' },
+    { '@type': 'ListItem', position: 3, name: label, item: canonicalUrl },
+  ],
 };
 ---
 
 <BaseLayout
-  title={`${label} | Élections | L'Assez`}
-  description={`Résultats, analyses et articles de L'Assez autour du scrutin ${label}.`}
+  title={`Résultats ${label} : toutes les communes et départements | L'Assez`}
+  description={
+    overview.available
+      ? `Résultats officiels des ${label} dans ${overview.communes.toLocaleString('fr-FR')} communes et ${overview.departments} départements. Recherche instantanée par ville, scores du 1er et du 2nd tour.`
+      : `Résultats, analyses et articles de L'Assez autour du scrutin ${label}.`
+  }
+  canonical={canonicalUrl}
   articleSection="Élections"
-  extraJsonLd={[collectionLd]}
+  extraJsonLd={[collectionLd, breadcrumbLd]}
 >
-  <div class="max-w-[1180px] mx-auto px-5 sm:px-8 pt-10 pb-24 space-y-12">
-    <section class="bg-[#0B0B0D] text-[#FAF9F6] p-7 sm:p-11 lg:p-14 space-y-5">
-      <div class="flex flex-wrap items-center gap-3">
-        <a href="/elections" class="text-xs font-bold text-[#FAF9F6]/70 hover:text-[#FAF9F6] lassez-focus-dark">
-          Élections
-        </a>
-        <span class="text-xs text-[#FAF9F6]/40">/</span>
-        <span class="inline-block bg-[#FF1E00] text-[#FAF9F6] px-2.5 py-0.5 text-xs font-bold">
-          {label}
-        </span>
-      </div>
-      <h1 class="font-display font-black text-4xl sm:text-5xl lg:text-[54px] leading-[1.0] tracking-[-0.03em]">
-        {label}
-      </h1>
-      <p class="text-base sm:text-lg leading-relaxed text-white/80 max-w-[62ch]">
-        {summary?.available
-          ? `${summary.communes.toLocaleString('fr-FR')} communes et ${summary.departments} départements couverts dans la base officielle du scrutin.`
-          : `Suivi éditorial et résultats du scrutin ${label}. Les données détaillées par commune s’afficheront ici dès leur synchronisation.`}
-      </p>
+  <div class="max-w-[1180px] mx-auto px-5 sm:px-8 pt-8 pb-24 space-y-12">
+    <header class="border-b-2 border-[#0B0B0D] pb-8 space-y-5">
+      <nav aria-label="Fil d'Ariane" class="flex flex-wrap items-center gap-2 text-xs font-medium text-[#45454B]">
+        <a href="/" class="hover:text-[#0B0B0D]">Accueil</a>
+        <span aria-hidden="true">/</span>
+        <a href="/elections" class="hover:text-[#0B0B0D]">Élections</a>
+        <span aria-hidden="true">/</span>
+        <span class="text-[#0B0B0D] font-semibold">{label}</span>
+      </nav>
 
-      {summary?.available && (
-        <dl class="grid grid-cols-2 sm:grid-cols-3 gap-6 pt-3 border-t border-white/15 max-w-xl">
-          <div>
-            <dt class="text-xs text-white/60">Communes</dt>
-            <dd class="font-display font-black text-2xl tabular-nums">{summary.communes.toLocaleString('fr-FR')}</dd>
+      <div class="space-y-3 max-w-3xl">
+        <h1 class="font-display font-black text-4xl sm:text-5xl leading-[1.02] tracking-[-0.03em] text-[#0B0B0D]">
+          Résultats des {label}
+        </h1>
+        <p class="text-base sm:text-lg leading-relaxed text-[#45454B]">
+          {overview.available
+            ? `Consultez les résultats officiels dans les ${overview.communes.toLocaleString('fr-FR')} communes et ${overview.departments} départements, liste par liste et tour par tour.`
+            : `Suivi éditorial et résultats du scrutin ${label}. Les données détaillées par commune s’afficheront ici dès leur synchronisation.`}
+        </p>
+      </div>
+
+      {overview.available && (
+        <>
+          <div class="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-[#45454B] tabular-nums">
+            <span><strong class="text-[#0B0B0D]">{overview.communes.toLocaleString('fr-FR')}</strong> communes</span>
+            <span><strong class="text-[#0B0B0D]">{overview.departments}</strong> départements</span>
+            {overview.tour2Communes > 0 && (
+              <span><strong class="text-[#0B0B0D]">{overview.tour2Communes.toLocaleString('fr-FR')}</strong> seconds tours</span>
+            )}
+            {overview.lastSync && (
+              <span>Mis à jour le {formatFrenchDate(overview.lastSync)}</span>
+            )}
           </div>
-          <div>
-            <dt class="text-xs text-white/60">Départements</dt>
-            <dd class="font-display font-black text-2xl tabular-nums">{summary.departments}</dd>
+
+          <div class="max-w-2xl pt-2">
+            <ElectionSearchBox client:load electionSlug={slug} />
           </div>
-          {summary.lastSync && (
-            <div>
-              <dt class="text-xs text-white/60">Mise à jour</dt>
-              <dd class="text-sm font-semibold tabular-nums pt-1">{formatFrenchDate(summary.lastSync)}</dd>
+        </>
+      )}
+    </header>
+
+    {overview.available ? (
+      <>
+        {overview.topCities.length > 0 && (
+          <section aria-label="Les grandes villes" class="space-y-5">
+            <div class="flex flex-wrap items-baseline justify-between gap-2 border-b-2 border-[#0B0B0D] pb-2.5">
+              <h2 class="font-display font-black text-2xl sm:text-3xl tracking-[-0.025em] text-[#0B0B0D]">
+                Les grandes villes
+              </h2>
+              <a href="#departements" class="text-sm font-bold text-[#C81700] hover:text-[#0B0B0D]">
+                Parcourir par département ↓
+              </a>
             </div>
-          )}
-        </dl>
-      )}
-    </section>
 
-    <section aria-label="Résultats du scrutin" class="space-y-6">
-      <div class="flex flex-wrap items-end justify-between gap-4 border-b-2 border-[#0B0B0D] pb-3">
-        <h2 class="font-display font-black text-2xl sm:text-3xl tracking-[-0.025em] text-[#0B0B0D]">
-          Résultats
-        </h2>
-        {summary?.available && (
-          <form method="get" action={`/elections/${slug}`} class="flex flex-wrap items-center gap-2">
-            <input
-              type="search"
-              name="q"
-              value={query}
-              placeholder="Ville ou candidat"
-              class="lassez-input h-9 w-48 sm:w-56 text-sm"
-            />
-            <input
-              type="text"
-              name="dept"
-              value={dept}
-              placeholder="Dept (ex. 75)"
-              class="lassez-input h-9 w-28 text-sm"
-            />
-            <select name="tour" class="lassez-input h-9 text-sm">
-              <option value="0" selected={tour === 0}>Tous tours</option>
-              <option value="1" selected={tour === 1}>1er tour</option>
-              <option value="2" selected={tour === 2}>2nd tour</option>
-            </select>
-            <button type="submit" class="lassez-btn lassez-btn-primary lassez-btn-sm">
-              Filtrer
-            </button>
-          </form>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {overview.topCities.map((city) => {
+                const href = buildCommuneHref(slug, city.codeDepartement, city.ville, city.insee5);
+                const deptMeta = getDepartmentByCode(city.codeDepartement);
+                return (
+                  <a
+                    href={href}
+                    class="group block border border-[#0B0B0D]/15 bg-[#FFFFFF] p-4 hover:border-[#0B0B0D] transition-colors lassez-focus"
+                  >
+                    <div class="flex items-baseline justify-between gap-2 pb-2.5 border-b border-[#0B0B0D]/10">
+                      <div class="min-w-0">
+                        <h3 class="font-display font-bold text-lg text-[#0B0B0D] group-hover:text-[#FF1E00] truncate transition-colors">
+                          {city.ville}
+                        </h3>
+                        <p class="text-xs text-[#45454B]">
+                          {deptMeta ? `${deptMeta.name} (${deptMeta.code})` : city.codeDepartement}
+                        </p>
+                      </div>
+                      <span class="text-[11px] font-semibold text-[#45454B] shrink-0">
+                        {city.maxTour >= 2 ? '2nd tour' : '1er tour'}
+                      </span>
+                    </div>
+
+                    <div class="mt-3 space-y-2">
+                      {city.topCandidates.map((c, idx) => {
+                        const nuance = getNuanceMeta(c.nuance);
+                        const parsed = parseCandidateLabel(c.candidat);
+                        return (
+                          <div class="space-y-1">
+                            <div class="flex items-baseline justify-between gap-2 text-sm">
+                              <span class={`truncate ${idx === 0 ? 'font-bold text-[#0B0B0D]' : 'text-[#45454B]'}`}>
+                                {parsed.name}
+                                {c.nuance && (
+                                  <span class="ml-1.5 text-[11px] font-semibold text-[#45454B]">
+                                    {nuance.shortLabel}
+                                  </span>
+                                )}
+                              </span>
+                              <span class={`tabular-nums shrink-0 ${idx === 0 ? 'font-bold text-[#0B0B0D]' : 'text-[#45454B]'}`}>
+                                {formatPct(c.pct)}
+                              </span>
+                            </div>
+                            <div class="h-1.5 w-full bg-[#E9E9E5]">
+                              <div
+                                class="h-full"
+                                style={`width: ${Math.max(2, Math.min(100, c.pct))}%; background-color: ${nuance.color};`}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </a>
+                );
+              })}
+            </div>
+          </section>
         )}
-      </div>
 
-      {rows.length > 0 ? (
-        <div class="overflow-x-auto border border-[#0B0B0D]/15 bg-[#FAF9F6]">
-          <table class="w-full text-left border-collapse text-sm">
-            <thead>
-              <tr class="border-b border-[#0B0B0D]/20 bg-[#E9E9E5]/70 text-xs font-bold text-[#0B0B0D]">
-                <th class="py-3 px-4">Commune</th>
-                <th class="py-3 px-3">Tour</th>
-                <th class="py-3 px-4">Candidat / Liste</th>
-                <th class="py-3 px-3">Nuance</th>
-                <th class="py-3 px-4 text-right">Voix</th>
-                <th class="py-3 px-4 text-right">Score</th>
-                <th class="py-3 px-4">Statut</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-[#0B0B0D]/10">
-              {rows.map((r) => (
-                <tr class="hover:bg-[#E9E9E5]/40">
-                  <td class="py-2.5 px-4 font-semibold text-[#0B0B0D]">
-                    {r.ville}
-                    {r.codeDepartement && (
-                      <span class="ml-1.5 text-xs font-normal text-[#45454B]">({r.codeDepartement})</span>
-                    )}
-                  </td>
-                  <td class="py-2.5 px-3 tabular-nums text-[#45454B]">T{r.tour}</td>
-                  <td class="py-2.5 px-4 text-[#0B0B0D]">{r.candidat}</td>
-                  <td class="py-2.5 px-3 text-xs text-[#45454B]">{r.nuance || 'n/d'}</td>
-                  <td class="py-2.5 px-4 text-right tabular-nums text-[#0B0B0D]">
-                    {r.voix > 0 ? r.voix.toLocaleString('fr-FR') : 'n/d'}
-                  </td>
-                  <td class="py-2.5 px-4 text-right font-bold tabular-nums text-[#C81700]">
-                    {r.pct.toFixed(2).replace('.', ',')} %
-                  </td>
-                  <td class="py-2.5 px-4 text-xs font-medium text-[#45454B]">
-                    {statusLabel[r.statut || ''] || r.statut || 'n/d'}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <div class="bg-[#E9E9E5] p-8 space-y-3 border-l-4 border-[#FF1E00]">
-          <p class="font-display font-bold text-xl text-[#0B0B0D]">
-            Base de résultats en attente de synchronisation.
+        <section id="departements" aria-label="Résultats par région et département" class="space-y-6 scroll-mt-24">
+          <div class="border-b-2 border-[#0B0B0D] pb-2.5">
+            <h2 class="font-display font-black text-2xl sm:text-3xl tracking-[-0.025em] text-[#0B0B0D]">
+              Résultats par région et département
+            </h2>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-8">
+            {regionGroups.map((group) => (
+              <div class="space-y-2.5">
+                <h3 class="font-display font-bold text-base text-[#0B0B0D] border-b border-[#0B0B0D]/20 pb-1.5">
+                  {group.region}
+                </h3>
+                <ul class="divide-y divide-[#0B0B0D]/8">
+                  {group.departments.map((dept) => {
+                    const st = deptStatsMap.get(dept.code.toUpperCase());
+                    return (
+                      <li>
+                        <a
+                          href={buildDeptHref(slug, dept.code)}
+                          class="flex items-baseline justify-between gap-2 py-1.5 text-sm text-[#0B0B0D] hover:text-[#C81700] transition-colors"
+                        >
+                          <span class="min-w-0 truncate">
+                            <span class="inline-block w-9 font-semibold text-[#45454B] tabular-nums">
+                              {dept.code}
+                            </span>
+                            {dept.name}
+                          </span>
+                          {st && (
+                            <span class="text-xs text-[#45454B] tabular-nums shrink-0">
+                              {st.communes.toLocaleString('fr-FR')}
+                            </span>
+                          )}
+                        </a>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
+          </div>
+          <p class="text-xs text-[#45454B]">
+            Source des données : résultats officiels publiés par le ministère de l’Intérieur. Les chiffres indiquent le nombre de communes recensées dans chaque département.
           </p>
-          <p class="text-sm leading-relaxed text-[#45454B] max-w-2xl">
-            Aucun résultat officiel n’est encore chargé pour {label}. Dès que les résultats seront synchronisés par la rédaction, ce tableau et ses filtres par commune s’activent automatiquement.
-          </p>
-        </div>
-      )}
-    </section>
-
-    <section aria-label="Articles associés" class="space-y-6">
-      <div class="flex flex-wrap items-baseline justify-between gap-2 border-b-2 border-[#0B0B0D] pb-3">
-        <h2 class="font-display font-black text-2xl sm:text-3xl tracking-[-0.025em] text-[#0B0B0D]">
-          Articles liés{matchedPosts.length > 0 ? ` (${matchedPosts.length})` : ''}
-        </h2>
+        </section>
+      </>
+    ) : (
+      <div class="bg-[#F3F1EA] p-8 space-y-3 border-l-4 border-[#FF1E00]">
+        <p class="font-display font-bold text-xl text-[#0B0B0D]">
+          Base de résultats en attente de synchronisation.
+        </p>
+        <p class="text-sm leading-relaxed text-[#45454B] max-w-2xl">
+          Aucun résultat officiel n’est encore chargé pour {label}. Dès que les résultats seront synchronisés par la rédaction, ce tableau et ses filtres par commune s’activent automatiquement.
+        </p>
       </div>
+    )}
 
-      {matchedPosts.length > 0 ? (
+    {matchedPosts.length > 0 && (
+      <section aria-label="Articles associés" class="space-y-6">
+        <div class="border-b-2 border-[#0B0B0D] pb-2.5">
+          <h2 class="font-display font-black text-2xl sm:text-3xl tracking-[-0.025em] text-[#0B0B0D]">
+            Articles &amp; analyses
+          </h2>
+        </div>
+
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
-          {matchedPosts.map((post, idx) => {
+          {matchedPosts.map((post) => {
             const cat = getPrimaryCategory(post);
             const href = getArticleUrl(post);
-            const excerpt = post.excerpt ? stripHtml(post.excerpt) : '';
             const image = getPostImageUrl(post);
             return (
-              <a href={href} class="group block space-y-3 lassez-focus">
+              <a href={href} class="group block space-y-2.5 lassez-focus">
                 <div class="aspect-[16/10] w-full overflow-hidden bg-[#0B0B0D]">
                   <img
                     src={image}
                     alt={post.title}
                     width={640}
                     height={400}
-                    loading={idx < 3 ? 'eager' : 'lazy'}
+                    loading="lazy"
                     onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='/img/ministry-duotone.webp';}"
-                    class="w-full h-full object-cover object-center transition-[transform] duration-500 ease-out group-hover:scale-[1.03]"
+                    class="w-full h-full object-cover object-center lassez-photo-print"
                   />
                 </div>
-                <div class="space-y-1.5">
+                <div class="space-y-1">
                   <p class="text-xs font-bold text-[#C81700]">
-                    {cat ? formatCategoryLabel(cat.slug, cat.name) : label}
+                    {cat ? formatCategoryLabel(cat.slug, cat.name) : 'Élections'}
                   </p>
-                  <h3 class="font-display font-bold text-xl leading-snug tracking-[-0.02em] text-[#0B0B0D] group-hover:text-[#FF1E00] transition-[color] duration-150">
+                  <h3 class="font-display font-bold text-lg leading-snug text-[#0B0B0D] group-hover:text-[#FF1E00] transition-colors">
                     {post.title}
                   </h3>
-                  {excerpt && (
-                    <p class="text-sm leading-relaxed text-[#45454B] line-clamp-3">
-                      {excerpt}
-                    </p>
-                  )}
-                  <p class="text-xs font-medium text-[#45454B] tabular-nums pt-0.5">
+                  <p class="text-xs text-[#45454B] tabular-nums">
                     {formatFrenchDate(post.publishedAt || post.createdAt)}
                   </p>
                 </div>
@@ -251,11 +296,7 @@ const collectionLd = {
             );
           })}
         </div>
-      ) : (
-        <p class="text-sm text-[#45454B]">
-          Aucun article spécifiquement rattaché à {label} pour le moment.
-        </p>
-      )}
-    </section>
+      </section>
+    )}
   </div>
 </BaseLayout>

@@ -629,8 +629,27 @@ func isPublicDaemonRoute(method, path string) bool {
 	if method == http.MethodOptions {
 		return true
 	}
-	if method == http.MethodGet && (path == "/api/healthz" || path == "/api/site/settings" || path == "/api/site/live-feed" || path == "/api/oauth/userinfo" || path == "/api/elections" || strings.HasPrefix(path, "/media-bank/") || (strings.HasPrefix(path, "/api/elections/") && (strings.HasSuffix(path, "/summary") || strings.HasSuffix(path, "/results")))) {
+	if method == http.MethodGet && (path == "/api/healthz" || path == "/api/site/settings" || path == "/api/site/live-feed" || path == "/api/oauth/userinfo" || path == "/api/elections" || strings.HasPrefix(path, "/media-bank/")) {
 		return true
+	}
+	if method == http.MethodGet && strings.HasPrefix(path, "/api/elections/") {
+		parts := strings.Split(strings.TrimPrefix(path, "/api/elections/"), "/")
+		if len(parts) >= 2 && electionSlugRe.MatchString(parts[0]) {
+			switch parts[1] {
+			case "summary", "results", "overview", "suggest":
+				if len(parts) == 2 {
+					return true
+				}
+			case "departments":
+				if len(parts) == 3 || (len(parts) == 4 && parts[3] == "slugs") {
+					return true
+				}
+			case "communes":
+				if len(parts) == 3 {
+					return true
+				}
+			}
+		}
 	}
 	if method == http.MethodPost && path == "/api/oauth/token" {
 		return true

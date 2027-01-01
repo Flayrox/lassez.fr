@@ -1,0 +1,336 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { ElectionSearchBox } from '@/components/elections/ElectionSearchBox';
+import { getElectionDepartment } from '@/lib/elections';
+import {
+  buildCommuneHref,
+  buildDeptHref,
+  formatPct,
+  getDepartmentBySlug,
+  getNuanceMeta,
+  getSiblingDepartments,
+  parseCandidateLabel,
+} from '@/lib/electionGeo';
+import { formatFrenchDate } from '@/lib/site-helpers';
+
+const slug = String(Astro.params.slug || '').trim().toLowerCase();
+const deptParam = String(Astro.params.dept || '').trim().toLowerCase();
+
+if (!/^[a-z0-9-]{3,40}$/.test(slug)) {
+  Astro.response.status = 404;
+  return Astro.rewrite('/404');
+}
+
+const deptMeta = getDepartmentBySlug(deptParam);
+if (!deptMeta) {
+  Astro.response.status = 404;
+  return Astro.rewrite('/404');
+}
+
+// URL canonique SEO : 301 depuis /59 vers /59-nord
+if (deptParam !== deptMeta.slug) {
+  const qs = Astro.url.search || '';
+  return Astro.redirect(`/elections/${slug}/${deptMeta.slug}${qs}`, 301);
+}
+
+const q = Astro.url.searchParams.get('q')?.trim().slice(0, 60) || '';
+const letterRaw = Astro.url.searchParams.get('letter')?.trim().toUpperCase() || '';
+const letter = /^[A-Z]$/.test(letterRaw) ? letterRaw : '';
+const pageRaw = Number(Astro.url.searchParams.get('page') || '1');
+const page = Number.isFinite(pageRaw) && pageRaw >= 1 ? Math.floor(pageRaw) : 1;
+
+const payload = await getElectionDepartment(slug, deptMeta.code, {
+  q: q || undefined,
+  letter: letter || undefined,
+  page,
+  limit: 100,
+});
+
+if (!payload) {
+  Astro.response.status = 404;
+  return Astro.rewrite('/404');
+}
+
+const label = payload.label;
+const siblingDepts = getSiblingDepartments(deptMeta.code);
+const canonicalUrl = `https://lassez.fr/elections/${slug}/${deptMeta.slug}`;
+
+const buildPageHref = (nextPage: number) => {
+  const params = new URLSearchParams();
+  if (letter) params.set('letter', letter);
+  if (q) params.set('q', q);
+  if (nextPage > 1) params.set('page', String(nextPage));
+  const qs = params.toString();
+  return `${canonicalUrl.replace('https://lassez.fr', '')}${qs ? `?${qs}` : ''}#communes`;
+};
+
+const collectionLd = {
+  '@context': 'https://schema.org',
+  '@type': 'CollectionPage',
+  name: `Résultats ${label} ${deptMeta.inPrep} (${deptMeta.code}) | L'Assez`,
+  url: canonicalUrl,
+  inLanguage: 'fr-FR',
+};
+
+const breadcrumbLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Accueil', item: 'https://lassez.fr/' },
+    { '@type': 'ListItem', position: 2, name: 'Élections', item: 'https://lassez.fr/elections' },
+    { '@type': 'ListItem', position: 3, name: label, item: `https://lassez.fr/elections/${slug}` },
+    { '@type': 'ListItem', position: 4, name: `${deptMeta.name} (${deptMeta.code})`, item: canonicalUrl },
+  ],
+};
+---
+
+<BaseLayout
+  title={`Résultats ${label} ${deptMeta.inPrep} (${deptMeta.code}) : communes et élus | L'Assez`}
+  description={`Tous les résultats officiels des ${label} ${deptMeta.inPrep} (${deptMeta.code}) : ${payload.communesCount.toLocaleString('fr-FR')} communes, scores du 1er et 2nd tour, listes arrivées en tête.`}
+  canonical={canonicalUrl}
+  noindex={Boolean(q)}
+  articleSection="Élections"
+  extraJsonLd={[collectionLd, breadcrumbLd]}
+>
+  <div class="max-w-[1180px] mx-auto px-5 sm:px-8 pt-8 pb-24 space-y-12">
+    <header class="border-b-2 border-[#0B0B0D] pb-8 space-y-5">
+      <nav aria-label="Fil d'Ariane" class="flex flex-wrap items-center gap-2 text-xs font-medium text-[#45454B]">
+        <a href="/" class="hover:text-[#0B0B0D]">Accueil</a>
+        <span aria-hidden="true">/</span>
+        <a href="/elections" class="hover:text-[#0B0B0D]">Élections</a>
+        <span aria-hidden="true">/</span>
+        <a href={`/elections/${slug}`} class="hover:text-[#0B0B0D]">{label}</a>
+        <span aria-hidden="true">/</span>
+        <span class="text-[#0B0B0D] font-semibold">{deptMeta.name} ({deptMeta.code})</span>
+      </nav>
+
+      <div class="space-y-2.5 max-w-3xl">
+        <p class="text-xs font-bold uppercase tracking-[0.06em] text-[#C81700]">
+          {deptMeta.region}
+        </p>
+        <h1 class="font-display font-black text-4xl sm:text-5xl leading-[1.02] tracking-[-0.03em] text-[#0B0B0D]">
+          Résultats des {label} {deptMeta.inPrep} ({deptMeta.code})
+        </h1>
+        <p class="text-sm sm:text-base text-[#45454B] tabular-nums">
+          <strong class="text-[#0B0B0D]">{payload.communesCount.toLocaleString('fr-FR')}</strong> communes
+          {payload.tour2Count > 0 && (
+            <> · <strong class="text-[#0B0B0D]">{payload.tour2Count.toLocaleString('fr-FR')}</strong> seconds tours</>
+          )}
+          {payload.lastSync && (
+            <> · Mis à jour le {formatFrenchDate(payload.lastSync)}</>
+          )}
+        </p>
+      </div>
+
+      <div class="max-w-2xl pt-1">
+        <ElectionSearchBox
+          client:load
+          electionSlug={slug}
+          deptCode={deptMeta.code}
+          deptName={deptMeta.name}
+        />
+      </div>
+    </header>
+
+    {!q && !letter && page === 1 && payload.topCities.length > 0 && (
+      <section aria-label={`Principales villes ${deptMeta.inPrep}`} class="space-y-5">
+        <h2 class="font-display font-black text-2xl sm:text-3xl tracking-[-0.025em] text-[#0B0B0D] border-b-2 border-[#0B0B0D] pb-2.5">
+          Principales villes
+        </h2>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {payload.topCities.map((city) => {
+            const href = buildCommuneHref(slug, city.codeDepartement, city.ville, city.insee5);
+            return (
+              <a
+                href={href}
+                class="group block border border-[#0B0B0D]/15 bg-[#FFFFFF] p-4 hover:border-[#0B0B0D] transition-colors lassez-focus"
+              >
+                <div class="flex items-baseline justify-between gap-2 pb-2 border-b border-[#0B0B0D]/10">
+                  <h3 class="font-display font-bold text-lg text-[#0B0B0D] group-hover:text-[#FF1E00] truncate transition-colors">
+                    {city.ville}
+                  </h3>
+                  <span class="text-[11px] font-semibold text-[#45454B] shrink-0">
+                    {city.maxTour >= 2 ? '2nd tour' : '1er tour'}
+                  </span>
+                </div>
+                <div class="mt-2.5 space-y-2">
+                  {city.topCandidates.map((c, idx) => {
+                    const nuance = getNuanceMeta(c.nuance);
+                    const parsed = parseCandidateLabel(c.candidat);
+                    return (
+                      <div class="space-y-1">
+                        <div class="flex items-baseline justify-between gap-2 text-sm">
+                          <span class={`truncate ${idx === 0 ? 'font-bold text-[#0B0B0D]' : 'text-[#45454B]'}`}>
+                            {parsed.name}
+                            {c.nuance && (
+                              <span class="ml-1.5 text-[11px] font-semibold text-[#45454B]">
+                                {nuance.shortLabel}
+                              </span>
+                            )}
+                          </span>
+                          <span class={`tabular-nums shrink-0 ${idx === 0 ? 'font-bold text-[#0B0B0D]' : 'text-[#45454B]'}`}>
+                            {formatPct(c.pct)}
+                          </span>
+                        </div>
+                        <div class="h-1.5 w-full bg-[#E9E9E5]">
+                          <div
+                            class="h-full"
+                            style={`width: ${Math.max(2, Math.min(100, c.pct))}%; background-color: ${nuance.color};`}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </a>
+            );
+          })}
+        </div>
+      </section>
+    )}
+
+    <section id="communes" aria-label={`Toutes les communes ${deptMeta.inPrep}`} class="space-y-5 scroll-mt-24">
+      <div class="flex flex-wrap items-baseline justify-between gap-2 border-b-2 border-[#0B0B0D] pb-2.5">
+        <h2 class="font-display font-black text-2xl sm:text-3xl tracking-[-0.025em] text-[#0B0B0D]">
+          {q ? `Résultats pour « ${q} »` : letter ? `Communes commençant par ${letter}` : 'Toutes les communes'}
+        </h2>
+        <span class="text-xs text-[#45454B] tabular-nums">
+          {payload.totalFiltered.toLocaleString('fr-FR')} commune{payload.totalFiltered > 1 ? 's' : ''}
+        </span>
+      </div>
+
+      {payload.letters.length > 1 && (
+        <nav aria-label="Filtrer par initiale" class="flex flex-wrap items-center gap-1">
+          <a
+            href={`/elections/${slug}/${deptMeta.slug}#communes`}
+            class={`px-2.5 py-1 text-xs font-bold border transition-colors ${
+              !letter && !q
+                ? 'border-[#0B0B0D] bg-[#0B0B0D] text-[#FAF9F6]'
+                : 'border-[#0B0B0D]/15 text-[#0B0B0D] hover:border-[#0B0B0D]'
+            }`}
+          >
+            Toutes
+          </a>
+          {payload.letters.map((l) => (
+            <a
+              href={`/elections/${slug}/${deptMeta.slug}?letter=${l}#communes`}
+              class={`px-2 py-1 text-xs font-bold border transition-colors tabular-nums ${
+                letter === l
+                  ? 'border-[#FF1E00] bg-[#FF1E00] text-[#FAF9F6]'
+                  : 'border-[#0B0B0D]/15 text-[#0B0B0D] hover:border-[#0B0B0D]'
+              }`}
+            >
+              {l}
+            </a>
+          ))}
+        </nav>
+      )}
+
+      {payload.communes.length > 0 ? (
+        <div class="overflow-x-auto border border-[#0B0B0D]/15 bg-[#FFFFFF]">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="border-b border-[#0B0B0D] bg-[#F3F1EA] text-xs font-bold uppercase tracking-[0.04em] text-[#0B0B0D]">
+                <th class="py-2.5 px-4">Commune</th>
+                <th class="py-2.5 px-4">Liste en tête</th>
+                <th class="py-2.5 px-4 hidden sm:table-cell">Nuance</th>
+                <th class="py-2.5 px-4 text-right">Score</th>
+                <th class="py-2.5 px-4 text-right hidden md:table-cell">Tour</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-[#0B0B0D]/10">
+              {payload.communes.map((row) => {
+                const href = buildCommuneHref(slug, row.codeDepartement, row.ville, row.insee5);
+                const nuance = getNuanceMeta(row.winner?.nuance);
+                const parsed = parseCandidateLabel(row.winner?.candidat || '');
+                return (
+                  <tr class="hover:bg-[#FAF9F6] transition-colors">
+                    <td class="py-2.5 px-4 font-semibold text-[#0B0B0D]">
+                      <a href={href} class="hover:text-[#C81700] underline decoration-[#0B0B0D]/15 underline-offset-4">
+                        {row.ville}
+                      </a>
+                    </td>
+                    <td class="py-2.5 px-4 text-[#0B0B0D]">
+                      <span class="inline-flex items-center gap-2">
+                        <span
+                          class="inline-block w-2 h-2 shrink-0"
+                          style={`background-color: ${nuance.color};`}
+                          aria-hidden="true"
+                        />
+                        <span>{parsed.name}</span>
+                      </span>
+                    </td>
+                    <td class="py-2.5 px-4 text-xs text-[#45454B] hidden sm:table-cell">
+                      {row.winner?.nuance ? nuance.shortLabel : '—'}
+                    </td>
+                    <td class="py-2.5 px-4 text-right font-bold text-[#0B0B0D] tabular-nums whitespace-nowrap">
+                      {row.winner ? formatPct(row.winner.pct) : '—'}
+                    </td>
+                    <td class="py-2.5 px-4 text-right text-xs text-[#45454B] hidden md:table-cell whitespace-nowrap">
+                      {row.maxTour >= 2 ? '2nd tour' : '1er tour'}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div class="bg-[#F3F1EA] p-6 border-l-4 border-[#0B0B0D]">
+          <p class="text-sm text-[#0B0B0D]">
+            Aucune commune ne correspond à ce filtre.
+            {' '}
+            <a href={`/elections/${slug}/${deptMeta.slug}`} class="font-bold text-[#C81700] underline underline-offset-4">
+              Afficher toutes les communes
+            </a>
+          </p>
+        </div>
+      )}
+
+      {payload.totalPages > 1 && (
+        <nav aria-label="Pagination des communes" class="flex items-center justify-between gap-4 pt-2">
+          {payload.page > 1 ? (
+            <a href={buildPageHref(payload.page - 1)} class="lassez-btn lassez-btn-outline lassez-btn-sm">
+              ← Précédent
+            </a>
+          ) : (
+            <span />
+          )}
+          <span class="text-xs font-semibold text-[#45454B] tabular-nums">
+            Page {payload.page} / {payload.totalPages}
+          </span>
+          {payload.page < payload.totalPages ? (
+            <a href={buildPageHref(payload.page + 1)} class="lassez-btn lassez-btn-outline lassez-btn-sm">
+              Suivant →
+            </a>
+          ) : (
+            <span />
+          )}
+        </nav>
+      )}
+    </section>
+
+    <section aria-label="Autres départements" class="border-t-2 border-[#0B0B0D] pt-8 space-y-4">
+      <h2 class="font-display font-bold text-xl text-[#0B0B0D]">
+        Autres départements — {deptMeta.region}
+      </h2>
+      <div class="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+        {siblingDepts.map((d) => (
+          <a
+            href={buildDeptHref(slug, d.code)}
+            class="text-[#0B0B0D] hover:text-[#C81700] underline decoration-[#0B0B0D]/20 underline-offset-4"
+          >
+            {d.code} {d.name}
+          </a>
+        ))}
+        <a
+          href={`/elections/${slug}#departements`}
+          class="font-bold text-[#C81700] hover:text-[#0B0B0D]"
+        >
+          Tous les départements →
+        </a>
+      </div>
+    </section>
+  </div>
+</BaseLayout>

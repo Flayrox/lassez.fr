@@ -50,6 +50,7 @@ func evictElectionDBHandle(path string) {
 		_ = db.Close()
 		delete(electionDBs, path)
 	}
+	clearElectionOverviewCache()
 }
 
 // CloseCachedDBs ferme proprement les connexions SQLite mises en cache (élections + templates).

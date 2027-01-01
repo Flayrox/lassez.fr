@@ -1,0 +1,452 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { ElectionSearchBox } from '@/components/elections/ElectionSearchBox';
+import { getPublicPosts } from '@/lib/qoe';
+import { getArticleUrl } from '@/lib/getArticleUrl';
+import { getElectionCommune } from '@/lib/elections';
+import {
+  buildCommuneHref,
+  buildDeptHref,
+  extractInsee5FromCommuneSlug,
+  formatPct,
+  formatVotes,
+  getDepartmentByCode,
+  getDepartmentBySlug,
+  getNuanceMeta,
+  getSiblingDepartments,
+  parseCandidateLabel,
+} from '@/lib/electionGeo';
+import {
+  formatCategoryLabel,
+  formatFrenchDate,
+  getPostImageUrl,
+  getPrimaryCategory,
+  stripHtml,
+} from '@/lib/site-helpers';
+
+const slug = String(Astro.params.slug || '').trim().toLowerCase();
+const deptParam = String(Astro.params.dept || '').trim().toLowerCase();
+const communeParam = String(Astro.params.commune || '').trim().toLowerCase();
+
+if (!/^[a-z0-9-]{3,40}$/.test(slug)) {
+  Astro.response.status = 404;
+  return Astro.rewrite('/404');
+}
+
+const deptFromParam = getDepartmentBySlug(deptParam);
+const insee5 = extractInsee5FromCommuneSlug(communeParam);
+if (!deptFromParam || !insee5) {
+  Astro.response.status = 404;
+  return Astro.rewrite('/404');
+}
+
+const detail = await getElectionCommune(slug, insee5);
+if (!detail || detail.rounds.length === 0) {
+  Astro.response.status = 404;
+  return Astro.rewrite('/404');
+}
+
+const canonicalPath = buildCommuneHref(slug, detail.codeDepartement, detail.ville, detail.insee5);
+const currentPath = `/elections/${slug}/${deptParam}/${communeParam}`;
+if (currentPath !== canonicalPath) {
+  return Astro.redirect(canonicalPath, 301);
+}
+
+const deptMeta = getDepartmentByCode(detail.codeDepartement) || deptFromParam;
+const label = detail.label;
+const latestRound = detail.rounds[0];
+const winner = latestRound.candidates.find((c) => c.isWinner) || latestRound.candidates[0];
+const runnerUp = latestRound.candidates[1] || null;
+const winnerParsed = parseCandidateLabel(winner.candidat);
+const winnerNuance = getNuanceMeta(winner.nuance);
+const runnerUpParsed = runnerUp ? parseCandidateLabel(runnerUp.candidat) : null;
+const runnerUpNuance = runnerUp ? getNuanceMeta(runnerUp.nuance) : null;
+
+const latestRoundLabel = latestRound.tour >= 2 ? '2nd tour' : '1er tour';
+const isUnopposed = latestRound.candidates.length === 1;
+const winnerOutcome =
+  latestRound.tour >= 2 ? 'En tête au 2nd tour' : 'En tête dès le 1er tour';
+
+const summarySentence = isUnopposed
+  ? `À ${detail.ville} (${deptMeta.name}), la liste conduite par ${winnerParsed.name}${winner.nuance ? ` (${winnerNuance.label})` : ''} recueille ${formatPct(winner.pct)} des suffrages exprimés (${formatVotes(winner.voix)} voix) au ${latestRoundLabel}.`
+  : `À ${detail.ville} (${deptMeta.name}), ${winnerParsed.name}${winner.nuance ? ` (${winnerNuance.label})` : ''} arrive en tête au ${latestRoundLabel} avec ${formatPct(winner.pct)} des voix (${formatVotes(winner.voix)} suffrages), devant ${runnerUpParsed!.name}${runnerUp?.nuance ? ` (${runnerUpNuance!.shortLabel})` : ''} à ${formatPct(runnerUp!.pct)}.`;
+
+const siblingDepts = getSiblingDepartments(deptMeta.code);
+
+// Articles mentionnant éventuellement la ville (si >= 4 lettres)
+const cityNeedle = detail.ville.toLowerCase();
+let matchedPosts: Awaited<ReturnType<typeof getPublicPosts>>['docs'] = [];
+if (cityNeedle.length >= 4) {
+  const postsRes = await getPublicPosts({ limit: 40 });
+  matchedPosts = postsRes.docs
+    .filter((p) => `${p.title} ${stripHtml(p.excerpt)}`.toLowerCase().includes(cityNeedle))
+    .slice(0, 3);
+}
+
+const canonicalUrl = `https://lassez.fr${canonicalPath}`;
+const seoTitle = `Résultats ${label} à ${detail.ville} (${deptMeta.code}) : score, élu et détails | L'Assez`;
+const seoDesc = summarySentence.slice(0, 158);
+
+const breadcrumbLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Accueil', item: 'https://lassez.fr/' },
+    { '@type': 'ListItem', position: 2, name: 'Élections', item: 'https://lassez.fr/elections' },
+    { '@type': 'ListItem', position: 3, name: label, item: `https://lassez.fr/elections/${slug}` },
+    { '@type': 'ListItem', position: 4, name: `${deptMeta.name} (${deptMeta.code})`, item: `https://lassez.fr${buildDeptHref(slug, deptMeta.code)}` },
+    { '@type': 'ListItem', position: 5, name: detail.ville, item: canonicalUrl },
+  ],
+};
+
+const webPageLd = {
+  '@context': 'https://schema.org',
+  '@type': 'WebPage',
+  name: seoTitle,
+  description: seoDesc,
+  url: canonicalUrl,
+  inLanguage: 'fr-FR',
+  ...(detail.lastSync ? { dateModified: detail.lastSync } : {}),
+};
+
+const faqEntities = [
+  {
+    '@type': 'Question',
+    name: `Qui est arrivé en tête aux ${label} à ${detail.ville} (${deptMeta.code}) ?`,
+    acceptedAnswer: {
+      '@type': 'Answer',
+      text: `${winnerParsed.name}${winner.nuance ? ` (${winnerNuance.label})` : ''} arrive en tête à ${detail.ville} au ${latestRoundLabel} avec ${formatPct(winner.pct)} des suffrages exprimés (${formatVotes(winner.voix)} voix).`,
+    },
+  },
+  ...(runnerUp
+    ? [
+        {
+          '@type': 'Question',
+          name: `Quel est le score du second candidat à ${detail.ville} ?`,
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: `${runnerUpParsed!.name}${runnerUp.nuance ? ` (${runnerUpNuance!.label})` : ''} obtient ${formatPct(runnerUp.pct)} (${formatVotes(runnerUp.voix)} voix) au ${latestRoundLabel}.`,
+          },
+        },
+      ]
+    : []),
+  {
+    '@type': 'Question',
+    name: `Y a-t-il eu un second tour aux ${label} à ${detail.ville} ?`,
+    acceptedAnswer: {
+      '@type': 'Answer',
+      text:
+        detail.maxTour >= 2
+          ? `Oui, un second tour a eu lieu à ${detail.ville} avec ${formatVotes(latestRound.totalVoix)} suffrages exprimés.`
+          : `Non, le scrutin s'est conclu dès le premier tour à ${detail.ville} (${formatVotes(latestRound.totalVoix)} suffrages exprimés).`,
+    },
+  },
+];
+
+const faqLd = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: faqEntities,
+};
+
+function candidateStatusLabel(isWinner: boolean, tour: number, maxTour: number, statut?: string): string {
+  if (isWinner) {
+    return maxTour >= 2 ? 'Élu·e au 2nd tour' : 'Élu·e au 1er tour';
+  }
+  if (tour < maxTour) {
+    return statut === 'elimine' ? 'Éliminé·e' : 'Qualifié·e';
+  }
+  return statut === 'elimine' ? 'Battu·e' : 'Non élu·e';
+}
+---
+
+<BaseLayout
+  title={seoTitle}
+  description={seoDesc}
+  canonical={canonicalUrl}
+  articleSection="Élections"
+  extraJsonLd={[breadcrumbLd, webPageLd, faqLd]}
+>
+  <div class="max-w-[1060px] mx-auto px-5 sm:px-8 pt-8 pb-24 space-y-11">
+    <header class="space-y-4">
+      <nav aria-label="Fil d'Ariane" class="flex flex-wrap items-center gap-2 text-xs font-medium text-[#45454B]">
+        <a href="/" class="hover:text-[#0B0B0D]">Accueil</a>
+        <span aria-hidden="true">/</span>
+        <a href="/elections" class="hover:text-[#0B0B0D]">Élections</a>
+        <span aria-hidden="true">/</span>
+        <a href={`/elections/${slug}`} class="hover:text-[#0B0B0D]">{label}</a>
+        <span aria-hidden="true">/</span>
+        <a href={buildDeptHref(slug, deptMeta.code)} class="hover:text-[#0B0B0D]">
+          {deptMeta.name} ({deptMeta.code})
+        </a>
+        <span aria-hidden="true">/</span>
+        <span class="text-[#0B0B0D] font-semibold">{detail.ville}</span>
+      </nav>
+
+      <div class="space-y-2">
+        <h1 class="font-display font-black text-4xl sm:text-5xl leading-[1.02] tracking-[-0.03em] text-[#0B0B0D]">
+          Résultats des {label} à {detail.ville}
+        </h1>
+        <p class="text-sm sm:text-base text-[#45454B]">
+          <a href={buildDeptHref(slug, deptMeta.code)} class="font-semibold text-[#0B0B0D] hover:text-[#C81700] underline decoration-[#0B0B0D]/20 underline-offset-4">
+            {deptMeta.name} ({deptMeta.code})
+          </a>
+          {' · '}
+          {deptMeta.region}
+          {' · '}
+          <span class="tabular-nums">Code INSEE {detail.insee5}</span>
+        </p>
+      </div>
+    </header>
+
+    {/* Encart résultat clé */}
+    <section
+      aria-label="Résultat principal"
+      class="bg-[#F3F1EA] p-6 sm:p-7 border-l-4 space-y-4"
+      style={`border-left-color: ${winnerNuance.color};`}
+    >
+      <div class="flex flex-wrap items-baseline justify-between gap-4">
+        <div class="space-y-1">
+          <p class="text-xs font-bold uppercase tracking-[0.06em] text-[#45454B]">
+            {winnerOutcome}
+          </p>
+          <p class="font-display font-black text-2xl sm:text-3xl tracking-[-0.02em] text-[#0B0B0D]">
+            {winnerParsed.name}
+          </p>
+          {winner.nuance && (
+            <p class="text-sm font-medium text-[#45454B] flex items-center gap-2">
+              <span class="inline-block w-2.5 h-2.5 shrink-0" style={`background-color: ${winnerNuance.color};`} aria-hidden="true" />
+              <span>{winnerNuance.label}</span>
+            </p>
+          )}
+        </div>
+        <div class="text-left sm:text-right tabular-nums">
+          <p class="font-display font-black text-4xl sm:text-5xl text-[#0B0B0D] leading-none">
+            {formatPct(winner.pct)}
+          </p>
+          <p class="text-sm text-[#45454B] mt-1">
+            {formatVotes(winner.voix)} voix
+          </p>
+        </div>
+      </div>
+
+      <p class="text-sm sm:text-base leading-relaxed text-[#0B0B0D]/90 border-t border-[#0B0B0D]/12 pt-3.5 max-w-[70ch]">
+        {summarySentence}
+      </p>
+    </section>
+
+    {/* Résultats détaillés par tour */}
+    <div class="space-y-10">
+      {detail.rounds.map((round) => (
+        <section aria-label={`Résultats du ${round.tour >= 2 ? 'second tour' : 'premier tour'}`} class="space-y-4">
+          <div class="flex flex-wrap items-baseline justify-between gap-2 border-b-2 border-[#0B0B0D] pb-2">
+            <h2 class="font-display font-black text-2xl sm:text-3xl tracking-[-0.025em] text-[#0B0B0D]">
+              {round.tour >= 2 ? 'Second tour' : 'Premier tour'}
+            </h2>
+            <span class="text-xs font-semibold text-[#45454B] tabular-nums">
+              {formatVotes(round.totalVoix)} suffrages exprimés
+            </span>
+          </div>
+
+          <div class="overflow-x-auto border border-[#0B0B0D]/15 bg-[#FFFFFF]">
+            <table class="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr class="border-b border-[#0B0B0D] bg-[#F3F1EA] text-xs font-bold uppercase tracking-[0.04em] text-[#0B0B0D]">
+                  <th class="py-2.5 px-4">Candidat·e / Liste</th>
+                  <th class="py-2.5 px-4 hidden md:table-cell">Nuance</th>
+                  <th class="py-2.5 px-4 w-36 hidden sm:table-cell" aria-label="Part des voix"></th>
+                  <th class="py-2.5 px-4 text-right">Score</th>
+                  <th class="py-2.5 px-4 text-right hidden sm:table-cell">Voix</th>
+                  <th class="py-2.5 px-4 text-right hidden lg:table-cell">Statut</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-[#0B0B0D]/10">
+                {round.candidates.map((cand) => {
+                  const nuance = getNuanceMeta(cand.nuance);
+                  const parsed = parseCandidateLabel(cand.candidat);
+                  const statusText = candidateStatusLabel(cand.isWinner, round.tour, detail.maxTour, cand.statut);
+                  return (
+                    <tr class={cand.isWinner ? 'bg-[#FAF9F6]' : ''}>
+                      <td class="py-3 px-4">
+                        <div class="flex items-start gap-2.5">
+                          <span
+                            class="mt-1.5 inline-block w-1.5 h-4 shrink-0"
+                            style={`background-color: ${nuance.color};`}
+                            aria-hidden="true"
+                          />
+                          <div class="min-w-0">
+                            <p class={cand.isWinner ? 'font-bold text-[#0B0B0D]' : 'font-semibold text-[#0B0B0D]'}>
+                              {parsed.name}
+                            </p>
+                            {parsed.listName && (
+                              <p class="text-xs text-[#45454B] leading-snug mt-0.5 max-w-[44ch]">
+                                {parsed.listName}
+                              </p>
+                            )}
+                            {cand.nuance && (
+                              <p class="text-[11px] font-semibold text-[#45454B] mt-0.5 md:hidden">
+                                {nuance.shortLabel}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td class="py-3 px-4 text-xs text-[#45454B] hidden md:table-cell whitespace-nowrap">
+                        {cand.nuance ? nuance.label : '—'}
+                      </td>
+                      <td class="py-3 px-4 hidden sm:table-cell">
+                        <div class="h-2 w-full bg-[#E9E9E5]">
+                          <div
+                            class="h-full"
+                            style={`width: ${Math.max(2, Math.min(100, cand.pct))}%; background-color: ${nuance.color};`}
+                          />
+                        </div>
+                      </td>
+                      <td class="py-3 px-4 text-right font-bold text-[#0B0B0D] tabular-nums whitespace-nowrap">
+                        {formatPct(cand.pct)}
+                      </td>
+                      <td class="py-3 px-4 text-right text-[#45454B] tabular-nums whitespace-nowrap hidden sm:table-cell">
+                        {formatVotes(cand.voix)}
+                      </td>
+                      <td class={`py-3 px-4 text-right text-xs whitespace-nowrap hidden lg:table-cell ${cand.isWinner ? 'font-bold text-[#0B0B0D]' : 'text-[#45454B]'}`}>
+                        {statusText}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ))}
+
+      <p class="text-xs text-[#45454B]">
+        Source : résultats officiels du ministère de l’Intérieur.
+        {detail.lastSync && <> Dernière synchronisation : {formatFrenchDate(detail.lastSync)}.</>}
+      </p>
+    </div>
+
+    {/* Recherche d'une autre commune */}
+    <section aria-label="Rechercher une autre commune" class="border-t border-[#0B0B0D]/15 pt-8 space-y-3">
+      <h2 class="font-display font-bold text-xl text-[#0B0B0D]">
+        Consulter les résultats d’une autre commune
+      </h2>
+      <div class="max-w-xl">
+        <ElectionSearchBox client:load electionSlug={slug} compact />
+      </div>
+    </section>
+
+    {/* Maillage interne Link-to-Link */}
+    {detail.deptTopCities.length > 0 && (
+      <section aria-label={`Principales villes ${deptMeta.inPrep}`} class="space-y-4">
+        <div class="flex flex-wrap items-baseline justify-between gap-2 border-b-2 border-[#0B0B0D] pb-2">
+          <h2 class="font-display font-black text-2xl tracking-[-0.025em] text-[#0B0B0D]">
+            Principales villes {deptMeta.inPrep} ({deptMeta.code})
+          </h2>
+          <a href={buildDeptHref(slug, deptMeta.code)} class="text-sm font-bold text-[#C81700] hover:text-[#0B0B0D]">
+            Tout le département →
+          </a>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {detail.deptTopCities.map((c) => {
+            const cNuance = getNuanceMeta(c.winner?.nuance);
+            const cParsed = parseCandidateLabel(c.winner?.candidat || '');
+            return (
+              <a
+                href={buildCommuneHref(slug, c.codeDepartement, c.ville, c.insee5)}
+                class="flex items-center justify-between gap-3 border border-[#0B0B0D]/15 bg-[#FFFFFF] px-4 py-3 hover:border-[#0B0B0D] transition-colors"
+              >
+                <div class="min-w-0">
+                  <p class="font-bold text-sm text-[#0B0B0D] truncate">{c.ville}</p>
+                  {c.winner?.candidat && (
+                    <p class="text-xs text-[#45454B] truncate flex items-center gap-1.5 mt-0.5">
+                      <span class="inline-block w-2 h-2 shrink-0" style={`background-color: ${cNuance.color};`} aria-hidden="true" />
+                      <span class="truncate">{cParsed.name}</span>
+                    </p>
+                  )}
+                </div>
+                <span class="font-bold text-sm text-[#0B0B0D] tabular-nums shrink-0">
+                  {c.winner ? formatPct(c.winner.pct) : '—'}
+                </span>
+              </a>
+            );
+          })}
+        </div>
+      </section>
+    )}
+
+    {detail.neighborCommunes.length > 0 && (
+      <section aria-label={`Autres communes ${deptMeta.inPrep}`} class="space-y-3">
+        <h2 class="font-display font-bold text-lg text-[#0B0B0D]">
+          Autres communes {deptMeta.inPrep}
+        </h2>
+        <div class="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+          {detail.neighborCommunes.map((n) => (
+            <a
+              href={buildCommuneHref(slug, n.codeDepartement, n.ville, n.insee5)}
+              class="text-[#0B0B0D] hover:text-[#C81700] underline decoration-[#0B0B0D]/20 underline-offset-4"
+            >
+              {n.ville}
+            </a>
+          ))}
+        </div>
+      </section>
+    )}
+
+    <section aria-label="Départements voisins" class="border-t-2 border-[#0B0B0D] pt-7 space-y-3">
+      <h2 class="font-display font-bold text-lg text-[#0B0B0D]">
+        Départements voisins — {deptMeta.region}
+      </h2>
+      <div class="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+        <a href={buildDeptHref(slug, deptMeta.code)} class="font-bold text-[#0B0B0D] hover:text-[#C81700] underline underline-offset-4">
+          {deptMeta.code} {deptMeta.name}
+        </a>
+        {siblingDepts.map((d) => (
+          <a
+            href={buildDeptHref(slug, d.code)}
+            class="text-[#0B0B0D] hover:text-[#C81700] underline decoration-[#0B0B0D]/20 underline-offset-4"
+          >
+            {d.code} {d.name}
+          </a>
+        ))}
+        <a href={`/elections/${slug}`} class="font-bold text-[#C81700] hover:text-[#0B0B0D]">
+          Tous les résultats {label} →
+        </a>
+      </div>
+    </section>
+
+    {matchedPosts.length > 0 && (
+      <section aria-label={`Articles sur ${detail.ville}`} class="space-y-4">
+        <h2 class="font-display font-black text-2xl tracking-[-0.025em] text-[#0B0B0D] border-b-2 border-[#0B0B0D] pb-2">
+          Articles de L’Assez sur {detail.ville}
+        </h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {matchedPosts.map((post) => {
+            const cat = getPrimaryCategory(post);
+            return (
+              <a href={getArticleUrl(post)} class="group block space-y-2">
+                <div class="aspect-[16/10] w-full overflow-hidden bg-[#0B0B0D]">
+                  <img
+                    src={getPostImageUrl(post)}
+                    alt={post.title}
+                    width={640}
+                    height={400}
+                    loading="lazy"
+                    onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='/img/ministry-duotone.webp';}"
+                    class="w-full h-full object-cover object-center lassez-photo-print"
+                  />
+                </div>
+                <p class="text-xs font-bold text-[#C81700]">
+                  {cat ? formatCategoryLabel(cat.slug, cat.name) : 'Actualité'}
+                </p>
+                <h3 class="font-display font-bold text-base leading-snug text-[#0B0B0D] group-hover:text-[#FF1E00] transition-colors">
+                  {post.title}
+                </h3>
+              </a>
+            );
+          })}
+        </div>
+      </section>
+    )}
+  </div>
+</BaseLayout>

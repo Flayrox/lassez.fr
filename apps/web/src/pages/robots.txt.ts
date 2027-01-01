@@ -83,6 +83,7 @@ Disallow: /
 
 Sitemap: https://lassez.fr/sitemap.xml
 Sitemap: https://lassez.fr/news-sitemap.xml
+Sitemap: https://lassez.fr/sitemap-elections.xml
 `;
 
   return new Response(body, {

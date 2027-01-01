@@ -1,7 +1,8 @@
 import type { APIRoute } from 'astro';
 import { getPublicCategories, getPublicPosts } from '@/lib/qoe';
 import { getArticleUrl } from '@/lib/getArticleUrl';
-import { getElectionsRegistry } from '@/lib/elections';
+import { getElectionOverview, getElectionsRegistry } from '@/lib/elections';
+import { buildDeptHref } from '@/lib/electionGeo';
 import { getDiscoveredPublicPages } from '@/lib/siteRoutes';
 import { filterPublicCategories } from '@/lib/site-helpers';
 
@@ -51,6 +52,13 @@ export const GET: APIRoute = async () => {
   for (const e of elections) {
     if (e.displayed && e.inSitemap) {
       addUrl(`${siteUrl}/elections/${e.slug}`);
+      const overview = await getElectionOverview(e.slug);
+      if (overview?.available) {
+        const mod = toSafeDateOnly(overview.lastSync);
+        for (const ds of overview.departmentStats) {
+          addUrl(`${siteUrl}${buildDeptHref(e.slug, ds.code)}`, mod);
+        }
+      }
     }
   }
 

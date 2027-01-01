@@ -12,6 +12,8 @@ import {
   formatDeltaPts,
   formatElectionTitlePhrase,
   formatPct,
+  formatPostcodesDisplay,
+  formatPrimaryPostcode,
   formatVotes,
   getDepartmentByCode,
   getDepartmentBySlug,
@@ -75,9 +77,16 @@ const isUnopposed = latestRound.candidates.length === 1;
 const winnerOutcome =
   latestRound.tour >= 2 ? 'En tête au 2nd tour' : 'En tête dès le 1er tour';
 
+const primaryPostcode = formatPrimaryPostcode(detail.codesPostaux);
+const postcodesDisplay = formatPostcodesDisplay(detail.codesPostaux);
+const titleLocality = primaryPostcode || deptMeta.code;
+const descPrefix = primaryPostcode
+  ? `À ${detail.ville} (${primaryPostcode}, ${deptMeta.name})`
+  : `À ${detail.ville} (${deptMeta.name})`;
+
 const summarySentence = isUnopposed
-  ? `À ${detail.ville} (${deptMeta.name}), la liste conduite par ${winnerParsed.name}${winner.nuance ? ` (${winnerNuance.label})` : ''} recueille ${formatPct(winner.pct)} des suffrages exprimés (${formatVotes(winner.voix)} voix) au ${latestRoundLabel}.`
-  : `À ${detail.ville} (${deptMeta.name}), ${winnerParsed.name}${winner.nuance ? ` (${winnerNuance.label})` : ''} arrive en tête au ${latestRoundLabel} avec ${formatPct(winner.pct)} des voix (${formatVotes(winner.voix)} suffrages), devant ${runnerUpParsed!.name}${runnerUp?.nuance ? ` (${runnerUpNuance!.shortLabel})` : ''} à ${formatPct(runnerUp!.pct)}.`;
+  ? `${descPrefix}, la liste conduite par ${winnerParsed.name}${winner.nuance ? ` (${winnerNuance.label})` : ''} recueille ${formatPct(winner.pct)} des suffrages exprimés (${formatVotes(winner.voix)} voix) au ${latestRoundLabel}.`
+  : `${descPrefix}, ${winnerParsed.name}${winner.nuance ? ` (${winnerNuance.label})` : ''} arrive en tête au ${latestRoundLabel} avec ${formatPct(winner.pct)} des voix (${formatVotes(winner.voix)} suffrages), devant ${runnerUpParsed!.name}${runnerUp?.nuance ? ` (${runnerUpNuance!.shortLabel})` : ''} à ${formatPct(runnerUp!.pct)}.`;
 
 const siblingDepts = getSiblingDepartments(deptMeta.code);
 
@@ -91,7 +100,7 @@ if (cityNeedle.length >= 4) {
 }
 
 const canonicalUrl = `https://lassez.fr${canonicalPath}`;
-const seoTitle = `Résultats des ${labelPhrase} à ${detail.ville} (${deptMeta.code}) : score, élu et détails | L'Assez`;
+const seoTitle = `Résultats des ${labelPhrase} à ${detail.ville} (${titleLocality}) : score, élu et détails | L'Assez`;
 const seoDesc = summarySentence.slice(0, 158);
 
 const breadcrumbLd = {
@@ -119,7 +128,7 @@ const webPageLd = {
 const faqEntities = [
   {
     '@type': 'Question',
-    name: `Qui est arrivé en tête aux ${labelPhrase} à ${detail.ville} (${deptMeta.code}) ?`,
+    name: `Qui est arrivé en tête aux ${labelPhrase} à ${detail.ville} (${titleLocality}) ?`,
     acceptedAnswer: {
       '@type': 'Answer',
       text: `${winnerParsed.name}${winner.nuance ? ` (${winnerNuance.label})` : ''} arrive en tête à ${detail.ville} au ${latestRoundLabel} avec ${formatPct(winner.pct)} des suffrages exprimés (${formatVotes(winner.voix)} voix).`,
@@ -196,6 +205,12 @@ function candidateStatusLabel(isWinner: boolean, tour: number, maxTour: number, 
           Résultats des {labelPhrase} à {detail.ville}
         </h1>
         <p class="text-sm sm:text-base text-[#45454B]">
+          {postcodesDisplay && (
+            <>
+              <span class="tabular-nums font-semibold text-[#0B0B0D]">{postcodesDisplay}</span>
+              {' · '}
+            </>
+          )}
           <a href={buildDeptHref(slug, deptMeta.code)} class="font-semibold text-[#0B0B0D] hover:text-[#C81700] underline decoration-[#0B0B0D]/20 underline-offset-4">
             {deptMeta.name} ({deptMeta.code})
           </a>

@@ -17,6 +17,8 @@ const EXCLUDED_SLUGS = new Set([
 
 const NON_SITEMAP_SLUGS = new Set([
   'search',
+  'comprendre',
+  'podcasts',
 ]);
 
 const PAGE_META: Record<string, { label: string; desc: string; group: SiteRouteGroup; order: number }> = {

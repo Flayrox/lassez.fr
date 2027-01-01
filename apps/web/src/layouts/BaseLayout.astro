@@ -5,6 +5,7 @@ import { SiteHeader } from '@/components/site/SiteHeader';
 import { SiteFooter } from '@/components/site/SiteFooter';
 import { getPublicCategories, getLatestActus } from '@/lib/qoe';
 import { getLiveFeed } from '@/lib/liveFeed';
+import { buildWireItemHref } from '@/lib/liveFeedFormat';
 import { getActiveSocials, isBannerActiveNow } from '@/lib/settings';
 import type { LatestActuItem } from '@/lib/types';
 
@@ -83,7 +84,7 @@ if (liveTickerRaw.length > 0) {
   const others = liveTickerRaw.filter((item) => !pickedIds.has(item.id));
   ribbonActus = [...alertes, ...others].slice(0, 3).map((item) => ({
     title: item.title,
-    href: `/en-continu/${encodeURIComponent(item.id)}`,
+    href: buildWireItemHref(item.id, item.title),
     category: item.category,
     time: formatParisHHMM(item.publishedAt),
   }));

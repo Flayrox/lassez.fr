@@ -2,7 +2,11 @@
 import BaseLayout from '@/layouts/BaseLayout.astro';
 import { ElectionSearchBox } from '@/components/elections/ElectionSearchBox';
 import { getLiveFeedPage } from '@/lib/liveFeed';
-import { formatFrenchWireTime, formatRelativeFrenchTime } from '@/lib/liveFeedFormat';
+import {
+  buildWireItemHref,
+  formatFrenchWireTime,
+  formatRelativeFrenchTime,
+} from '@/lib/liveFeedFormat';
 import { getPublicPosts } from '@/lib/qoe';
 import { getArticleUrl } from '@/lib/getArticleUrl';
 import { getElectionOverview } from '@/lib/elections';
@@ -136,7 +140,7 @@ const breadcrumbLd = {
 
         <div class="flex flex-wrap items-center gap-4 text-xs font-bold">
           <a
-            href="/en-continu?dossier=presidentielle-2027"
+            href="/en-continu/dossier/presidentielle-2027"
             class="lassez-btn lassez-btn-editorial lassez-btn-sm"
           >
             Tout le fil 2027
@@ -185,7 +189,7 @@ const breadcrumbLd = {
           Dernières dépêches
         </h2>
         <a
-          href="/en-continu?dossier=presidentielle-2027"
+          href="/en-continu/dossier/presidentielle-2027"
           class="text-xs font-bold text-[#C81700] hover:underline underline-offset-4 lassez-focus"
         >
           Voir les {wireRes.total > 0 ? `${wireRes.total} dépêches` : 'dépêches'} →
@@ -211,7 +215,7 @@ const breadcrumbLd = {
                 <div class="md:col-span-9 space-y-1.5">
                   <h3 class="font-display font-bold text-lg sm:text-xl leading-snug text-[#0B0B0D]">
                     <a
-                      href={`/en-continu/${encodeURIComponent(item.id)}`}
+                      href={buildWireItemHref(item.id, item.title)}
                       class="hover:text-[#C81700] hover:underline underline-offset-4 lassez-focus"
                     >
                       {item.title}

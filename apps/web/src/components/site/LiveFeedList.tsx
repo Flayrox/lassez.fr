@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  buildWireItemHref,
   formatFrenchWireTime,
   formatRelativeFrenchTime,
   type LiveFeedItem,
@@ -113,7 +114,7 @@ export function LiveFeedList({
   };
 
   const handleCopyLink = async (item: LiveFeedItem) => {
-    const shareUrl = `${window.location.origin}/en-continu/${encodeURIComponent(item.id)}`;
+    const shareUrl = `${window.location.origin}${buildWireItemHref(item.id, item.title)}`;
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(shareUrl);
@@ -208,7 +209,7 @@ export function LiveFeedList({
           const exactTime = formatFrenchWireTime(item.publishedAt);
           const relTime = formatRelativeFrenchTime(item.publishedAt);
           const catStyle = getCategoryStyle(item.category);
-          const itemHref = `/en-continu/${encodeURIComponent(item.id)}`;
+          const itemHref = buildWireItemHref(item.id, item.title);
           const paragraphs = item.summary
             ? item.summary
                 .split(/\n{2,}/)
@@ -251,7 +252,7 @@ export function LiveFeedList({
                 {item.parentId && (
                   <p className="text-xs text-[#45454B]">
                     <a
-                      href={`/en-continu/${encodeURIComponent(item.parentId)}`}
+                      href={buildWireItemHref(item.parentId, item.parentTitle)}
                       className="hover:underline underline-offset-4 lassez-focus"
                     >
                       En réponse à : {item.parentTitle || 'la dépêche'}

@@ -50,3 +50,31 @@ export function formatFrenchWireTime(iso?: string | null): string {
     return '';
   }
 }
+
+export function buildWireItemSlug(id: string, title?: string): string {
+  const cleanId = String(id || '').trim();
+  if (!title) return cleanId;
+  const normalized = title
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/['’]/g, '-')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  if (!normalized) return cleanId;
+  const maxLen = 64;
+  let clipped = normalized;
+  if (clipped.length > maxLen) {
+    clipped = clipped.slice(0, maxLen);
+    const lastDash = clipped.lastIndexOf('-');
+    if (lastDash >= 24) {
+      clipped = clipped.slice(0, lastDash);
+    }
+    clipped = clipped.replace(/-+$/g, '');
+  }
+  return clipped ? `${cleanId}-${clipped}` : cleanId;
+}
+
+export function buildWireItemHref(id: string, title?: string): string {
+  return `/en-continu/${encodeURIComponent(buildWireItemSlug(id, title))}`;
+}

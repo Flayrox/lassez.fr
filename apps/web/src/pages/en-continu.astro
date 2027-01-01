@@ -18,6 +18,13 @@ const typeFilter: 'all' | 'alerte' | 'flash' | 'analyse' =
         : 'all';
 
 const activeDossier = getWireDossierBySlug(Astro.url.searchParams.get('dossier'));
+if (activeDossier) {
+  const params = new URLSearchParams();
+  if (sortMode === 'important') params.set('tri', 'important');
+  if (typeFilter !== 'all') params.set('type', typeFilter);
+  const qs = params.toString();
+  return Astro.redirect(`/en-continu/dossier/${encodeURIComponent(activeDossier.slug)}${qs ? `?${qs}` : ''}`, 301);
+}
 
 const PAGE_SIZE = 20;
 const daysFilter = sortMode === 'important' ? 14 : undefined;
@@ -27,7 +34,6 @@ const livePage = await getLiveFeedPage(PAGE_SIZE, {
   type: typeFilter,
   days: daysFilter,
   offset: 0,
-  dossier: activeDossier?.slug,
 });
 
 function buildWireHref(
@@ -38,86 +44,64 @@ function buildWireHref(
   const params = new URLSearchParams();
   if (nextTri === 'important') params.set('tri', 'important');
   if (nextType !== 'all') params.set('type', nextType);
-  if (nextDossier) params.set('dossier', nextDossier);
   const qs = params.toString();
-  return qs ? `/en-continu?${qs}` : '/en-continu';
+  const base = nextDossier ? `/en-continu/dossier/${encodeURIComponent(nextDossier)}` : '/en-continu';
+  return qs ? `${base}?${qs}` : base;
 }
-
-const pageTitle = activeDossier
-  ? `Dossier ${activeDossier.label} — En continu | L'Assez`
-  : "En continu | L'Assez";
-const pageDescription = activeDossier
-  ? activeDossier.description
-  : "Fil d'actualité et signaux vérifiés suivis en continu par la rédaction de L'Assez.";
-const canonicalUrl = activeDossier
-  ? `https://lassez.fr/en-continu?dossier=${encodeURIComponent(activeDossier.slug)}`
-  : 'https://lassez.fr/en-continu';
-const rssHref = activeDossier
-  ? `/en-continu.xml?dossier=${encodeURIComponent(activeDossier.slug)}`
-  : '/en-continu.xml';
-const ogImageUrl = activeDossier
-  ? `https://lassez.fr/api/og?title=${encodeURIComponent(`Dossier : ${activeDossier.label}`)}&category=${encodeURIComponent('EN CONTINU')}`
-  : undefined;
 
 const pageLd = {
   '@context': 'https://schema.org',
   '@type': 'CollectionPage',
-  name: pageTitle,
-  description: pageDescription,
-  url: canonicalUrl,
+  name: "En continu | L'Assez",
+  description: "Fil d'actualité en continu de la rédaction de L'Assez.",
+  url: 'https://lassez.fr/en-continu',
   inLanguage: 'fr-FR',
 };
 ---
 
 <BaseLayout
-  title={pageTitle}
-  description={pageDescription}
-  canonical={canonicalUrl}
-  ogImage={ogImageUrl}
+  title="En continu | L'Assez"
+  description="Fil d'actualité et signaux vérifiés suivis en continu par la rédaction de L'Assez."
+  canonical="https://lassez.fr/en-continu"
   extraJsonLd={[pageLd]}
 >
   <div class="max-w-[1040px] mx-auto px-5 sm:px-8 pt-8 pb-20 space-y-10">
     <header class="border-b-2 border-[#0B0B0D] pb-6 space-y-3">
       <div class="flex items-center justify-between gap-4">
         <a
-          href={activeDossier ? '/en-continu' : '/'}
+          href="/"
           class="inline-block text-xs font-bold text-[#C81700] hover:underline underline-offset-4 lassez-focus"
         >
-          {activeDossier ? 'Tout le fil en continu' : 'Retour à la une'}
+          Retour à la une
         </a>
         <a
-          href={rssHref}
+          href="/en-continu.xml"
           class="inline-block text-xs font-semibold text-[#45454B] hover:text-[#0B0B0D] hover:underline underline-offset-4 lassez-focus"
         >
-          {activeDossier ? 'Flux RSS du dossier' : 'Flux RSS'}
+          Flux RSS
         </a>
       </div>
       <h1 class="font-display font-black text-4xl sm:text-5xl tracking-[-0.03em] leading-[1.05] text-[#0B0B0D]">
-        {activeDossier ? activeDossier.label : 'En continu'}
+        En continu
       </h1>
       <p class="text-sm sm:text-base text-[#45454B] max-w-2xl leading-relaxed">
-        {activeDossier
-          ? activeDossier.description
-          : sortMode === 'important'
-            ? 'Les faits les plus marquants des 14 derniers jours, classés par gravité et recoupements.'
-            : 'Dépêches, recoupements et signaux suivis par la rédaction au fil de la journée.'}
+        {sortMode === 'important'
+          ? 'Les faits les plus marquants des 14 derniers jours, classés par gravité et recoupements.'
+          : 'Dépêches, recoupements et signaux suivis par la rédaction au fil de la journée.'}
       </p>
 
-      <nav
-        aria-label="Tri et filtre du fil en continu"
-        class="pt-3 space-y-3"
-      >
+      <nav aria-label="Tri et filtre du fil en continu" class="pt-3 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-4">
           <div class="flex flex-wrap items-center gap-2">
             <a
-              href={buildWireHref('recent', typeFilter, activeDossier?.slug)}
+              href={buildWireHref('recent', typeFilter)}
               aria-current={sortMode === 'recent' ? 'page' : undefined}
               class="lassez-filter-tab"
             >
               Récents
             </a>
             <a
-              href={buildWireHref('important', typeFilter, activeDossier?.slug)}
+              href={buildWireHref('important', typeFilter)}
               aria-current={sortMode === 'important' ? 'page' : undefined}
               class="lassez-filter-tab"
             >
@@ -127,28 +111,28 @@ const pageLd = {
 
           <div class="flex flex-wrap items-center gap-2">
             <a
-              href={buildWireHref(sortMode, 'all', activeDossier?.slug)}
+              href={buildWireHref(sortMode, 'all')}
               aria-current={typeFilter === 'all' ? 'page' : undefined}
               class="lassez-filter-tab"
             >
               Tout
             </a>
             <a
-              href={buildWireHref(sortMode, 'alerte', activeDossier?.slug)}
+              href={buildWireHref(sortMode, 'alerte')}
               aria-current={typeFilter === 'alerte' ? 'page' : undefined}
               class="lassez-filter-tab"
             >
               Alertes
             </a>
             <a
-              href={buildWireHref(sortMode, 'flash', activeDossier?.slug)}
+              href={buildWireHref(sortMode, 'flash')}
               aria-current={typeFilter === 'flash' ? 'page' : undefined}
               class="lassez-filter-tab"
             >
               Flash
             </a>
             <a
-              href={buildWireHref(sortMode, 'analyse', activeDossier?.slug)}
+              href={buildWireHref(sortMode, 'analyse')}
               aria-current={typeFilter === 'analyse' ? 'page' : undefined}
               class="lassez-filter-tab"
             >
@@ -163,7 +147,7 @@ const pageLd = {
           </span>
           <a
             href={buildWireHref(sortMode, typeFilter, null)}
-            aria-current={!activeDossier ? 'page' : undefined}
+            aria-current="page"
             class="lassez-filter-tab"
           >
             Tous
@@ -171,7 +155,6 @@ const pageLd = {
           {WIRE_DOSSIERS.map((d) => (
             <a
               href={buildWireHref(sortMode, typeFilter, d.slug)}
-              aria-current={activeDossier?.slug === d.slug ? 'page' : undefined}
               class="lassez-filter-tab"
             >
               {d.shortLabel}
@@ -191,26 +174,21 @@ const pageLd = {
         sort={sortMode}
         type={typeFilter}
         days={daysFilter}
-        dossier={activeDossier?.slug}
       />
     ) : (
       <div class="bg-[#EDEBE4] p-8 sm:p-10 space-y-3 border-l-4 border-[#FF1E00]">
         <h2 class="font-display font-black text-2xl tracking-[-0.02em] text-[#0B0B0D]">
-          {activeDossier
-            ? `Aucune dépêche récente dans « ${activeDossier.label} »`
-            : 'Aucun signal disponible pour le moment'}
+          Aucun signal disponible pour le moment
         </h2>
         <p class="text-sm text-[#45454B] leading-relaxed max-w-xl">
-          {activeDossier
-            ? 'Ce dossier se remplira automatiquement dès que de nouvelles dépêches correspondantes seront publiées.'
-            : 'Le fil en continu se remplit dès que de nouvelles dépêches vérifiées sont transmises. Vous pouvez consulter les dernières enquêtes depuis la une.'}
+          Le fil en continu se remplit dès que de nouvelles dépêches vérifiées sont transmises. Vous pouvez consulter les dernières enquêtes depuis la une.
         </p>
         <div class="pt-2">
           <a
-            href={activeDossier ? '/en-continu' : '/'}
+            href="/"
             class="inline-block text-xs font-bold text-[#C81700] hover:underline underline-offset-4 lassez-focus"
           >
-            {activeDossier ? 'Voir tout le fil en continu' : 'Revenir à la une'}
+            Revenir à la une
           </a>
         </div>
       </div>

@@ -34,6 +34,7 @@ export interface ElectionCityCard {
   codeDepartement: string;
   codeInsee: string;
   insee5: string;
+  codesPostaux?: string[];
   maxTour: number;
   totalVoix: number;
   topCandidates: ElectionCandidateLite[];
@@ -85,6 +86,7 @@ export interface ElectionCommuneSummaryRow {
   codeDepartement: string;
   codeInsee: string;
   insee5: string;
+  codesPostaux?: string[];
   maxTour: number;
   totalVoix: number;
   winner: ElectionCandidateLite;
@@ -143,6 +145,7 @@ export interface ElectionCommuneDetail {
   codeDepartement: string;
   codeInsee: string;
   insee5: string;
+  codesPostaux?: string[];
   maxTour: number;
   lastSync?: string;
   rounds: ElectionRoundDetail[];
@@ -155,6 +158,7 @@ export interface ElectionSuggestItem {
   codeDepartement: string;
   codeInsee: string;
   insee5: string;
+  codesPostaux?: string[];
   maxTour: number;
   totalVoix: number;
   winnerPct: number;

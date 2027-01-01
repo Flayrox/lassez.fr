@@ -1,0 +1,215 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { LiveFeedList } from '@/components/site/LiveFeedList';
+import { getLiveFeedPage } from '@/lib/liveFeed';
+import { getWireDossierBySlug, WIRE_DOSSIERS } from '@/lib/wireDossiers';
+
+const slug = String(Astro.params.slug || '').trim().toLowerCase();
+const activeDossier = getWireDossierBySlug(slug);
+if (!activeDossier) {
+  Astro.response.status = 404;
+  return Astro.rewrite('/404');
+}
+
+const rawTri = Astro.url.searchParams.get('tri')?.toLowerCase();
+const sortMode: 'recent' | 'important' = rawTri === 'important' ? 'important' : 'recent';
+
+const rawType = Astro.url.searchParams.get('type')?.toLowerCase();
+const typeFilter: 'all' | 'alerte' | 'flash' | 'analyse' =
+  rawType === 'alerte'
+    ? 'alerte'
+    : rawType === 'flash'
+      ? 'flash'
+      : rawType === 'analyse'
+        ? 'analyse'
+        : 'all';
+
+const PAGE_SIZE = 20;
+const daysFilter = sortMode === 'important' ? 14 : undefined;
+
+const livePage = await getLiveFeedPage(PAGE_SIZE, {
+  sort: sortMode,
+  type: typeFilter,
+  days: daysFilter,
+  offset: 0,
+  dossier: activeDossier.slug,
+});
+
+Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=300');
+
+function buildDossierHref(
+  dossierSlug: string | null,
+  nextTri: 'recent' | 'important',
+  nextType: 'all' | 'alerte' | 'flash' | 'analyse'
+): string {
+  const params = new URLSearchParams();
+  if (nextTri === 'important') params.set('tri', 'important');
+  if (nextType !== 'all') params.set('type', nextType);
+  const qs = params.toString();
+  const base = dossierSlug ? `/en-continu/dossier/${encodeURIComponent(dossierSlug)}` : '/en-continu';
+  return qs ? `${base}?${qs}` : base;
+}
+
+const pageTitle = `Dossier ${activeDossier.label} — En continu | L'Assez`;
+const pageDescription = activeDossier.description;
+const canonicalUrl = `https://lassez.fr/en-continu/dossier/${encodeURIComponent(activeDossier.slug)}`;
+const rssHref = `/en-continu.xml?dossier=${encodeURIComponent(activeDossier.slug)}`;
+const ogImageUrl = `https://lassez.fr/api/og?title=${encodeURIComponent(`Dossier : ${activeDossier.label}`)}&category=${encodeURIComponent('EN CONTINU')}`;
+
+const collectionLd = {
+  '@context': 'https://schema.org',
+  '@type': 'CollectionPage',
+  name: pageTitle,
+  description: pageDescription,
+  url: canonicalUrl,
+  inLanguage: 'fr-FR',
+};
+
+const breadcrumbLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Accueil', item: 'https://lassez.fr/' },
+    { '@type': 'ListItem', position: 2, name: 'En continu', item: 'https://lassez.fr/en-continu' },
+    { '@type': 'ListItem', position: 3, name: activeDossier.label, item: canonicalUrl },
+  ],
+};
+---
+
+<BaseLayout
+  title={pageTitle}
+  description={pageDescription}
+  canonical={canonicalUrl}
+  ogImage={ogImageUrl}
+  extraJsonLd={[collectionLd, breadcrumbLd]}
+>
+  <div class="max-w-[1040px] mx-auto px-5 sm:px-8 pt-8 pb-20 space-y-10">
+    <header class="border-b-2 border-[#0B0B0D] pb-6 space-y-3">
+      <div class="flex items-center justify-between gap-4">
+        <nav aria-label="Fil d'Ariane" class="flex flex-wrap items-center gap-2 text-xs font-medium text-[#45454B]">
+          <a href="/" class="hover:text-[#0B0B0D] lassez-focus">Accueil</a>
+          <span aria-hidden="true">/</span>
+          <a href="/en-continu" class="hover:text-[#0B0B0D] lassez-focus">En continu</a>
+          <span aria-hidden="true">/</span>
+          <span class="text-[#0B0B0D] font-semibold">{activeDossier.label}</span>
+        </nav>
+        <a
+          href={rssHref}
+          class="inline-block text-xs font-semibold text-[#45454B] hover:text-[#0B0B0D] hover:underline underline-offset-4 shrink-0 lassez-focus"
+        >
+          Flux RSS du dossier
+        </a>
+      </div>
+      <h1 class="font-display font-black text-4xl sm:text-5xl tracking-[-0.03em] leading-[1.05] text-[#0B0B0D]">
+        {activeDossier.label}
+      </h1>
+      <p class="text-sm sm:text-base text-[#45454B] max-w-2xl leading-relaxed">
+        {activeDossier.description}
+      </p>
+
+      <nav aria-label="Tri et filtre du dossier" class="pt-3 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div class="flex flex-wrap items-center gap-2">
+            <a
+              href={buildDossierHref(activeDossier.slug, 'recent', typeFilter)}
+              aria-current={sortMode === 'recent' ? 'page' : undefined}
+              class="lassez-filter-tab"
+            >
+              Récents
+            </a>
+            <a
+              href={buildDossierHref(activeDossier.slug, 'important', typeFilter)}
+              aria-current={sortMode === 'important' ? 'page' : undefined}
+              class="lassez-filter-tab"
+            >
+              Les plus importants
+            </a>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <a
+              href={buildDossierHref(activeDossier.slug, sortMode, 'all')}
+              aria-current={typeFilter === 'all' ? 'page' : undefined}
+              class="lassez-filter-tab"
+            >
+              Tout
+            </a>
+            <a
+              href={buildDossierHref(activeDossier.slug, sortMode, 'alerte')}
+              aria-current={typeFilter === 'alerte' ? 'page' : undefined}
+              class="lassez-filter-tab"
+            >
+              Alertes
+            </a>
+            <a
+              href={buildDossierHref(activeDossier.slug, sortMode, 'flash')}
+              aria-current={typeFilter === 'flash' ? 'page' : undefined}
+              class="lassez-filter-tab"
+            >
+              Flash
+            </a>
+            <a
+              href={buildDossierHref(activeDossier.slug, sortMode, 'analyse')}
+              aria-current={typeFilter === 'analyse' ? 'page' : undefined}
+              class="lassez-filter-tab"
+            >
+              Analyses
+            </a>
+          </div>
+        </div>
+
+        <div class="pt-3 border-t border-[#0B0B0D]/15 flex flex-wrap items-center gap-2">
+          <span class="text-[11px] font-bold uppercase tracking-[0.06em] text-[#45454B] mr-1">
+            Dossiers
+          </span>
+          <a
+            href={buildDossierHref(null, sortMode, typeFilter)}
+            class="lassez-filter-tab"
+          >
+            Tous
+          </a>
+          {WIRE_DOSSIERS.map((d) => (
+            <a
+              href={buildDossierHref(d.slug, sortMode, typeFilter)}
+              aria-current={activeDossier.slug === d.slug ? 'page' : undefined}
+              class="lassez-filter-tab"
+            >
+              {d.shortLabel}
+            </a>
+          ))}
+        </div>
+      </nav>
+    </header>
+
+    {livePage.items.length > 0 ? (
+      <LiveFeedList
+        client:load
+        initialItems={livePage.items}
+        initialTotal={livePage.total}
+        initialHasMore={livePage.hasMore}
+        pageSize={PAGE_SIZE}
+        sort={sortMode}
+        type={typeFilter}
+        days={daysFilter}
+        dossier={activeDossier.slug}
+      />
+    ) : (
+      <div class="bg-[#EDEBE4] p-8 sm:p-10 space-y-3 border-l-4 border-[#FF1E00]">
+        <h2 class="font-display font-black text-2xl tracking-[-0.02em] text-[#0B0B0D]">
+          Aucune dépêche récente dans « {activeDossier.label} »
+        </h2>
+        <p class="text-sm text-[#45454B] leading-relaxed max-w-xl">
+          Ce dossier se remplira automatiquement dès que de nouvelles dépêches correspondantes seront publiées.
+        </p>
+        <div class="pt-2">
+          <a
+            href="/en-continu"
+            class="inline-block text-xs font-bold text-[#C81700] hover:underline underline-offset-4 lassez-focus"
+          >
+            Voir tout le fil en continu
+          </a>
+        </div>
+      </div>
+    )}
+  </div>
+</BaseLayout>

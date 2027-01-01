@@ -3,6 +3,9 @@ import { getPublicCategories, getPublicPosts } from '@/lib/qoe';
 import { getArticleUrl } from '@/lib/getArticleUrl';
 import { getElectionOverview, getElectionsRegistry } from '@/lib/elections';
 import { buildDeptHref } from '@/lib/electionGeo';
+import { getLiveFeedPage } from '@/lib/liveFeed';
+import { buildWireItemHref } from '@/lib/liveFeedFormat';
+import { WIRE_DOSSIERS } from '@/lib/wireDossiers';
 import { getDiscoveredPublicPages } from '@/lib/siteRoutes';
 import { filterPublicCategories } from '@/lib/site-helpers';
 
@@ -24,10 +27,11 @@ function toSafeDateOnly(raw?: string | null): string | null {
 
 export const GET: APIRoute = async () => {
   const siteUrl = 'https://lassez.fr';
-  const [categories, postsRes, elections] = await Promise.all([
+  const [categories, postsRes, elections, livePage] = await Promise.all([
     getPublicCategories(),
     getPublicPosts({ limit: 100 }),
     getElectionsRegistry(),
+    getLiveFeedPage(50, { sort: 'recent' }),
   ]);
 
   const seen = new Set<string>();
@@ -50,6 +54,10 @@ export const GET: APIRoute = async () => {
   }
   addUrl(`${siteUrl}/elections/presidentielle-2027`);
 
+  for (const dossier of WIRE_DOSSIERS) {
+    addUrl(`${siteUrl}/en-continu/dossier/${encodeURIComponent(dossier.slug)}`);
+  }
+
   for (const e of elections) {
     if (e.displayed && e.inSitemap) {
       addUrl(`${siteUrl}/elections/${e.slug}`);
@@ -70,6 +78,11 @@ export const GET: APIRoute = async () => {
   for (const p of postsRes.docs) {
     const lastmod = toSafeDateOnly(p.updatedAt || p.publishedAt || p.createdAt);
     addUrl(`${siteUrl}${getArticleUrl(p)}`, lastmod);
+  }
+
+  for (const it of livePage.items) {
+    const lastmod = toSafeDateOnly(it.publishedAt);
+    addUrl(`${siteUrl}${buildWireItemHref(it.id, it.title)}`, lastmod);
   }
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>

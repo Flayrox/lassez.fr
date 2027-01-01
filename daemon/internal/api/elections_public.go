@@ -196,15 +196,16 @@ type electionRoundDetail struct {
 }
 
 type electionSuggestItem struct {
-	Ville           string  `json:"ville"`
-	CodeDepartement string  `json:"codeDepartement"`
-	CodeInsee       string  `json:"codeInsee"`
-	Insee5          string  `json:"insee5"`
-	MaxTour         int     `json:"maxTour"`
-	TotalVoix       int     `json:"totalVoix"`
-	WinnerPct       float64 `json:"winnerPct"`
-	WinnerName      string  `json:"winnerName"`
-	WinnerNuance    string  `json:"winnerNuance,omitempty"`
+	Ville           string   `json:"ville"`
+	CodeDepartement string   `json:"codeDepartement"`
+	CodeInsee       string   `json:"codeInsee"`
+	Insee5          string   `json:"insee5"`
+	CodesPostaux    []string `json:"codesPostaux,omitempty"`
+	MaxTour         int      `json:"maxTour"`
+	TotalVoix       int      `json:"totalVoix"`
+	WinnerPct       float64  `json:"winnerPct"`
+	WinnerName      string   `json:"winnerName"`
+	WinnerNuance    string   `json:"winnerNuance,omitempty"`
 }
 
 func (srv *Server) validateRegisteredElection(w http.ResponseWriter, slug string) (string, string, bool) {
@@ -1043,6 +1044,7 @@ func (srv *Server) getElectionCommune(w http.ResponseWriter, r *http.Request) {
 		"codeDepartement":  dept,
 		"codeInsee":        rawInsee,
 		"insee5":           normalizeInsee5(rawInsee, dept),
+		"codesPostaux":     postcodesForInsee(normalizeInsee5(rawInsee, dept)),
 		"maxTour":          maxTour,
 		"lastSync":         lastSync,
 		"rounds":           rounds,
@@ -1090,8 +1092,20 @@ func (srv *Server) suggestElectionCommunes(w http.ResponseWriter, r *http.Reques
 
 	var conds []string
 	var args []any
-	conds = append(conds, `(e.ville_norm LIKE ? OR UPPER(e.code_departement) = ? OR UPPER(e.code_insee) LIKE ? OR (LENGTH(e.code_insee) > 5 AND UPPER(SUBSTR(e.code_insee, LENGTH(e.code_insee) - 4)) LIKE ?))`)
+	basePred := `(e.ville_norm LIKE ? OR UPPER(e.code_departement) = ? OR UPPER(e.code_insee) LIKE ? OR (LENGTH(e.code_insee) > 5 AND UPPER(SUBSTR(e.code_insee, LENGTH(e.code_insee) - 4)) LIKE ?)`
 	args = append(args, containsPattern, strings.ToUpper(qNorm), inseePattern, inseePattern)
+	if pcInsees := inseesForPostcodePrefix(qNorm, 60); len(pcInsees) > 0 {
+		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(pcInsees)), ",")
+		basePred += ` OR UPPER(e.code_insee) IN (` + placeholders + `) OR (LENGTH(e.code_insee) > 5 AND UPPER(SUBSTR(e.code_insee, LENGTH(e.code_insee) - 4)) IN (` + placeholders + `))`
+		for _, code := range pcInsees {
+			args = append(args, code)
+		}
+		for _, code := range pcInsees {
+			args = append(args, code)
+		}
+	}
+	basePred += `)`
+	conds = append(conds, basePred)
 	if dept != "" {
 		conds = append(conds, `UPPER(e.code_departement) = ?`)
 		args = append(args, dept)
@@ -1140,6 +1154,7 @@ func (srv *Server) suggestElectionCommunes(w http.ResponseWriter, r *http.Reques
 			CodeDepartement: rm.cd,
 			CodeInsee:       rm.ci,
 			Insee5:          normalizeInsee5(rm.ci, rm.cd),
+			CodesPostaux:    postcodesForInsee(normalizeInsee5(rm.ci, rm.cd)),
 			MaxTour:         rm.maxTour,
 			TotalVoix:       rm.totalVoix,
 		}

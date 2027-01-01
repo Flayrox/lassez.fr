@@ -401,3 +401,16 @@ export function formatDeltaPts(delta: number): string {
   });
   return `${sign}${absStr} pt${Math.abs(rounded) >= 2 ? 's' : ''}`;
 }
+
+export function formatPrimaryPostcode(codes?: string[]): string {
+  if (!codes || codes.length === 0) return '';
+  return String(codes[0] || '').trim();
+}
+
+export function formatPostcodesDisplay(codes?: string[]): string {
+  if (!codes || codes.length === 0) return '';
+  const clean = codes.map((c) => String(c || '').trim()).filter(Boolean);
+  if (clean.length === 0) return '';
+  if (clean.length <= 3) return clean.join(', ');
+  return `${clean.slice(0, 3).join(', ')} (+${clean.length - 3})`;
+}

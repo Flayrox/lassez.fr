@@ -40,7 +40,7 @@ export function ElectionSearchBox({
     placeholder ||
     (deptCode && deptName
       ? `Rechercher une commune (${deptName}, ${deptCode})…`
-      : 'Rechercher une commune ou un département (ex. Paris, Marseille, 59…)');
+      : 'Rechercher une commune, un code postal ou un département (ex. Paris, 59000, 93100…)');
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -121,7 +121,10 @@ export function ElectionSearchBox({
     }
     if (items.length > 0) {
       const exact = items.find(
-        (it) => it.ville.toLowerCase() === trimmed.toLowerCase() || it.insee5.toLowerCase() === trimmed.toLowerCase()
+        (it) =>
+          it.ville.toLowerCase() === trimmed.toLowerCase() ||
+          it.insee5.toLowerCase() === trimmed.toLowerCase() ||
+          Boolean(it.codesPostaux?.includes(trimmed))
       );
       if (exact) {
         navigateToItem(exact);
@@ -258,7 +261,9 @@ export function ElectionSearchBox({
                       <div className="min-w-0">
                         <span className="font-bold text-[#0B0B0D]">{item.ville}</span>
                         <span className="ml-2 text-xs text-[#45454B] tabular-nums">
-                          ({item.codeDepartement})
+                          {item.codesPostaux && item.codesPostaux.length > 0
+                            ? `${item.codesPostaux[0]} · ${item.codeDepartement}`
+                            : `(${item.codeDepartement})`}
                         </span>
                         {item.winnerName && (
                           <p className="truncate text-xs text-[#45454B] mt-0.5 flex items-center gap-1.5">

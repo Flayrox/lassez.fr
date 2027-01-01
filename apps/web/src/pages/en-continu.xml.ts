@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { getLiveFeedPage } from '@/lib/liveFeed';
+import { buildWireItemHref } from '@/lib/liveFeedFormat';
 import { getWireDossierBySlug } from '@/lib/wireDossiers';
 
 function escapeXml(value: string): string {
@@ -26,7 +27,7 @@ export const GET: APIRoute = async ({ url }) => {
   });
   const siteUrl = 'https://lassez.fr';
   const channelLink = activeDossier
-    ? `${siteUrl}/en-continu?dossier=${encodeURIComponent(activeDossier.slug)}`
+    ? `${siteUrl}/en-continu/dossier/${encodeURIComponent(activeDossier.slug)}`
     : `${siteUrl}/en-continu`;
   const feedUrl = activeDossier
     ? `${siteUrl}/en-continu.xml?dossier=${encodeURIComponent(activeDossier.slug)}`
@@ -40,7 +41,7 @@ export const GET: APIRoute = async ({ url }) => {
 
   const itemsXml = wireItems
     .map((item) => {
-      const link = `${siteUrl}/en-continu/${encodeURIComponent(item.id)}`;
+      const link = `${siteUrl}${buildWireItemHref(item.id, item.title)}`;
       const pubDate = toSafeUtcDate(item.publishedAt);
       const pubTag = pubDate ? `\n      <pubDate>${escapeXml(pubDate)}</pubDate>` : '';
       const catTag = item.category

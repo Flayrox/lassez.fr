@@ -261,4 +261,45 @@ func TestElectionsOverviewDepartmentCommuneSuggest(t *testing.T) {
 	if len(sugResp.Items) != 1 || sugResp.Items[0].Insee5 != "75056" {
 		t.Fatalf("expected Paris in suggest, got %+v", sugResp.Items)
 	}
+	if len(sugResp.Items[0].CodesPostaux) == 0 {
+		t.Fatalf("expected Paris codesPostaux to be populated, got %+v", sugResp.Items[0])
+	}
+
+	// Suggest by Paris postcode 75011 must find Paris (75056).
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/elections/municipales-2026/suggest?q=75011", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("suggest 75011 expected 200, got %d", rec.Code)
+	}
+	sugResp.Items = nil
+	if err := json.Unmarshal(rec.Body.Bytes(), &sugResp); err != nil {
+		t.Fatalf("unmarshal suggest 75011: %v", err)
+	}
+	if len(sugResp.Items) != 1 || sugResp.Items[0].Insee5 != "75056" {
+		t.Fatalf("expected Paris for postcode 75011, got %+v", sugResp.Items)
+	}
+}
+
+func TestPostcodesLookup(t *testing.T) {
+	contains := func(list []string, target string) bool {
+		for _, v := range list {
+			if v == target {
+				return true
+			}
+		}
+		return false
+	}
+
+	if cps := postcodesForInsee("75056"); !contains(cps, "75011") {
+		t.Fatalf("expected 75011 in postcodesForInsee(75056), got %v", cps)
+	}
+	if insees := inseesForPostcodePrefix("59000", 10); !contains(insees, "59350") {
+		t.Fatalf("expected Lille (59350) for 59000, got %v", insees)
+	}
+	if insees := inseesForPostcodePrefix("93100", 10); !contains(insees, "93048") {
+		t.Fatalf("expected Montreuil (93048) for 93100, got %v", insees)
+	}
+	if insees := inseesForPostcodePrefix("75011", 10); !contains(insees, "75056") {
+		t.Fatalf("expected Paris (75056) for 75011, got %v", insees)
+	}
 }

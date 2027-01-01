@@ -5,6 +5,7 @@ import { getElectionDepartment } from '@/lib/elections';
 import {
   buildCommuneHref,
   buildDeptHref,
+  formatElectionTitlePhrase,
   formatPct,
   getDepartmentBySlug,
   getNuanceMeta,
@@ -27,7 +28,6 @@ if (!deptMeta) {
   return Astro.rewrite('/404');
 }
 
-// URL canonique SEO : 301 depuis /59 vers /59-nord
 if (deptParam !== deptMeta.slug) {
   const qs = Astro.url.search || '';
   return Astro.redirect(`/elections/${slug}/${deptMeta.slug}${qs}`, 301);
@@ -52,6 +52,7 @@ if (!payload) {
 }
 
 const label = payload.label;
+const labelPhrase = formatElectionTitlePhrase(label);
 const siblingDepts = getSiblingDepartments(deptMeta.code);
 const canonicalUrl = `https://lassez.fr/elections/${slug}/${deptMeta.slug}`;
 
@@ -67,7 +68,7 @@ const buildPageHref = (nextPage: number) => {
 const collectionLd = {
   '@context': 'https://schema.org',
   '@type': 'CollectionPage',
-  name: `Résultats ${label} ${deptMeta.inPrep} (${deptMeta.code}) | L'Assez`,
+  name: `Résultats des ${labelPhrase} ${deptMeta.inPrep} (${deptMeta.code}) | L'Assez`,
   url: canonicalUrl,
   inLanguage: 'fr-FR',
 };
@@ -85,8 +86,8 @@ const breadcrumbLd = {
 ---
 
 <BaseLayout
-  title={`Résultats ${label} ${deptMeta.inPrep} (${deptMeta.code}) : communes et élus | L'Assez`}
-  description={`Tous les résultats officiels des ${label} ${deptMeta.inPrep} (${deptMeta.code}) : ${payload.communesCount.toLocaleString('fr-FR')} communes, scores du 1er et 2nd tour, listes arrivées en tête.`}
+  title={`Résultats des ${labelPhrase} ${deptMeta.inPrep} (${deptMeta.code}) : communes et élus | L'Assez`}
+  description={`Tous les résultats officiels des ${labelPhrase} ${deptMeta.inPrep} (${deptMeta.code}) : ${payload.communesCount.toLocaleString('fr-FR')} communes, scores du 1er et 2nd tour, listes arrivées en tête.`}
   canonical={canonicalUrl}
   noindex={Boolean(q)}
   articleSection="Élections"
@@ -109,7 +110,7 @@ const breadcrumbLd = {
           {deptMeta.region}
         </p>
         <h1 class="font-display font-black text-4xl sm:text-5xl leading-[1.02] tracking-[-0.03em] text-[#0B0B0D]">
-          Résultats des {label} {deptMeta.inPrep} ({deptMeta.code})
+          Résultats des {labelPhrase} {deptMeta.inPrep} ({deptMeta.code})
         </h1>
         <p class="text-sm sm:text-base text-[#45454B] tabular-nums">
           <strong class="text-[#0B0B0D]">{payload.communesCount.toLocaleString('fr-FR')}</strong> communes
@@ -138,47 +139,59 @@ const breadcrumbLd = {
           Principales villes
         </h2>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {payload.topCities.map((city) => {
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 border-t border-l border-[#0B0B0D]/20 bg-[#FAF9F6]">
+          {payload.topCities.slice(0, 6).map((city) => {
             const href = buildCommuneHref(slug, city.codeDepartement, city.ville, city.insee5);
+            const first = city.topCandidates[0];
+            const second = city.topCandidates[1];
+            const pairTotal = Math.max(1, (first?.pct || 0) + (second?.pct || 0));
             return (
               <a
                 href={href}
-                class="group block border border-[#0B0B0D]/15 bg-[#FFFFFF] p-4 hover:border-[#0B0B0D] transition-colors lassez-focus"
+                class="group block border-r border-b border-[#0B0B0D]/20 p-5 hover:bg-[#F3F1EA] transition-colors lassez-focus"
               >
-                <div class="flex items-baseline justify-between gap-2 pb-2 border-b border-[#0B0B0D]/10">
-                  <h3 class="font-display font-bold text-lg text-[#0B0B0D] group-hover:text-[#FF1E00] truncate transition-colors">
+                <div class="flex items-baseline justify-between gap-2 pb-3">
+                  <h3 class="font-display font-black text-xl text-[#0B0B0D] group-hover:text-[#FF1E00] truncate transition-colors">
                     {city.ville}
                   </h3>
                   <span class="text-[11px] font-semibold text-[#45454B] shrink-0">
                     {city.maxTour >= 2 ? '2nd tour' : '1er tour'}
                   </span>
                 </div>
-                <div class="mt-2.5 space-y-2">
+                {first && (first.nuance || second?.nuance) && (
+                  <div class="flex h-2 w-full gap-[1px] bg-[#E5E3DC] mb-3" aria-hidden="true">
+                    <div
+                      style={`width: ${((first.pct / pairTotal) * 100).toFixed(1)}%; background-color: ${getNuanceMeta(first.nuance).color};`}
+                    />
+                    {second && (
+                      <div
+                        style={`width: ${((second.pct / pairTotal) * 100).toFixed(1)}%; background-color: ${getNuanceMeta(second.nuance).color};`}
+                      />
+                    )}
+                  </div>
+                )}
+                <div class="space-y-1.5">
                   {city.topCandidates.map((c, idx) => {
                     const nuance = getNuanceMeta(c.nuance);
                     const parsed = parseCandidateLabel(c.candidat);
                     return (
-                      <div class="space-y-1">
-                        <div class="flex items-baseline justify-between gap-2 text-sm">
-                          <span class={`truncate ${idx === 0 ? 'font-bold text-[#0B0B0D]' : 'text-[#45454B]'}`}>
+                      <div class="flex items-baseline justify-between gap-2 text-sm">
+                        <span class={`truncate flex items-center gap-1.5 ${idx === 0 ? 'font-bold text-[#0B0B0D]' : 'text-[#45454B]'}`}>
+                          {c.nuance && (
+                            <span class="inline-block w-2 h-2 shrink-0" style={`background-color: ${nuance.color};`} aria-hidden="true" />
+                          )}
+                          <span class="truncate">
                             {parsed.name}
                             {c.nuance && (
-                              <span class="ml-1.5 text-[11px] font-semibold text-[#45454B]">
+                              <span class="ml-1 text-[11px] font-semibold text-[#45454B]">
                                 {nuance.shortLabel}
                               </span>
                             )}
                           </span>
-                          <span class={`tabular-nums shrink-0 ${idx === 0 ? 'font-bold text-[#0B0B0D]' : 'text-[#45454B]'}`}>
-                            {formatPct(c.pct)}
-                          </span>
-                        </div>
-                        <div class="h-1.5 w-full bg-[#E9E9E5]">
-                          <div
-                            class="h-full"
-                            style={`width: ${Math.max(2, Math.min(100, c.pct))}%; background-color: ${nuance.color};`}
-                          />
-                        </div>
+                        </span>
+                        <span class={`tabular-nums shrink-0 ${idx === 0 ? 'font-bold text-[#0B0B0D]' : 'text-[#45454B]'}`}>
+                          {formatPct(c.pct)}
+                        </span>
                       </div>
                     );
                   })}
@@ -228,46 +241,49 @@ const breadcrumbLd = {
       )}
 
       {payload.communes.length > 0 ? (
-        <div class="overflow-x-auto border border-[#0B0B0D]/15 bg-[#FFFFFF]">
+        <div class="overflow-x-auto border-t border-b border-[#0B0B0D]/20 bg-[#FAF9F6]">
           <table class="w-full text-left border-collapse text-sm">
             <thead>
-              <tr class="border-b border-[#0B0B0D] bg-[#F3F1EA] text-xs font-bold uppercase tracking-[0.04em] text-[#0B0B0D]">
-                <th class="py-2.5 px-4">Commune</th>
-                <th class="py-2.5 px-4">Liste en tête</th>
-                <th class="py-2.5 px-4 hidden sm:table-cell">Nuance</th>
-                <th class="py-2.5 px-4 text-right">Score</th>
-                <th class="py-2.5 px-4 text-right hidden md:table-cell">Tour</th>
+              <tr class="border-b border-[#0B0B0D] text-[11px] font-bold uppercase tracking-[0.05em] text-[#45454B]">
+                <th class="py-2.5 pr-4">Commune</th>
+                <th class="py-2.5 px-3">Liste en tête</th>
+                <th class="py-2.5 px-3 hidden sm:table-cell">Nuance</th>
+                <th class="py-2.5 px-3 text-right">Score</th>
+                <th class="py-2.5 pl-3 text-right hidden md:table-cell">Tour</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-[#0B0B0D]/10">
               {payload.communes.map((row) => {
                 const href = buildCommuneHref(slug, row.codeDepartement, row.ville, row.insee5);
+                const hasNuance = Boolean(row.winner?.nuance);
                 const nuance = getNuanceMeta(row.winner?.nuance);
                 const parsed = parseCandidateLabel(row.winner?.candidat || '');
                 return (
-                  <tr class="hover:bg-[#FAF9F6] transition-colors">
-                    <td class="py-2.5 px-4 font-semibold text-[#0B0B0D]">
+                  <tr class="hover:bg-[#F3F1EA]/80 transition-colors">
+                    <td class="py-2.5 pr-4 font-semibold text-[#0B0B0D]">
                       <a href={href} class="hover:text-[#C81700] underline decoration-[#0B0B0D]/15 underline-offset-4">
                         {row.ville}
                       </a>
                     </td>
-                    <td class="py-2.5 px-4 text-[#0B0B0D]">
+                    <td class="py-2.5 px-3 text-[#0B0B0D]">
                       <span class="inline-flex items-center gap-2">
-                        <span
-                          class="inline-block w-2 h-2 shrink-0"
-                          style={`background-color: ${nuance.color};`}
-                          aria-hidden="true"
-                        />
+                        {hasNuance && (
+                          <span
+                            class="inline-block w-2 h-2 shrink-0"
+                            style={`background-color: ${nuance.color};`}
+                            aria-hidden="true"
+                          />
+                        )}
                         <span>{parsed.name}</span>
                       </span>
                     </td>
-                    <td class="py-2.5 px-4 text-xs text-[#45454B] hidden sm:table-cell">
-                      {row.winner?.nuance ? nuance.shortLabel : '—'}
+                    <td class="py-2.5 px-3 text-xs text-[#45454B] hidden sm:table-cell">
+                      {hasNuance ? nuance.shortLabel : '—'}
                     </td>
-                    <td class="py-2.5 px-4 text-right font-bold text-[#0B0B0D] tabular-nums whitespace-nowrap">
+                    <td class="py-2.5 px-3 text-right font-bold text-[#0B0B0D] tabular-nums whitespace-nowrap">
                       {row.winner ? formatPct(row.winner.pct) : '—'}
                     </td>
-                    <td class="py-2.5 px-4 text-right text-xs text-[#45454B] hidden md:table-cell whitespace-nowrap">
+                    <td class="py-2.5 pl-3 text-right text-xs text-[#45454B] hidden md:table-cell whitespace-nowrap">
                       {row.maxTour >= 2 ? '2nd tour' : '1er tour'}
                     </td>
                   </tr>

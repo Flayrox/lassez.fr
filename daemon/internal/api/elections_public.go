@@ -2,6 +2,7 @@ package api
 
 import (
 	"database/sql"
+	"math"
 	"net/http"
 	"os"
 	"regexp"
@@ -100,22 +101,65 @@ type electionCityCard struct {
 }
 
 type electionDeptStat struct {
-	Code          string `json:"code"`
-	Communes      int    `json:"communes"`
-	Tour2Communes int    `json:"tour2Communes"`
+	Code          string  `json:"code"`
+	Communes      int     `json:"communes"`
+	Tour2Communes int     `json:"tour2Communes"`
+	NuancedVotes  int     `json:"nuancedVotes"`
+	DominantBlock string  `json:"dominantBlock,omitempty"`
+	LeftPct       float64 `json:"leftPct"`
+	LfiPct        float64 `json:"lfiPct"`
+	CenterPct     float64 `json:"centerPct"`
+	RightPct      float64 `json:"rightPct"`
+	FarRightPct   float64 `json:"farRightPct"`
+}
+
+type electionBlockStat struct {
+	Key      string  `json:"key"`
+	Label    string  `json:"label"`
+	Communes int     `json:"communes"`
+	Votes    int     `json:"votes"`
+	PctVotes float64 `json:"pctVotes"`
+}
+
+type electionBlockSummary struct {
+	NuancedCommunes int                 `json:"nuancedCommunes"`
+	NuancedVotesT1  int                 `json:"nuancedVotesT1"`
+	Blocks          []electionBlockStat `json:"blocks"`
+}
+
+func classifyNuanceBlock(nuance string) string {
+	switch strings.ToUpper(strings.TrimSpace(nuance)) {
+	case "":
+		return ""
+	case "LFI", "LUG", "LSOC", "LCOM", "LDVG", "LEXG", "LVEC", "LECO":
+		return "left"
+	case "LUC", "LDVC", "LUDI", "LMDM", "LHOR", "LENS", "LREN":
+		return "center"
+	case "LLR", "LUD", "LDVD":
+		return "right"
+	case "LRN", "LUDR", "LUXD", "LEXD", "LREC":
+		return "far_right"
+	default:
+		return "other"
+	}
+}
+
+func round1(v float64) float64 {
+	return math.Round(v*10) / 10
 }
 
 type electionOverviewResponse struct {
-	Slug            string             `json:"slug"`
-	Label           string             `json:"label"`
-	Available       bool               `json:"available"`
-	Communes        int                `json:"communes"`
-	Departments     int                `json:"departments"`
-	Tour2Communes   int                `json:"tour2Communes"`
-	TotalRows       int                `json:"totalRows"`
-	LastSync        string             `json:"lastSync"`
-	TopCities       []electionCityCard `json:"topCities"`
-	DepartmentStats []electionDeptStat `json:"departmentStats"`
+	Slug            string               `json:"slug"`
+	Label           string               `json:"label"`
+	Available       bool                 `json:"available"`
+	Communes        int                  `json:"communes"`
+	Departments     int                  `json:"departments"`
+	Tour2Communes   int                  `json:"tour2Communes"`
+	TotalRows       int                  `json:"totalRows"`
+	LastSync        string               `json:"lastSync"`
+	BlockSummary    electionBlockSummary `json:"blockSummary"`
+	TopCities       []electionCityCard   `json:"topCities"`
+	DepartmentStats []electionDeptStat   `json:"departmentStats"`
 }
 
 type electionCommuneSummaryRow struct {
@@ -273,6 +317,156 @@ func (srv *Server) getElectionOverview(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Agrégation des voix nuancées du 1er tour par département et au national
+	type deptVoteAgg struct {
+		left, lfi, center, right, farRight, other, total int
+	}
+	deptVotes := map[string]*deptVoteAgg{}
+	natVotes := map[string]int{}
+	natTotalVotes := 0
+	if vRows, vErr := db.Query(`
+		SELECT UPPER(COALESCE(code_departement, '')), UPPER(COALESCE(nuance, '')), SUM(COALESCE(voix, 0))
+		FROM elections_officiel_cache
+		WHERE tour = 1 AND nuance IS NOT NULL AND nuance != ''
+		GROUP BY UPPER(COALESCE(code_departement, '')), UPPER(COALESCE(nuance, ''))
+	`); vErr == nil {
+		defer vRows.Close()
+		for vRows.Next() {
+			var cd, nuance string
+			var voix int
+			if err := vRows.Scan(&cd, &nuance, &voix); err != nil || cd == "" || voix <= 0 {
+				continue
+			}
+			block := classifyNuanceBlock(nuance)
+			if block == "" {
+				continue
+			}
+			agg := deptVotes[cd]
+			if agg == nil {
+				agg = &deptVoteAgg{}
+				deptVotes[cd] = agg
+			}
+			agg.total += voix
+			natTotalVotes += voix
+			natVotes[block] += voix
+			switch block {
+			case "left":
+				agg.left += voix
+				if nuance == "LFI" {
+					agg.lfi += voix
+				}
+			case "center":
+				agg.center += voix
+			case "right":
+				agg.right += voix
+			case "far_right":
+				agg.farRight += voix
+			default:
+				agg.other += voix
+			}
+		}
+	}
+
+	for i := range deptStats {
+		agg := deptVotes[strings.ToUpper(deptStats[i].Code)]
+		if agg == nil || agg.total <= 0 {
+			continue
+		}
+		denom := float64(agg.total)
+		deptStats[i].NuancedVotes = agg.total
+		deptStats[i].LeftPct = round1(float64(agg.left) * 100 / denom)
+		deptStats[i].LfiPct = round1(float64(agg.lfi) * 100 / denom)
+		deptStats[i].CenterPct = round1(float64(agg.center) * 100 / denom)
+		deptStats[i].RightPct = round1(float64(agg.right) * 100 / denom)
+		deptStats[i].FarRightPct = round1(float64(agg.farRight) * 100 / denom)
+
+		bestKey := "other"
+		bestVotes := agg.other
+		for _, cand := range []struct {
+			k string
+			v int
+		}{
+			{"left", agg.left},
+			{"center", agg.center},
+			{"right", agg.right},
+			{"far_right", agg.farRight},
+		} {
+			if cand.v > bestVotes {
+				bestVotes = cand.v
+				bestKey = cand.k
+			}
+		}
+		if bestVotes > 0 {
+			deptStats[i].DominantBlock = bestKey
+		}
+	}
+
+	// Communes nuancées remportées par bloc (dernier tour)
+	natCommunes := map[string]int{}
+	nuancedCommunesTotal := 0
+	if cRows, cErr := db.Query(`
+		WITH latest AS (
+			SELECT code_insee, MAX(tour) AS max_tour
+			FROM elections_officiel_cache
+			GROUP BY code_insee
+		),
+		ranked AS (
+			SELECT e.code_insee, UPPER(COALESCE(e.nuance, '')) AS nuance,
+			       ROW_NUMBER() OVER (PARTITION BY e.code_insee ORDER BY COALESCE(e.voix, 0) DESC, e.pct DESC) AS rn
+			FROM elections_officiel_cache e
+			JOIN latest l ON e.code_insee = l.code_insee AND e.tour = l.max_tour
+		)
+		SELECT nuance, COUNT(*)
+		FROM ranked
+		WHERE rn = 1 AND nuance != ''
+		GROUP BY nuance
+	`); cErr == nil {
+		defer cRows.Close()
+		for cRows.Next() {
+			var nuance string
+			var cnt int
+			if err := cRows.Scan(&nuance, &cnt); err != nil {
+				continue
+			}
+			block := classifyNuanceBlock(nuance)
+			if block == "" {
+				continue
+			}
+			natCommunes[block] += cnt
+			nuancedCommunesTotal += cnt
+		}
+	}
+
+	blockOrder := []struct {
+		key, label string
+	}{
+		{"left", "Gauche & Écologistes"},
+		{"center", "Centre"},
+		{"right", "Droite"},
+		{"far_right", "Extrême droite"},
+		{"other", "Divers & Régionalistes"},
+	}
+	blockStats := make([]electionBlockStat, 0, len(blockOrder))
+	for _, b := range blockOrder {
+		v := natVotes[b.key]
+		pct := 0.0
+		if natTotalVotes > 0 {
+			pct = round1(float64(v) * 100 / float64(natTotalVotes))
+		}
+		blockStats = append(blockStats, electionBlockStat{
+			Key:      b.key,
+			Label:    b.label,
+			Communes: natCommunes[b.key],
+			Votes:    v,
+			PctVotes: pct,
+		})
+	}
+	blockSummary := electionBlockSummary{
+		NuancedCommunes: nuancedCommunesTotal,
+		NuancedVotesT1:  natTotalVotes,
+		Blocks:          blockStats,
+	}
+
 	topRows, err := db.Query(`
 		WITH latest AS (
 			SELECT code_insee, MAX(tour) AS max_tour
@@ -322,6 +516,7 @@ func (srv *Server) getElectionOverview(w http.ResponseWriter, r *http.Request) {
 		Tour2Communes:   tour2Communes,
 		TotalRows:       totalRows,
 		LastSync:        lastSync,
+		BlockSummary:    blockSummary,
 		TopCities:       topCities,
 		DepartmentStats: deptStats,
 	}

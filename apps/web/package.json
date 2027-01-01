@@ -13,6 +13,7 @@
   "dependencies": {
     "@astrojs/node": "^11.2.1",
     "@astrojs/react": "^7.1.10",
+    "@svg-maps/france.departments": "^2.0.0",
     "@tabler/icons-react": "^3.58.0",
     "@tailwindcss/vite": "^4.3.5",
     "astro": "^7.5.2",

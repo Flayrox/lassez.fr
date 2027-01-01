@@ -184,6 +184,21 @@ func TestElectionsOverviewDepartmentCommuneSuggest(t *testing.T) {
 	if len(ov.TopCities) == 0 || ov.TopCities[0].Insee5 != "75056" || ov.TopCities[0].Ville != "Paris" {
 		t.Fatalf("expected Paris first in topCities, got %+v", ov.TopCities)
 	}
+	if ov.BlockSummary.NuancedCommunes != 4 || ov.BlockSummary.NuancedVotesT1 <= 0 {
+		t.Fatalf("unexpected blockSummary: %+v", ov.BlockSummary)
+	}
+	foundParisDept := false
+	for _, ds := range ov.DepartmentStats {
+		if ds.Code == "75" {
+			foundParisDept = true
+			if ds.DominantBlock != "left" || ds.LeftPct < 99 {
+				t.Fatalf("expected Paris dept dominant=left (>99%%), got %+v", ds)
+			}
+		}
+	}
+	if !foundParisDept {
+		t.Fatalf("dept 75 missing from departmentStats: %+v", ov.DepartmentStats)
+	}
 
 	// Department 13
 	rec = httptest.NewRecorder()

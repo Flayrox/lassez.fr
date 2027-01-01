@@ -231,6 +231,7 @@ const NUANCE_MAP: Record<string, NuanceMeta> = {
   LECO: { code: 'LECO', label: 'Écologiste', shortLabel: 'Éco.', family: 'Écologie', color: '#15803D' },
   LUC: { code: 'LUC', label: 'Union du centre', shortLabel: 'UC', family: 'Centre', color: '#D97706' },
   LDVC: { code: 'LDVC', label: 'Divers centre', shortLabel: 'DVC', family: 'Centre', color: '#D97706' },
+  LUDI: { code: 'LUDI', label: 'Union des démocrates et indépendants', shortLabel: 'UDI', family: 'Centre', color: '#D97706' },
   LLR: { code: 'LLR', label: 'Les Républicains', shortLabel: 'LR', family: 'Droite', color: '#1D4ED8' },
   LUD: { code: 'LUD', label: 'Union de la droite', shortLabel: 'UD', family: 'Droite', color: '#1D4ED8' },
   LDVD: { code: 'LDVD', label: 'Divers droite', shortLabel: 'DVD', family: 'Droite', color: '#1D4ED8' },
@@ -324,4 +325,79 @@ export function formatPct(pct: number): string {
 export function formatVotes(voix: number): string {
   const val = Number.isFinite(voix) ? Math.round(voix) : 0;
   return val.toLocaleString('fr-FR');
+}
+
+export const BLOCK_META: Record<string, { key: string; label: string; shortLabel: string; color: string }> = {
+  left: { key: 'left', label: 'Gauche & Écologistes', shortLabel: 'Gauche & Écolos', color: '#E11D48' },
+  center: { key: 'center', label: 'Centre', shortLabel: 'Centre', color: '#D97706' },
+  right: { key: 'right', label: 'Droite', shortLabel: 'Droite', color: '#1D4ED8' },
+  far_right: { key: 'far_right', label: 'Extrême droite', shortLabel: 'Extrême droite', color: '#1E293B' },
+  other: { key: 'other', label: 'Divers & Régionalistes', shortLabel: 'Divers', color: '#6B7280' },
+};
+
+export function formatElectionTitlePhrase(label: string): string {
+  const trimmed = (label || '').trim();
+  if (!trimmed) return '';
+  return trimmed.charAt(0).toLowerCase() + trimmed.slice(1);
+}
+
+function foldPersonKey(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+export function computeTour2Deltas(
+  rounds: Array<{ tour: number; candidates: Array<{ rank: number; candidat: string; pct: number }> }>
+): Map<number, number> {
+  const out = new Map<number, number>();
+  const r2 = rounds.find((r) => r.tour === 2);
+  const r1 = rounds.find((r) => r.tour === 1);
+  if (!r2 || !r1) return out;
+
+  const t1ByFull = new Map<string, number>();
+  const t1ByLast = new Map<string, number[]>();
+  for (const c of r1.candidates) {
+    const key = foldPersonKey(parseCandidateLabel(c.candidat).name);
+    if (!key) continue;
+    t1ByFull.set(key, c.pct);
+    const parts = key.split(' ');
+    const last = parts[parts.length - 1];
+    if (last && last.length >= 3) {
+      const list = t1ByLast.get(last) || [];
+      list.push(c.pct);
+      t1ByLast.set(last, list);
+    }
+  }
+
+  for (const c of r2.candidates) {
+    const key = foldPersonKey(parseCandidateLabel(c.candidat).name);
+    if (!key) continue;
+    let prev = t1ByFull.get(key);
+    if (prev === undefined) {
+      const parts = key.split(' ');
+      const last = parts[parts.length - 1];
+      const matches = last ? t1ByLast.get(last) : undefined;
+      if (matches && matches.length === 1) {
+        prev = matches[0];
+      }
+    }
+    if (prev !== undefined) {
+      out.set(c.rank, Math.round((c.pct - prev) * 100) / 100);
+    }
+  }
+  return out;
+}
+
+export function formatDeltaPts(delta: number): string {
+  const rounded = Math.round(delta * 100) / 100;
+  const sign = rounded > 0 ? '+' : rounded < 0 ? '−' : '';
+  const absStr = Math.abs(rounded).toLocaleString('fr-FR', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return `${sign}${absStr} pt${Math.abs(rounded) >= 2 ? 's' : ''}`;
 }

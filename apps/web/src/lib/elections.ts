@@ -43,6 +43,27 @@ export interface ElectionDeptStat {
   code: string;
   communes: number;
   tour2Communes: number;
+  nuancedVotes?: number;
+  dominantBlock?: string;
+  leftPct?: number;
+  lfiPct?: number;
+  centerPct?: number;
+  rightPct?: number;
+  farRightPct?: number;
+}
+
+export interface ElectionBlockStat {
+  key: string;
+  label: string;
+  communes: number;
+  votes: number;
+  pctVotes: number;
+}
+
+export interface ElectionBlockSummary {
+  nuancedCommunes: number;
+  nuancedVotesT1: number;
+  blocks: ElectionBlockStat[];
 }
 
 export interface ElectionOverview {
@@ -54,6 +75,7 @@ export interface ElectionOverview {
   tour2Communes: number;
   totalRows: number;
   lastSync?: string;
+  blockSummary?: ElectionBlockSummary;
   topCities: ElectionCityCard[];
   departmentStats: ElectionDeptStat[];
 }

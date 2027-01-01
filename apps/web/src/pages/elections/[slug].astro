@@ -1,13 +1,17 @@
 ---
 import BaseLayout from '@/layouts/BaseLayout.astro';
 import { ElectionSearchBox } from '@/components/elections/ElectionSearchBox';
+import { FranceElectionMap } from '@/components/elections/FranceElectionMap';
 import { getPublicPosts } from '@/lib/qoe';
 import { getArticleUrl } from '@/lib/getArticleUrl';
 import { formatElectionLabel, getElectionOverview } from '@/lib/elections';
 import {
+  BLOCK_META,
   buildCommuneHref,
   buildDeptHref,
+  formatElectionTitlePhrase,
   formatPct,
+  formatVotes,
   getDepartmentByCode,
   getDepartmentsGroupedByRegion,
   getNuanceMeta,
@@ -34,9 +38,15 @@ if (!overview) {
 }
 
 const label = overview.label || formatElectionLabel(slug);
+const labelPhrase = formatElectionTitlePhrase(label);
 const deptStatsMap = new Map(overview.departmentStats.map((d) => [d.code.toUpperCase(), d]));
 const presentCodes = new Set(overview.departmentStats.map((d) => d.code.toUpperCase()));
 const regionGroups = getDepartmentsGroupedByRegion(presentCodes.size > 0 ? presentCodes : undefined);
+
+const majorBattles = overview.topCities.slice(0, 6);
+const otherCities = overview.topCities.slice(6);
+const blockSummary = overview.blockSummary;
+const activeBlocks = (blockSummary?.blocks || []).filter((b) => b.votes > 0 || b.communes > 0);
 
 const postsRes = await getPublicPosts({ limit: 60 });
 const slugTokens = slug
@@ -59,7 +69,7 @@ const canonicalUrl = `https://lassez.fr/elections/${slug}`;
 const collectionLd = {
   '@context': 'https://schema.org',
   '@type': 'CollectionPage',
-  name: `Résultats ${label} : toutes les communes et départements | L'Assez`,
+  name: `Résultats des ${labelPhrase} : carte, communes et départements | L'Assez`,
   url: canonicalUrl,
   inLanguage: 'fr-FR',
 };
@@ -75,11 +85,11 @@ const breadcrumbLd = {
 ---
 
 <BaseLayout
-  title={`Résultats ${label} : toutes les communes et départements | L'Assez`}
+  title={`Résultats des ${labelPhrase} : carte, communes et départements | L'Assez`}
   description={
     overview.available
-      ? `Résultats officiels des ${label} dans ${overview.communes.toLocaleString('fr-FR')} communes et ${overview.departments} départements. Recherche instantanée par ville, scores du 1er et du 2nd tour.`
-      : `Résultats, analyses et articles de L'Assez autour du scrutin ${label}.`
+      ? `Résultats officiels des ${labelPhrase} dans ${overview.communes.toLocaleString('fr-FR')} communes et ${overview.departments} départements. Carte par bloc politique, grandes villes et recherche instantanée.`
+      : `Résultats, analyses et articles de L'Assez autour du scrutin ${labelPhrase}.`
   }
   canonical={canonicalUrl}
   articleSection="Élections"
@@ -97,12 +107,12 @@ const breadcrumbLd = {
 
       <div class="space-y-3 max-w-3xl">
         <h1 class="font-display font-black text-4xl sm:text-5xl leading-[1.02] tracking-[-0.03em] text-[#0B0B0D]">
-          Résultats des {label}
+          Résultats des {labelPhrase}
         </h1>
         <p class="text-base sm:text-lg leading-relaxed text-[#45454B]">
           {overview.available
-            ? `Consultez les résultats officiels dans les ${overview.communes.toLocaleString('fr-FR')} communes et ${overview.departments} départements, liste par liste et tour par tour.`
-            : `Suivi éditorial et résultats du scrutin ${label}. Les données détaillées par commune s’afficheront ici dès leur synchronisation.`}
+            ? `Les résultats officiels dans ${overview.communes.toLocaleString('fr-FR')} communes et ${overview.departments} départements, liste par liste et tour par tour.`
+            : `Suivi éditorial et résultats des ${labelPhrase}. Les données détaillées par commune s’afficheront ici dès leur synchronisation.`}
         </p>
       </div>
 
@@ -128,33 +138,105 @@ const breadcrumbLd = {
 
     {overview.available ? (
       <>
-        {overview.topCities.length > 0 && (
-          <section aria-label="Les grandes villes" class="space-y-5">
+        {/* Bandeau rapport de force national */}
+        {blockSummary && blockSummary.nuancedVotesT1 > 0 && activeBlocks.length > 0 && (
+          <section aria-label="Rapport de force national" class="space-y-3.5">
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 class="font-display font-black text-xl sm:text-2xl tracking-[-0.02em] text-[#0B0B0D]">
+                Rapport de force national
+              </h2>
+              <span class="text-xs text-[#45454B] tabular-nums">
+                1er tour · {formatVotes(blockSummary.nuancedVotesT1)} voix nuancées · {blockSummary.nuancedCommunes.toLocaleString('fr-FR')} communes étiquetées
+              </span>
+            </div>
+
+            <div class="flex h-4 w-full gap-[1px] bg-[#FAF9F6]" role="img" aria-label="Répartition nationale des voix nuancées au premier tour">
+              {activeBlocks.map((b) => {
+                const meta = BLOCK_META[b.key] || BLOCK_META.other;
+                return (
+                  <div
+                    title={`${meta.label} : ${b.pctVotes.toLocaleString('fr-FR')} %`}
+                    style={`width: ${Math.max(0.5, b.pctVotes)}%; background-color: ${meta.color};`}
+                  />
+                );
+              })}
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 border-t border-l border-[#0B0B0D]/15 bg-[#FAF9F6]">
+              {activeBlocks.map((b) => {
+                const meta = BLOCK_META[b.key] || BLOCK_META.other;
+                return (
+                  <div class="border-r border-b border-[#0B0B0D]/15 px-3.5 py-2.5 space-y-0.5">
+                    <p class="text-[11px] font-bold text-[#45454B] flex items-center gap-1.5">
+                      <span class="inline-block w-2 h-2 shrink-0" style={`background-color: ${meta.color};`} aria-hidden="true" />
+                      <span class="truncate">{meta.shortLabel}</span>
+                    </p>
+                    <p class="font-display font-black text-xl text-[#0B0B0D] tabular-nums leading-tight">
+                      {b.pctVotes.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %
+                    </p>
+                    <p class="text-[11px] text-[#45454B] tabular-nums">
+                      {b.communes.toLocaleString('fr-FR')} commune{b.communes > 1 ? 's' : ''}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Carte interactive de France */}
+        {overview.departmentStats.length > 0 && (
+          <section id="carte" aria-label="Carte des résultats par département" class="space-y-5 scroll-mt-24">
+            <div class="flex flex-wrap items-baseline justify-between gap-2 border-b-2 border-[#0B0B0D] pb-2.5">
+              <h2 class="font-display font-black text-2xl sm:text-3xl tracking-[-0.025em] text-[#0B0B0D]">
+                La carte par département
+              </h2>
+              <a href="#departements" class="text-sm font-bold text-[#C81700] hover:text-[#0B0B0D]">
+                Liste des {overview.departments} départements ↓
+              </a>
+            </div>
+
+            <FranceElectionMap
+              client:visible
+              electionSlug={slug}
+              departmentStats={overview.departmentStats}
+            />
+          </section>
+        )}
+
+        {/* Top 6 grandes batailles en grille continue sur papier */}
+        {majorBattles.length > 0 && (
+          <section aria-label="Les grandes batailles municipales" class="space-y-6">
             <div class="flex flex-wrap items-baseline justify-between gap-2 border-b-2 border-[#0B0B0D] pb-2.5">
               <h2 class="font-display font-black text-2xl sm:text-3xl tracking-[-0.025em] text-[#0B0B0D]">
                 Les grandes villes
               </h2>
-              <a href="#departements" class="text-sm font-bold text-[#C81700] hover:text-[#0B0B0D]">
-                Parcourir par département ↓
-              </a>
+              <span class="text-xs text-[#45454B]">
+                Classées par nombre de suffrages exprimés
+              </span>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {overview.topCities.map((city) => {
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 border-t border-l border-[#0B0B0D]/20 bg-[#FAF9F6]">
+              {majorBattles.map((city) => {
                 const href = buildCommuneHref(slug, city.codeDepartement, city.ville, city.insee5);
                 const deptMeta = getDepartmentByCode(city.codeDepartement);
+                const first = city.topCandidates[0];
+                const second = city.topCandidates[1];
+                const pairTotal = Math.max(1, (first?.pct || 0) + (second?.pct || 0));
                 return (
                   <a
                     href={href}
-                    class="group block border border-[#0B0B0D]/15 bg-[#FFFFFF] p-4 hover:border-[#0B0B0D] transition-colors lassez-focus"
+                    class="group block border-r border-b border-[#0B0B0D]/20 p-5 hover:bg-[#F3F1EA] transition-colors lassez-focus"
                   >
-                    <div class="flex items-baseline justify-between gap-2 pb-2.5 border-b border-[#0B0B0D]/10">
+                    <div class="flex items-baseline justify-between gap-2 pb-3">
                       <div class="min-w-0">
-                        <h3 class="font-display font-bold text-lg text-[#0B0B0D] group-hover:text-[#FF1E00] truncate transition-colors">
+                        <h3 class="font-display font-black text-2xl text-[#0B0B0D] group-hover:text-[#FF1E00] truncate transition-colors">
                           {city.ville}
                         </h3>
                         <p class="text-xs text-[#45454B]">
                           {deptMeta ? `${deptMeta.name} (${deptMeta.code})` : city.codeDepartement}
+                          {' · '}
+                          <span class="tabular-nums">{formatVotes(city.totalVoix)} voix</span>
                         </p>
                       </div>
                       <span class="text-[11px] font-semibold text-[#45454B] shrink-0">
@@ -162,31 +244,43 @@ const breadcrumbLd = {
                       </span>
                     </div>
 
-                    <div class="mt-3 space-y-2">
+                    {first && (
+                      <div class="flex h-2 w-full gap-[1px] bg-[#E5E3DC] mb-3.5" aria-hidden="true">
+                        <div
+                          style={`width: ${((first.pct / pairTotal) * 100).toFixed(1)}%; background-color: ${getNuanceMeta(first.nuance).color};`}
+                        />
+                        {second && (
+                          <div
+                            style={`width: ${((second.pct / pairTotal) * 100).toFixed(1)}%; background-color: ${getNuanceMeta(second.nuance).color};`}
+                          />
+                        )}
+                      </div>
+                    )}
+
+                    <div class="space-y-1.5">
                       {city.topCandidates.map((c, idx) => {
                         const nuance = getNuanceMeta(c.nuance);
                         const parsed = parseCandidateLabel(c.candidat);
                         return (
-                          <div class="space-y-1">
-                            <div class="flex items-baseline justify-between gap-2 text-sm">
-                              <span class={`truncate ${idx === 0 ? 'font-bold text-[#0B0B0D]' : 'text-[#45454B]'}`}>
+                          <div class="flex items-baseline justify-between gap-2 text-sm">
+                            <span class={`truncate flex items-center gap-1.5 ${idx === 0 ? 'font-bold text-[#0B0B0D]' : 'text-[#45454B]'}`}>
+                              <span
+                                class="inline-block w-2 h-2 shrink-0"
+                                style={`background-color: ${nuance.color};`}
+                                aria-hidden="true"
+                              />
+                              <span class="truncate">
                                 {parsed.name}
                                 {c.nuance && (
-                                  <span class="ml-1.5 text-[11px] font-semibold text-[#45454B]">
+                                  <span class="ml-1 text-[11px] font-semibold text-[#45454B]">
                                     {nuance.shortLabel}
                                   </span>
                                 )}
                               </span>
-                              <span class={`tabular-nums shrink-0 ${idx === 0 ? 'font-bold text-[#0B0B0D]' : 'text-[#45454B]'}`}>
-                                {formatPct(c.pct)}
-                              </span>
-                            </div>
-                            <div class="h-1.5 w-full bg-[#E9E9E5]">
-                              <div
-                                class="h-full"
-                                style={`width: ${Math.max(2, Math.min(100, c.pct))}%; background-color: ${nuance.color};`}
-                              />
-                            </div>
+                            </span>
+                            <span class={`tabular-nums shrink-0 ${idx === 0 ? 'font-bold text-[#0B0B0D]' : 'text-[#45454B]'}`}>
+                              {formatPct(c.pct)}
+                            </span>
                           </div>
                         );
                       })}
@@ -195,6 +289,73 @@ const breadcrumbLd = {
                 );
               })}
             </div>
+
+            {otherCities.length > 0 && (
+              <div class="overflow-x-auto border-t border-b border-[#0B0B0D]/20 bg-[#FAF9F6]">
+                <table class="w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr class="border-b border-[#0B0B0D] text-[11px] font-bold uppercase tracking-[0.05em] text-[#45454B]">
+                      <th class="py-2.5 pr-4">Ville</th>
+                      <th class="py-2.5 px-3 hidden sm:table-cell">Dépt.</th>
+                      <th class="py-2.5 px-3">En tête</th>
+                      <th class="py-2.5 px-3 text-right">Score</th>
+                      <th class="py-2.5 px-3 hidden md:table-cell">2e liste</th>
+                      <th class="py-2.5 pl-3 text-right hidden lg:table-cell">Tour</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-[#0B0B0D]/10">
+                    {otherCities.map((city) => {
+                      const href = buildCommuneHref(slug, city.codeDepartement, city.ville, city.insee5);
+                      const c1 = city.topCandidates[0];
+                      const c2 = city.topCandidates[1];
+                      const n1 = c1 ? getNuanceMeta(c1.nuance) : null;
+                      const n2 = c2 ? getNuanceMeta(c2.nuance) : null;
+                      return (
+                        <tr class="hover:bg-[#F3F1EA]/80 transition-colors">
+                          <td class="py-2.5 pr-4 font-bold text-[#0B0B0D] whitespace-nowrap">
+                            <a href={href} class="hover:text-[#C81700] underline decoration-[#0B0B0D]/15 underline-offset-4">
+                              {city.ville}
+                            </a>
+                          </td>
+                          <td class="py-2.5 px-3 text-xs text-[#45454B] tabular-nums hidden sm:table-cell">
+                            {city.codeDepartement}
+                          </td>
+                          <td class="py-2.5 px-3 text-[#0B0B0D]">
+                            {c1 ? (
+                              <span class="inline-flex items-center gap-1.5">
+                                {c1.nuance && (
+                                  <span class="inline-block w-2 h-2 shrink-0" style={`background-color: ${n1!.color};`} aria-hidden="true" />
+                                )}
+                                <span>{parseCandidateLabel(c1.candidat).name}</span>
+                                {c1.nuance && (
+                                  <span class="text-[11px] font-semibold text-[#45454B]">{n1!.shortLabel}</span>
+                                )}
+                              </span>
+                            ) : '—'}
+                          </td>
+                          <td class="py-2.5 px-3 text-right font-bold text-[#0B0B0D] tabular-nums whitespace-nowrap">
+                            {c1 ? formatPct(c1.pct) : '—'}
+                          </td>
+                          <td class="py-2.5 px-3 text-xs text-[#45454B] hidden md:table-cell">
+                            {c2 ? (
+                              <span class="inline-flex items-center gap-1.5 tabular-nums">
+                                {c2.nuance && (
+                                  <span class="inline-block w-1.5 h-1.5 shrink-0" style={`background-color: ${n2!.color};`} aria-hidden="true" />
+                                )}
+                                <span>{parseCandidateLabel(c2.candidat).name} ({formatPct(c2.pct)})</span>
+                              </span>
+                            ) : '—'}
+                          </td>
+                          <td class="py-2.5 pl-3 text-right text-xs text-[#45454B] hidden lg:table-cell whitespace-nowrap">
+                            {city.maxTour >= 2 ? '2nd tour' : '1er tour'}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </section>
         )}
 
@@ -250,7 +411,7 @@ const breadcrumbLd = {
           Base de résultats en attente de synchronisation.
         </p>
         <p class="text-sm leading-relaxed text-[#45454B] max-w-2xl">
-          Aucun résultat officiel n’est encore chargé pour {label}. Dès que les résultats seront synchronisés par la rédaction, ce tableau et ses filtres par commune s’activent automatiquement.
+          Aucun résultat officiel n’est encore chargé pour les {labelPhrase}. Dès que les résultats seront synchronisés par la rédaction, ce tableau et ses filtres par commune s’activent automatiquement.
         </p>
       </div>
     )}

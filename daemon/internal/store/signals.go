@@ -147,10 +147,22 @@ func (c *Client) CreateSignals(rows []map[string]any) error {
 
 // InsertRawSignal — insère un signal complet provenant d'un autre pipeline (routage)
 func (c *Client) InsertRawSignal(sig *Signal) error {
+	isUpdate := 0
+	if sig.IsUpdate {
+		isUpdate = 1
+	}
+	var threadID any
+	if sig.ThreadID != nil && *sig.ThreadID > 0 {
+		threadID = *sig.ThreadID
+	}
+	var triageAction any
+	if strings.TrimSpace(sig.TriageAction) != "" {
+		triageAction = strings.TrimSpace(sig.TriageAction)
+	}
 	_, err := c.db.Exec(`
-		INSERT INTO daemon_signals(raw_data, final_draft, tags, status, taxonomy, geo, image_url)
-		VALUES(?, ?, ?, ?, ?, ?, ?)`,
-		string(sig.RawData), string(sig.FinalDraft), string(sig.Tags), sig.Status, sig.Taxonomy, sig.Geo, sig.ImageURL)
+		INSERT INTO daemon_signals(raw_data, final_draft, tags, status, taxonomy, geo, image_url, is_update, thread_id, triage_action, triage_score, source_count)
+		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		string(sig.RawData), string(sig.FinalDraft), string(sig.Tags), sig.Status, sig.Taxonomy, sig.Geo, sig.ImageURL, isUpdate, threadID, triageAction, sig.TriageScore, sig.SourceCount)
 	return err
 }
 
@@ -161,10 +173,22 @@ func (c *Client) InsertChildSignal(sig *Signal) (int64, error) {
 	if sig.ParentSignalID != nil && *sig.ParentSignalID > 0 {
 		parentID = *sig.ParentSignalID
 	}
+	isUpdate := 0
+	if sig.IsUpdate {
+		isUpdate = 1
+	}
+	var threadID any
+	if sig.ThreadID != nil && *sig.ThreadID > 0 {
+		threadID = *sig.ThreadID
+	}
+	var triageAction any
+	if strings.TrimSpace(sig.TriageAction) != "" {
+		triageAction = strings.TrimSpace(sig.TriageAction)
+	}
 	res, err := c.db.Exec(`
-		INSERT INTO daemon_signals(raw_data, final_draft, tags, status, taxonomy, geo, image_url, parent_signal_id)
-		VALUES(?, ?, ?, ?, ?, ?, ?, ?)`,
-		string(sig.RawData), string(sig.FinalDraft), string(sig.Tags), sig.Status, sig.Taxonomy, sig.Geo, sig.ImageURL, parentID)
+		INSERT INTO daemon_signals(raw_data, final_draft, tags, status, taxonomy, geo, image_url, parent_signal_id, is_update, thread_id, triage_action, triage_score, source_count)
+		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		string(sig.RawData), string(sig.FinalDraft), string(sig.Tags), sig.Status, sig.Taxonomy, sig.Geo, sig.ImageURL, parentID, isUpdate, threadID, triageAction, sig.TriageScore, sig.SourceCount)
 	if err != nil {
 		return 0, err
 	}
@@ -183,6 +207,8 @@ var signalFieldCols = map[string]string{
 	"parent_signal_id": "parent_signal_id",
 	"thread_id":        "thread_id",
 	"is_update":        "is_update",
+	"triage_score":     "triage_score",
+	"triage_action":    "triage_action",
 }
 
 func (c *Client) UpdateSignal(id ID, data map[string]any) error {

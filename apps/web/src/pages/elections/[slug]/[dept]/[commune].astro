@@ -55,6 +55,8 @@ if (currentPath !== canonicalPath) {
   return Astro.redirect(canonicalPath, 301);
 }
 
+Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=600, stale-while-revalidate=3600');
+
 const deptMeta = getDepartmentByCode(detail.codeDepartement) || deptFromParam;
 const label = detail.label;
 const labelPhrase = formatElectionTitlePhrase(label);

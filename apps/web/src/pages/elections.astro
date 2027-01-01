@@ -24,8 +24,9 @@ import {
 } from '@/lib/site-helpers';
 
 const electionsCfg = Astro.locals.settings?.elections ?? DEFAULT_ELECTIONS_CONFIG;
+Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=900');
 const [postsRes, registryElections] = await Promise.all([
-  getPublicPosts({ limit: 60 }),
+  getPublicPosts({ limit: 24 }),
   getElectionsRegistry(),
 ]);
 const activeElections = registryElections.filter((e) => e.displayed);

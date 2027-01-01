@@ -167,6 +167,14 @@ export function SiteFooter({
                 </li>
                 <li>
                   <a
+                    href="/elections"
+                    className="text-white/80 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
+                  >
+                    Résultats électoraux
+                  </a>
+                </li>
+                <li>
+                  <a
                     href="/soutenir"
                     className="text-white/80 hover:text-[#FAF9F6] hover:underline underline-offset-4 transition-[color] duration-150"
                   >

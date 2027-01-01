@@ -31,11 +31,16 @@ if (!/^[a-z0-9-]{3,40}$/.test(slug)) {
   return Astro.rewrite('/404');
 }
 
-const overview = await getElectionOverview(slug);
+const [overview, postsRes] = await Promise.all([
+  getElectionOverview(slug),
+  getPublicPosts({ limit: 24 }),
+]);
 if (!overview) {
   Astro.response.status = 404;
   return Astro.rewrite('/404');
 }
+
+Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=900');
 
 const label = overview.label || formatElectionLabel(slug);
 const labelPhrase = formatElectionTitlePhrase(label);
@@ -48,7 +53,6 @@ const otherCities = overview.topCities.slice(6);
 const blockSummary = overview.blockSummary;
 const activeBlocks = (blockSummary?.blocks || []).filter((b) => b.votes > 0 || b.communes > 0);
 
-const postsRes = await getPublicPosts({ limit: 60 });
 const slugTokens = slug
   .split('-')
   .map((t) => t.toLowerCase())

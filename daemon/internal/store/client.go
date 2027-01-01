@@ -51,7 +51,9 @@ type Signal struct {
 	ParentSignalID *int64          `json:"parent_signal_id,omitempty"`
 	ThreadID       *int64          `json:"thread_id,omitempty"`
 	IsUpdate       bool            `json:"is_update"`
+	TriageAction   string          `json:"triage_action,omitempty"`
 	TriageScore    float64         `json:"triage_score,omitempty"`
+	SourceCount    int             `json:"source_count,omitempty"`
 	CreatedAt      string          `json:"created_at"`
 }
 

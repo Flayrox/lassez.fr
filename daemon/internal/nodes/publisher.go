@@ -531,12 +531,13 @@ func isSocialPlatform(platformName string) bool {
 // shouldPublishOnPlatform applique le filtre deux vitesses (Option A) :
 // Discord / QOE reçoivent tout ce qui passe le tri global, tandis que
 // Bluesky / Mastodon / X exigent topic.TriageScore >= socialMinScore
-// (sauf ALERTE, mise à jour de dossier, ou signal manuel/radar à score 0).
+// (sauf ALERTE, mise à jour enfant explicite liée à un signal parent,
+// ou signal manuel à score 0).
 func shouldPublishOnPlatform(platformName string, topic store.Signal, socialMinScore float64) bool {
 	if !isSocialPlatform(platformName) || socialMinScore <= 0 {
 		return true
 	}
-	if strings.EqualFold(strings.TrimSpace(topic.Taxonomy), "ALERTE") || topic.IsUpdate {
+	if strings.EqualFold(strings.TrimSpace(topic.Taxonomy), "ALERTE") || (topic.IsUpdate && topic.ParentSignalID != nil && *topic.ParentSignalID > 0) {
 		return true
 	}
 	if topic.TriageScore <= 0 {

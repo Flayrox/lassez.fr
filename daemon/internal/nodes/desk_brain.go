@@ -252,7 +252,7 @@ func RunDeskBrain(ctx context.Context, client *store.Client, resolver *config.Re
 			"2. Propose 0 à 2 nouvelles tâches de veille concrètes (avec une requête courte exploitable sur Bing News) pour suivre l'évolution d'un dossier clé ou vérifier une hypothèse.\n"+
 			"3. Si le RADAR HUMAIN contient au moins 5 éléments (%d actuellement), mets à jour persona_profile_update en 3-4 phrases sèches résumant sa ligne, ses obsessions et son ton ; sinon laisse vide.\n"+
 			"4. Dans actor_updates, ajoute ou mets à jour (0 à 3) les comptes @handle politiques, militants, journalistes ou médias nouveaux/importants repérés dans les tweets cités ou le radar.\n"+
-			"5. Dans informal_leads, propose 0 ou 1 sujet MAXIMUM UNIQUEMENT s'il s'agit d'un buzz majeur de vraie politique, de luttes sociales, de violences d'État ou de géopolitique. NE RE-PROPOSE JAMAIS un sujet déjà présent dans DERNIERS SIGNAUX sauf s'il y a un FAIT NOUVEAU concret (décision de justice, démission, nouveau chiffre, réaction officielle) : dans ce cas mets is_new_development=true et remplis new_fact en 1 phrase. EXCLUSIONS STRICTES : aucun drama TikTok ou d'influenceurs, aucun people, aucun fait divers isolé. Dans rationale, écris UNIQUEMENT des faits politiques bruts et concrets (qui dit/fait quoi et quel est l'enjeu) : JAMAIS de jargon interne ni de commentaire méta (« relayé par @... », « dans le radar humain », « reste éclipsé dans les signaux publiés »).\n"+
+			"5. Dans informal_leads, propose 0 ou 1 sujet MAXIMUM UNIQUEMENT s'il s'agit d'un buzz majeur de vraie politique, de luttes sociales, de violences d'État ou de géopolitique. NE RE-PROPOSE JAMAIS un sujet déjà présent dans DERNIERS SIGNAUX sauf s'il y a un FAIT NOUVEAU concret (décision de justice, démission, nouveau chiffre, réaction officielle) : dans ce cas mets is_new_development=true et remplis new_fact en 1 phrase. EXCLUSIONS STRICTES : aucun drama TikTok ou d'influenceurs, aucun people, aucun fait divers isolé, aucun accident domestique, festif ou routier, incendie ou explosion isolée sans portée politique, syndicale ou d'État. Dans rationale, écris UNIQUEMENT des faits politiques bruts et concrets (qui dit/fait quoi et quel est l'enjeu) : JAMAIS de jargon interne ni de commentaire méta (« relayé par @... », « dans le radar humain », « reste éclipsé dans les signaux publiés »).\n"+
 			"6. Dans desk_question, pose 0 ou 1 question courte au rédacteur en chef UNIQUEMENT si un contexte précis manque (chiffre douteux de l'Intérieur, sujet chaud du radar à confirmer, angle à trancher) ; sinon laisse vide.",
 		sb.String(), personaCount,
 	)
@@ -360,6 +360,7 @@ func RunDeskBrain(ctx context.Context, client *store.Client, resolver *config.Re
 						Status:         "RESEARCHED",
 						Taxonomy:       tax,
 						Geo:            geo,
+						TriageAction:   "DESK_BRAIN",
 						TriageScore:    72,
 						ParentSignalID: &pid,
 						IsUpdate:       true,
@@ -375,7 +376,8 @@ func RunDeskBrain(ctx context.Context, client *store.Client, resolver *config.Re
 						Status:      "RESEARCHED",
 						Taxonomy:    tax,
 						Geo:         geo,
-						TriageScore: 72,
+						TriageAction: "DESK_BRAIN",
+						TriageScore:  72,
 					})
 					log.Printf("[DeskBrain] 🔥 Sujet informel promu en RESEARCHED : %s (médias étrangers GDELT: %d)", lead.Title, foreignCount)
 				}

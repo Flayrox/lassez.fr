@@ -51,6 +51,8 @@ if (!payload) {
   return Astro.rewrite('/404');
 }
 
+Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=600, stale-while-revalidate=3600');
+
 const label = payload.label;
 const labelPhrase = formatElectionTitlePhrase(label);
 const siblingDepts = getSiblingDepartments(deptMeta.code);

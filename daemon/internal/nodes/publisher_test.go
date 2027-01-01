@@ -77,6 +77,7 @@ func TestApplyQuietHours(t *testing.T) {
 }
 
 func TestShouldPublishOnPlatform(t *testing.T) {
+	parentID := int64(42)
 	cases := []struct {
 		name           string
 		platform       string
@@ -96,7 +97,9 @@ func TestShouldPublishOnPlatform(t *testing.T) {
 		{"score 68 ALERTE mastodon allowed", "MASTODON", store.Signal{Taxonomy: "ALERTE", TriageScore: 68}, 75, true},
 		{"score 0 manual bluesky allowed", "BLUESKY", store.Signal{Taxonomy: "FLASH", TriageScore: 0}, 75, true},
 		{"score 0 manual mastodon allowed", "MASTODON", store.Signal{Taxonomy: "FLASH", TriageScore: 0}, 75, true},
-		{"score 68 update bluesky allowed", "BLUESKY", store.Signal{Taxonomy: "FLASH", TriageScore: 68, IsUpdate: true}, 75, true},
+		{"score 68 explicit child update bluesky allowed", "BLUESKY", store.Signal{Taxonomy: "FLASH", TriageScore: 68, IsUpdate: true, ParentSignalID: &parentID}, 75, true},
+		{"score 68 generic thread followup bluesky filtered", "BLUESKY", store.Signal{Taxonomy: "FLASH", TriageScore: 68, IsUpdate: true}, 75, false},
+		{"score 72 desk_brain FLASH bluesky filtered", "BLUESKY", store.Signal{Taxonomy: "FLASH", TriageScore: 72, TriageAction: "DESK_BRAIN"}, 75, false},
 		{"disabled socialMinScore allows 60", "BLUESKY", store.Signal{Taxonomy: "FLASH", TriageScore: 60}, 0, true},
 	}
 

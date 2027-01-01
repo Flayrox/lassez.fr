@@ -1,4 +1,9 @@
 ---
+if (!import.meta.env.DEV) {
+  Astro.response.status = 404;
+  return Astro.rewrite('/404');
+}
+
 import BaseLayout from '@/layouts/BaseLayout.astro';
 import { LassezMascotStage } from '@/components/lassez/LassezSigneEnMarche';
 import { CesureButton } from '@/components/lassez/FinalButtons';

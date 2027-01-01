@@ -394,7 +394,7 @@ func RunGoogleGroundedResearch(ctx context.Context, paidKey, clusterTitle, mater
 		if ctx.Err() != nil {
 			break
 		}
-		cCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		cCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		out, err := callGemini(cCtx, geminiParams{
 			apiKey:            key,
 			model:             model,

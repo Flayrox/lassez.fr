@@ -93,10 +93,14 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 		concurrency = 1
 	}
 
-	searchWeb := boolParam(resolver, "editor", "webSearchEnabled", true)
-	promptBase := loadEditorialPromptBase(resolver, searchWeb)
-	if !searchWeb {
-		log.Printf("[Node 4] 🔍 Recherche web désactivée : l'IA rédige sans vérification en ligne.")
+	// Google Search natif ne tourne que sur la clé payante dédiée (GEMINI_PAID_API_KEY),
+	// déjà exécutée en amont dans hydrateEditorialContext → EnrichWithWebResearch.
+	// Les clés gratuites du pool rédigent uniquement à partir de ce dossier vérifié.
+	promptBase := loadEditorialPromptBase(resolver, false)
+	if GeminiPaidAPIKey() != "" {
+		log.Printf("[Node 4] 🌐 Recherche Google Search native active via GEMINI_PAID_API_KEY (clés gratuites dédiées à la rédaction).")
+	} else {
+		log.Printf("[Node 4] ℹ️ GEMINI_PAID_API_KEY absente : recherche web gratuite de repli (RSS/Wikipédia) + rédaction sur clés gratuites.")
 	}
 
 	templates, err := client.GetTaxonomyTemplates(true)
@@ -217,7 +221,7 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 				prefModel = m
 			}
 
-			draft, ok := generateAndGuardDraft(context.Background(), keyPool, resolver, string(topic.ID), topic.TriageScore, taxonomy, prefModel, systemPrompt, userPrompt, thinkingBudget, thinkingLevel, searchWeb)
+			draft, ok := generateAndGuardDraft(context.Background(), keyPool, resolver, string(topic.ID), topic.TriageScore, taxonomy, prefModel, systemPrompt, userPrompt, thinkingBudget, thinkingLevel)
 			if !ok {
 				return
 			}
@@ -243,7 +247,7 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 	return nil
 }
 
-func generateAndGuardDraft(ctx context.Context, keyPool []NamedAPIKey, resolver *config.Resolver, logID string, score float64, taxonomy, prefModel, systemPrompt, userPrompt string, thinkingBudget int32, thinkingLevel string, searchWeb bool) (draftResult, bool) {
+func generateAndGuardDraft(ctx context.Context, keyPool []NamedAPIKey, resolver *config.Resolver, logID string, score float64, taxonomy, prefModel, systemPrompt, userPrompt string, thinkingBudget int32, thinkingLevel string) (draftResult, bool) {
 	var text string
 	var err error
 	maxAttempts := len(keyPool)*len(editorialPoolOrder) + 1
@@ -257,11 +261,7 @@ func generateAndGuardDraft(ctx context.Context, keyPool []NamedAPIKey, resolver 
 			return draftResult{}, false
 		}
 
-		callTimeout := 120 * time.Second
-		if searchWeb {
-			callTimeout = 180 * time.Second
-		}
-		callCtx, cancel := context.WithTimeout(ctx, callTimeout)
+		callCtx, cancel := context.WithTimeout(ctx, 180*time.Second)
 		globalQuota.limiterForKey(slot.Key.Index, slot.Model).Wait()
 		log.Printf("[Node 4] 🎯 « %s » (score %.0f) → clé #%d · %s", logID, score, slot.Key.Index, slot.Model)
 		text, err = callGemini(callCtx, geminiParams{
@@ -274,33 +274,12 @@ func generateAndGuardDraft(ctx context.Context, keyPool []NamedAPIKey, resolver 
 			maxTokens:         editorTokens,
 			thinkingBudget:    thinkingBudget,
 			thinkingLevel:     thinkingLevel,
-			search:            searchWeb,
+			search:            false,
 			noInlineFallbacks: true,
 			responseSchemaRaw: orderedSchemaEditorialistJSON(),
 			vertex:            VertexAIConfig(resolver),
 		})
 		cancel()
-		if err != nil && searchWeb && (isDailyQuotaError(err) || isTransientQuotaOrUnavailableError(err)) {
-			log.Printf("[Node 4] ⚠️ Clé #%d · %s grounding 429 — repli immédiat sans Google Search.", slot.Key.Index, slot.Model)
-			globalQuota.limiterForKey(slot.Key.Index, slot.Model).Wait()
-			retryCtx, retryCancel := context.WithTimeout(ctx, 120*time.Second)
-			text, err = callGemini(retryCtx, geminiParams{
-				apiKey:            slot.Key.Key,
-				model:             slot.Model,
-				system:            stripGoogleSearch(systemPrompt),
-				user:              userPrompt,
-				temperature:       editorTemp,
-				topP:              editorTopP,
-				maxTokens:         editorTokens,
-				thinkingBudget:    thinkingBudget,
-				thinkingLevel:     thinkingLevel,
-				search:            false,
-				noInlineFallbacks: true,
-				responseSchemaRaw: orderedSchemaEditorialistJSON(),
-				vertex:            VertexAIConfig(resolver),
-			})
-			retryCancel()
-		}
 		if err == nil && strings.TrimSpace(text) != "" {
 			break
 		}

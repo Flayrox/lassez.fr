@@ -3,7 +3,6 @@ package nodes
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -244,17 +243,6 @@ func RunEditorialist(client *store.Client, resolver *config.Resolver) error {
 	return nil
 }
 
-func isTimeoutError(err error) bool {
-	if err == nil {
-		return false
-	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		return true
-	}
-	low := strings.ToLower(err.Error())
-	return strings.Contains(low, "deadline exceeded") || strings.Contains(low, "timeout")
-}
-
 func generateAndGuardDraft(ctx context.Context, keyPool []NamedAPIKey, resolver *config.Resolver, logID string, score float64, taxonomy, prefModel, systemPrompt, userPrompt string, thinkingBudget int32, thinkingLevel string, searchWeb bool) (draftResult, bool) {
 	var text string
 	var err error
@@ -269,7 +257,11 @@ func generateAndGuardDraft(ctx context.Context, keyPool []NamedAPIKey, resolver 
 			return draftResult{}, false
 		}
 
-		callCtx, cancel := context.WithTimeout(ctx, 120*time.Second)
+		callTimeout := 120 * time.Second
+		if searchWeb {
+			callTimeout = 180 * time.Second
+		}
+		callCtx, cancel := context.WithTimeout(ctx, callTimeout)
 		globalQuota.limiterForKey(slot.Key.Index, slot.Model).Wait()
 		log.Printf("[Node 4] 🎯 « %s » (score %.0f) → clé #%d · %s", logID, score, slot.Key.Index, slot.Model)
 		text, err = callGemini(callCtx, geminiParams{
@@ -288,10 +280,10 @@ func generateAndGuardDraft(ctx context.Context, keyPool []NamedAPIKey, resolver 
 			vertex:            VertexAIConfig(resolver),
 		})
 		cancel()
-		if err != nil && searchWeb && (isDailyQuotaError(err) || isTransientQuotaOrUnavailableError(err) || isTimeoutError(err)) {
-			log.Printf("[Node 4] ⚠️ Clé #%d · %s grounding 429/timeout — repli immédiat sans Google Search.", slot.Key.Index, slot.Model)
+		if err != nil && searchWeb && (isDailyQuotaError(err) || isTransientQuotaOrUnavailableError(err)) {
+			log.Printf("[Node 4] ⚠️ Clé #%d · %s grounding 429 — repli immédiat sans Google Search.", slot.Key.Index, slot.Model)
 			globalQuota.limiterForKey(slot.Key.Index, slot.Model).Wait()
-			retryCtx, retryCancel := context.WithTimeout(ctx, 90*time.Second)
+			retryCtx, retryCancel := context.WithTimeout(ctx, 120*time.Second)
 			text, err = callGemini(retryCtx, geminiParams{
 				apiKey:            slot.Key.Key,
 				model:             slot.Model,
